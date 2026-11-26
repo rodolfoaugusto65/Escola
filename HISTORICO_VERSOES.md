@@ -1,3 +1,13 @@
+## R55 — 26/11/2026 — Correção Resend API HTTP 403/1010
+- Requisição Resend inclui User-Agent identificável do GerEdu e Accept application/json.
+- Timeout HTTPS ajustado para 25 segundos.
+- Diagnóstico específico para HTTP 403 / código 1010, mantendo corpo de resposta no histórico.
+- Não há repetição automática de envio, para evitar mensagens duplicadas em resultados de rede ambíguos.
+- Testes adicionados para cabeçalhos e diagnóstico de erro.
+- Migration `0028_publicar_atualizacao_r55` publica o aviso de atualização.
+- Nota TXT: `busca_ativa/atualizacoes/NOTAS_VERSAO_2026-11-26-r55.txt`.
+- Teste real no Railway permanece necessário.
+
 # Histórico de versões do GerEdu
 
 ## R48 — 26/11/2026 — Monitoramento sem alertas e chat corrigido

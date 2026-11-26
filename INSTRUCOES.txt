@@ -79,3 +79,6 @@ GerEdu R52 (26/11/2026): corrigido o argumento `evento` no disparo coletivo de e
 GerEdu R54: para Railway Hobby, use Resend API HTTPS na configuração de e-mail; SMTP está bloqueado no plano. Consulte LEIA-ME_R54.txt.
 
 R54: No Railway Hobby, SMTP é bloqueado. Configure Resend API HTTPS na tela Gerenciamento de e-mail. O remetente deve pertencer a domínio verificado. Consulte LEIA-ME_R54.txt.
+
+
+R55: correção da chamada Resend API HTTPS, incluindo User-Agent explícito, Accept e diagnóstico HTTP 403/1010. Consulte LEIA-ME_R55.txt e execute as migrações. Revogue a API Key anteriormente exposta e insira uma nova diretamente no sistema.

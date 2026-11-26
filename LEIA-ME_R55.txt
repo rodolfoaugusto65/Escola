@@ -1,0 +1,25 @@
+GEREDU R55 — CORREÇÃO RESEND API HTTPS
+
+Objetivo
+Corrigir a chamada HTTP ao Resend que vinha retornando HTTP 403 / error code 1010 e melhorar o diagnóstico do histórico.
+
+Alterações
+- User-Agent explícito: GerEdu-Mailer/55.0 (Django; HTTPS API)
+- Accept: application/json
+- Timeout de 25 segundos
+- Diagnóstico específico para 403/1010
+- Testes de cabeçalhos e diagnóstico
+- Comunicado de atualização R55 publicado pela migration
+
+Aplicação
+1. Faça backup do projeto e banco.
+2. Aplique o pacote completo R55 ou o patch R55 sobre a R54.
+3. Preserve .env e credenciais.
+4. Execute: python manage.py migrate
+5. Faça redeploy/reinicie.
+6. No Gerenciamento de e-mail, confirme Resend API, remetente autorizado e a nova API Key.
+7. Revogue a API Key que foi exibida em captura de tela. Não reutilize a chave exposta.
+8. Faça um teste e consulte o Histórico de e-mails.
+
+Limitações de validação
+A correção e os testes automatizados foram preparados, mas o envio real pelo Railway não pode ser garantido sem executar um teste com credenciais válidas no ambiente de produção. Resend pode continuar rejeitando o envio por domínio/remetente não verificado, chave inválida, política ou bloqueio externo; nesses casos, o diagnóstico ficará registrado.

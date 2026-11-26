@@ -38,15 +38,25 @@ def email_professor_evento(email, assunto, mensagem, cadastro=None, evento='NOTI
                 else:
                     import json, urllib.request, urllib.error
                     payload=json.dumps({'from':sender,'to':[destinatario],'subject':assunto,'text':mensagem}).encode('utf-8')
-                    req=urllib.request.Request('https://api.resend.com/emails',data=payload,headers={'Authorization':f'Bearer {api_key}','Content-Type':'application/json'},method='POST')
+                    # User-Agent explícito: requisições Python sem identificação adequada podem
+                    # ser bloqueadas pela camada de proteção da API (HTTP 403 / código 1010).
+                    headers={
+                        'Authorization': f'Bearer {api_key}',
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'User-Agent': 'GerEdu-Mailer/55.0 (Django; HTTPS API)',
+                    }
+                    req=urllib.request.Request('https://api.resend.com/emails',data=payload,headers=headers,method='POST')
                     try:
-                        with urllib.request.urlopen(req,timeout=20) as resp:
+                        with urllib.request.urlopen(req,timeout=25) as resp:
                             body=resp.read().decode('utf-8','replace')
                             sucesso=200 <= resp.status < 300
                             if not sucesso: erro=f'Resend API HTTP {resp.status}: {body[:1200]}'
                     except urllib.error.HTTPError as exc:
                         body=exc.read().decode('utf-8','replace')
                         erro=f'Resend API HTTP {exc.code}: {body[:1200]}'
+                        if exc.code == 403 and ('1010' in body or 'cloudflare' in body.lower()):
+                            erro += ' | Diagnóstico: bloqueio 403/1010 na camada de proteção; User-Agent GerEdu explícito foi enviado. Verifique também origem/IP e política do provedor.'
                     except Exception as exc:
                         erro=f'{type(exc).__name__}: {str(exc)[:1200]}'
             else:

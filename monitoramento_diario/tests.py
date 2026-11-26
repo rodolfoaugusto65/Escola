@@ -167,6 +167,25 @@ class ResendAPIR54Tests(TestCase):
         with patch('urllib.request.urlopen',return_value=response) as mocked:
             self.assertTrue(email_professor_evento('recipient@example.test','Assunto','Mensagem',evento='TESTE_R54'))
         mocked.assert_called_once()
+        request=mocked.call_args.args[0]
+        self.assertEqual(request.get_header('User-agent'),'GerEdu-Mailer/55.0 (Django; HTTPS API)')
+        self.assertEqual(request.get_header('Accept'),'application/json')
         log=EmailNotificacaoMonitoramento.objects.filter(evento='TESTE_R54').latest('tentado_em')
         self.assertTrue(log.enviado)
         self.assertEqual(log.erro,'')
+
+    @override_settings(EMAIL_BACKEND='django.core.mail.backends.smtp.EmailBackend', DEFAULT_FROM_EMAIL='sender@example.test')
+    def test_resend_403_1010_registra_diagnostico(self):
+        from unittest.mock import patch
+        from monitoramento_diario.models import ConfigEmailMonitoramento, EmailNotificacaoMonitoramento
+        from monitoramento_diario.views import email_professor_evento
+        import urllib.error, io
+        cfg=ConfigEmailMonitoramento.objects.create(provedor='RESEND_API',email_remetente='sender@example.test')
+        cfg.definir_chave_api('re_test_key'); cfg.save()
+        exc=urllib.error.HTTPError('https://api.resend.com/emails',403,'Forbidden',{},io.BytesIO(b'{\"code\":\"1010\"}'))
+        with patch('urllib.request.urlopen',side_effect=exc):
+            self.assertFalse(email_professor_evento('recipient@example.test','Assunto','Mensagem',evento='TESTE_1010'))
+        log=EmailNotificacaoMonitoramento.objects.filter(evento='TESTE_1010').latest('tentado_em')
+        self.assertFalse(log.enviado)
+        self.assertIn('HTTP 403',log.erro)
+        self.assertIn('User-Agent GerEdu explícito foi enviado',log.erro)
