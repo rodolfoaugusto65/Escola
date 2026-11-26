@@ -1,0 +1,18 @@
+GerEdu R48 — 26/11/2026
+
+1. Monitoramento individual
+- Quando há atribuições na importação atual, matrícula funcional informada e nenhuma inconsistência, o painel exibe uma mensagem de parabéns confirmando ausência de pontos de alerta.
+- Quando não existem atribuições na importação atual, a tela informa que não há dados suficientes para confirmar ausência de alertas.
+- Pré-cadastros aprovados com matrícula funcional ausente ou divergente da matrícula importada são destacados para conferência. A mensagem não afirma validação externa quando ela não ocorreu.
+
+2. Chat
+- Corrigida a troca de conversa: mensagens da conversa anterior não podem ser renderizadas na conversa recém-selecionada.
+- Respostas assíncronas atrasadas são descartadas quando o contato ativo mudou.
+- A tela é limpa e mostra estado de carregamento ao selecionar novo contato.
+- Cada troca reinicia o marcador incremental de mensagens.
+
+3. Atualização
+- Migration 0019 publica comunicado R48.
+- Nenhuma alteração de schema/banco de dados foi necessária para as correções funcionais.
+- A mensagem de ausência de alertas também foi melhorada no painel próprio do professor, com texto congratulatório.
+- O detalhamento do painel próprio passou a exibir a série junto à turma (ex.: 7ºA) e foi corrigida uma tag condicional de template que estava malformada.

@@ -1,0 +1,25 @@
+GerEdu R48 — Correção do monitoramento sem alertas e do chat
+
+Esta atualização corrige:
+- Mensagem de parabéns no painel individual quando existem registros, matrícula informada e nenhum alerta calculado.
+- Aviso distinto quando não existem atribuições para análise.
+- Alerta para matrícula do pré-cadastro aprovada ausente ou divergente da matrícula da importação.
+- Bug do chat em que a conversa recém-selecionada podia exibir mensagens do contato anterior devido a respostas assíncronas atrasadas.
+
+
+Aplicação:
+1. Faça backup do código e banco de dados.
+2. Aplique o patch sobre a R47 ou use o projeto completo.
+3. Preserve o .env.
+4. Execute python manage.py migrate.
+5. Reinicie o servidor.
+
+Migration 0019 publica o comunicado R48. Não há alterações de schema.
+
+Validação feita no ambiente de preparação:
+- Compilação Python do app monitoramento_diario.
+- Sintaxe JavaScript do chat (node --check).
+- Verificação estrutural básica de tags de template.
+- Integridade dos pacotes ZIP.
+
+Não foi possível executar testes Django/runtime ou testes visuais de navegador neste ambiente.

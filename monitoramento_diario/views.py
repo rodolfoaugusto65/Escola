@@ -81,8 +81,13 @@ def meu_painel(request):
     batch=ImportacaoMonitoramento.objects.filter(atual=True).first()
     registros=RegistroAtribuicaoMonitoramento.objects.filter(importacao=batch,professor=professor) if batch else RegistroAtribuicaoMonitoramento.objects.none()
     inconsistencias=[(r, r.inconsistencias) for r in registros if r.inconsistencias]
+    cadastro_vinculado=PreCadastroProfessor.objects.filter(professor=professor,status='APROVADO').order_by('-analisado_em','-criado_em').first()
+    matricula_cadastro=(cadastro_vinculado.matricula or '').strip() if cadastro_vinculado else ''
+    matricula_importacao=(professor.matricula or '').strip()
+    matricula_divergente=bool(cadastro_vinculado and matricula_importacao and matricula_cadastro and matricula_cadastro != matricula_importacao)
+    matricula_nao_validada=bool(cadastro_vinculado and matricula_importacao and not matricula_cadastro)
     NotaProfessor.objects.filter(professor=professor,lida_em__isnull=True).update(lida_em=timezone.now())
-    return render(request,'monitoramento_diario/meu_painel.html',{'professor':professor,'registros':registros,'inconsistencias':inconsistencias,'batch':batch,'total_registros':registros.count(),'vigentes':registros.filter(atribuicao_vigente=True).count(),'sem_lancamento':registros.filter(teve_lancamento=False).count(),'vigentes_sem_lancamento_count':registros.filter(atribuicao_vigente=True,teve_lancamento=False).count(),'com_lancamento_count':registros.filter(teve_lancamento=True).count(),'percentual_lancamento':round(registros.filter(teve_lancamento=True).count()*100/registros.count()) if registros.count() else None,'score':score_consistencia(registros),'notas':NotaProfessor.objects.filter(professor=professor).select_related('enviada_por','registro')})
+    return render(request,'monitoramento_diario/meu_painel.html',{'professor':professor,'registros':registros,'inconsistencias':inconsistencias,'batch':batch,'total_registros':registros.count(),'vigentes':registros.filter(atribuicao_vigente=True).count(),'sem_lancamento':registros.filter(teve_lancamento=False).count(),'vigentes_sem_lancamento_count':registros.filter(atribuicao_vigente=True,teve_lancamento=False).count(),'com_lancamento_count':registros.filter(teve_lancamento=True).count(),'percentual_lancamento':round(registros.filter(teve_lancamento=True).count()*100/registros.count()) if registros.count() else None,'matricula_divergente':matricula_divergente,'matricula_nao_validada':matricula_nao_validada,'matricula_cadastro':matricula_cadastro,'score':score_consistencia(registros),'notas':NotaProfessor.objects.filter(professor=professor).select_related('enviada_por','registro')})
 
 @login_required
 def painel(request):
@@ -153,6 +158,11 @@ def professor_detalhe(request, pk):
         messages.error(request,'Digite a mensagem da orientação.')
     batch=ImportacaoMonitoramento.objects.filter(atual=True).first()
     registros=RegistroAtribuicaoMonitoramento.objects.filter(importacao=batch,professor=professor) if batch else RegistroAtribuicaoMonitoramento.objects.none()
+    cadastro_vinculado=PreCadastroProfessor.objects.filter(professor=professor,status='APROVADO').order_by('-analisado_em','-criado_em').first()
+    matricula_cadastro=(cadastro_vinculado.matricula or '').strip() if cadastro_vinculado else ''
+    matricula_importacao=(professor.matricula or '').strip()
+    matricula_divergente=bool(cadastro_vinculado and matricula_importacao and matricula_cadastro != matricula_importacao)
+    matricula_nao_validada=bool(cadastro_vinculado and matricula_importacao and not matricula_cadastro)
     itens=[]
     total_alertas=0
     for r in registros:
@@ -162,7 +172,7 @@ def professor_detalhe(request, pk):
             detalhes.append((flag,acompanhamento))
         total_alertas+=len(detalhes)
         itens.append((r,detalhes))
-    return render(request,'monitoramento_diario/professor_detalhe.html',{'professor':professor,'registros':registros,'itens':itens,'batch':batch,'modo_professor':request.user.perfil=='MONITORAMENTO','vigentes_count':registros.filter(atribuicao_vigente=True).count(),'sem_lancamento_count':registros.filter(teve_lancamento=False).count(),'vigentes_sem_lancamento_count':registros.filter(atribuicao_vigente=True,teve_lancamento=False).count(),'com_lancamento_count':registros.filter(teve_lancamento=True).count(),'percentual_lancamento':round(registros.filter(teve_lancamento=True).count()*100/registros.count()) if registros.count() else None,'total_alertas':total_alertas,'score':score_consistencia(registros),'notas':NotaProfessor.objects.filter(professor=professor).select_related('enviada_por')})
+    return render(request,'monitoramento_diario/professor_detalhe.html',{'professor':professor,'registros':registros,'itens':itens,'batch':batch,'modo_professor':request.user.perfil=='MONITORAMENTO','vigentes_count':registros.filter(atribuicao_vigente=True).count(),'sem_lancamento_count':registros.filter(teve_lancamento=False).count(),'vigentes_sem_lancamento_count':registros.filter(atribuicao_vigente=True,teve_lancamento=False).count(),'com_lancamento_count':registros.filter(teve_lancamento=True).count(),'percentual_lancamento':round(registros.filter(teve_lancamento=True).count()*100/registros.count()) if registros.count() else None,'total_alertas':total_alertas,'matricula_divergente':matricula_divergente,'matricula_nao_validada':matricula_nao_validada,'matricula_cadastro':matricula_cadastro,'score':score_consistencia(registros),'notas':NotaProfessor.objects.filter(professor=professor).select_related('enviada_por')})
 
 @login_required
 def importar(request):

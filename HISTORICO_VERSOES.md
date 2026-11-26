@@ -1,3 +1,16 @@
+# Histórico de versões do GerEdu
+
+## R48 — 26/11/2026 — Monitoramento sem alertas e chat corrigido
+- Painel individual exibe mensagem de parabéns quando há registros, matrícula informada e nenhuma inconsistência identificada na importação atual.
+- Diferencia ausência de alertas de ausência de registros; sem atribuições, informa que não há dados suficientes para avaliação.
+- Pré-cadastros aprovados com matrícula ausente ou divergente da matrícula da importação são sinalizados para conferência.
+- Chat corrigido para impedir vazamento visual de mensagens entre conversas ao trocar de contato; respostas de requisições atrasadas são ignoradas.
+- Estado de carregamento explícito ao selecionar contato e reinício do marcador incremental por conversa.
+- Migration `0019_publicar_atualizacao_r48` publica comunicado de atualização.
+- Nota TXT: `busca_ativa/atualizacoes/NOTAS_VERSAO_2026-11-26-r48.txt`.
+- A mensagem de ausência de alertas também aparece no painel próprio do professor; a identificação da turma inclui série (ex.: 7ºA).
+- Corrigida uma tag condicional malformada no template do painel próprio.
+
 
 ## R46 — 26/11/2026 — Hotfix de migrações
 - Corrigido conflito de árvore entre `0015_publicar_atualizacao_r44` e `0015_publicar_atualizacao_r45`.
@@ -5,7 +18,6 @@
 - Criada `0017_publicar_atualizacao_r46` para comunicar a correção.
 - Preservadas as funcionalidades e migrações de R44/R45.
 
-<<<<<<< HEAD
 # Histórico de versões do GerEdu
 
 
@@ -17,7 +29,6 @@
 - Valores de PAEDE, situação, níveis, ano e turno alinhados às listas da planilha; turno Noturno foi acrescentado à validação para compatibilidade com o cadastro do GerEdu.
 - Abas auxiliares, formatação e validações originais preservadas.
 - Nota TXT: `busca_ativa/atualizacoes/NOTAS_VERSAO_2026-11-17-r27.txt`.
-=======
 # Histórico de versões
 
 ## r13 — Correção do módulo de atualizações
@@ -149,7 +160,6 @@
 - Mascote ampliado após o ajuste excessivo de redução da r24; corpo inteiro continua enquadrado.
 - Nota TXT: `NOTAS_VERSAO_2026-11-16-r25.txt`.
 - Migration `0022_comunicado_fila_ultimos_lancamentos_r25.py` publica a nota no sistema.
->>>>>>> origin/main
 
 ## 2026.11.17-R31 — Dashboard inicial e importação de avaliações diagnósticas
 - Tela inicial com indicadores gerais e atalhos de navegação.
