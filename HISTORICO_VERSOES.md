@@ -1,3 +1,10 @@
+
+## R46 — 26/11/2026 — Hotfix de migrações
+- Corrigido conflito de árvore entre `0015_publicar_atualizacao_r44` e `0015_publicar_atualizacao_r45`.
+- Criada migração de união `0016_merge_r44_r45`, sem operações de schema/dados.
+- Criada `0017_publicar_atualizacao_r46` para comunicar a correção.
+- Preservadas as funcionalidades e migrações de R44/R45.
+
 <<<<<<< HEAD
 # Histórico de versões do GerEdu
 
