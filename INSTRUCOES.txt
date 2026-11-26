@@ -68,3 +68,6 @@ Cadastro de professores modernizado com foto opcional, monitoramento individual 
 
 
 R43: Correção do TemplateSyntaxError no monitoramento individual do professor. Após aplicar, execute python manage.py migrate.
+
+
+GerEdu R49 (26/11/2026): chat corrigido para isolamento entre conversas e atualização incremental; professores com matrícula validada permanecem visíveis sem registros na importação atual; painel otimizado para reduzir consultas repetidas.

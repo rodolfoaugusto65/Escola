@@ -241,3 +241,9 @@ Cadastro de professores modernizado com foto opcional, monitoramento individual 
 - Professores importados sem acesso permanecem visíveis na tela de pré-cadastros para revisão/correção.
 - Chat com atualização incremental e envio otimista para reduzir espera percebida.
 - Mascote 3D limitado a ~15 FPS e suspenso com aba oculta.
+
+## R49 — 26/11/2026
+- Matrícula validada em pré-cadastro aprovado mantém o professor visível na coordenação, mesmo sem registros na importação atual; indicação explícita de sem registros/sem alertas registrados.
+- Chat: correção de race condition entre conversas, atualização incremental, recibos de leitura incrementais e envio otimista. Polling de mensagens em 8 segundos e pausado quando a aba está oculta.
+- Monitoramento: elimina consultas repetidas por professor ao calcular scores.
+- Migration `0020_publicar_atualizacao_r49` publica comunicado; sem alteração de schema.

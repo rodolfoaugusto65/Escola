@@ -1,0 +1,23 @@
+GEREDU R49 — 26/11/2026
+
+MONITORAMENTO
+- Professores vinculados a pré-cadastros aprovados ficam visíveis na coordenação mesmo sem aparecer na importação atual.
+- Matrícula validada sem atribuições na importação é exibida como “Sem registros · sem alertas registrados”, sem afirmar que lançamentos foram analisados.
+- Painel individual diferencia monitoramento sem registros de monitoramento com dados analisados.
+- Redução de consultas repetidas (N+1) no cálculo dos scores do painel.
+
+CHAT
+- Corrigida condição de corrida ao trocar contatos: respostas de conversas anteriores não podem sobrescrever a conversa atual.
+- Histórico carregado uma vez por abertura e atualização incremental por ID.
+- Recibos de leitura atualizados sem recarregar todo o histórico.
+- Envio otimista: mensagem aparece imediatamente e é confirmada pelo servidor depois.
+- Polling ajustado para 8 segundos, com pausa quando janela/aba não está visível.
+- Mensagens de contatos diferentes mantidas isoladas.
+
+MIGRAÇÃO
+- 0020_publicar_atualizacao_r49 publica o comunicado da versão.
+- Não há alteração de schema; migração é RunPython de comunicado.
+
+VALIDAÇÃO
+- Compilação Python e checagem de sintaxe JS realizadas.
+- Testes funcionais Django/browser não executados neste ambiente.

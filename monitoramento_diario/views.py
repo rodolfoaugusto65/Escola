@@ -94,10 +94,19 @@ def painel(request):
     if not coordenacao(request.user): return HttpResponseForbidden('Acesso restrito à coordenação.')
     batch=ImportacaoMonitoramento.objects.filter(atual=True).first()
     registros=RegistroAtribuicaoMonitoramento.objects.filter(importacao=batch) if batch else RegistroAtribuicaoMonitoramento.objects.none()
+    # Inclui também professores vinculados a pré-cadastros aprovados cuja
+    # matrícula ainda não aparece na importação atual. Esses casos devem ficar
+    # visíveis para a coordenação como monitoramento sem registros/sem alertas,
+    # e não desaparecer da lista por terem recebido uma matrícula válida.
+    vinculados_aprovados=Q(pre_cadastros__status='APROVADO')
     if batch:
-        professores=ProfessorMonitorado.objects.filter(Q(importacao_atual=batch)|Q(matricula__isnull=True)).annotate(total_atribuicoes=Count('atribuicoes',filter=Q(atribuicoes__importacao=batch)))
+        professores=ProfessorMonitorado.objects.filter(
+            Q(importacao_atual=batch)|Q(matricula__isnull=True)|vinculados_aprovados
+        ).annotate(total_atribuicoes=Count('atribuicoes',filter=Q(atribuicoes__importacao=batch),distinct=True)).distinct()
     else:
-        professores=ProfessorMonitorado.objects.filter(matricula__isnull=True).annotate(total_atribuicoes=Count('atribuicoes'))
+        professores=ProfessorMonitorado.objects.filter(
+            Q(matricula__isnull=True)|vinculados_aprovados
+        ).annotate(total_atribuicoes=Count('atribuicoes')).distinct()
     q=request.GET.get('q','').strip()
     turma=request.GET.get('turma','').strip()
     turno=request.GET.get('turno','').strip()
@@ -114,9 +123,15 @@ def painel(request):
     professores_filtrados=professores
     if q: professores_filtrados=professores_filtrados.filter(Q(nome__icontains=q)|Q(matricula__icontains=q))
     total_professores=batch.total_professores if batch else 0
+    # Evita uma consulta por professor (N+1) no painel: carrega os registros
+    # da importação atual em uma consulta e agrupa em memória para calcular scores.
+    registros_por_professor={}
+    if batch:
+        for reg in RegistroAtribuicaoMonitoramento.objects.filter(importacao=batch).select_related('professor'):
+            registros_por_professor.setdefault(reg.professor_id,[]).append(reg)
     professores_resumo=[]
     for prof in professores_filtrados:
-        regs_prof=RegistroAtribuicaoMonitoramento.objects.filter(importacao=batch,professor=prof) if batch else []
+        regs_prof=registros_por_professor.get(prof.id,[])
         professores_resumo.append((prof,score_consistencia(regs_prof)))
     total_atribuicoes=RegistroAtribuicaoMonitoramento.objects.filter(importacao=batch).count() if batch else 0
     vigente=RegistroAtribuicaoMonitoramento.objects.filter(importacao=batch,atribuicao_vigente=True).count() if batch else 0
@@ -598,6 +613,7 @@ def chat_conversa(request, user_id):
     other=get_object_or_404(User,is_active=True,pk=user_id)
     if other.pk==request.user.pk: return JsonResponse({'ok':False},status=400)
     msgs=ChatMensagem.objects.filter(Q(remetente=request.user,destinatario=other)|Q(remetente=other,destinatario=request.user))
+    # Marcar recebidas como lidas antes de construir a resposta.
     msgs.filter(remetente=other,lida_em__isnull=True).update(lida_em=timezone.now())
     since_id=request.GET.get('since_id')
     if since_id and since_id.isdigit():
@@ -605,7 +621,10 @@ def chat_conversa(request, user_id):
     else:
         recent=list(msgs.order_by('-enviada_em','-pk')[:100]); recent.reverse()
     data=[{'id':m.id,'from':m.remetente_id,'text':m.texto,'time':m.enviada_em.strftime('%H:%M'),'read':bool(m.lida_em)} for m in recent]
-    return JsonResponse({'messages':data,'other':other.get_full_name() or other.username})
+    # Recibos de leitura atualizados são enviados incrementalmente, sem recarregar
+    # toda a conversa a cada polling.
+    read_updates=list(msgs.filter(remetente=request.user,lida_em__isnull=False).order_by('-pk').values_list('pk',flat=True)[:100])
+    return JsonResponse({'messages':data,'read_updates':read_updates,'other':other.get_full_name() or other.username})
 
 @login_required
 @require_POST

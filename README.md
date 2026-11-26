@@ -31,3 +31,6 @@ R40: chat acessível pelo ícone de conversas junto ao menu de usuário, contado
 
 ## R41 — 26/11/2026
 Cadastro de professores modernizado com foto opcional, monitoramento individual refinado e remoção do Chat na sidebar, mantendo o atalho na barra superior. Consulte NOTAS_VERSAO_2026-11-26-r41.txt.
+
+
+GerEdu R49 (26/11/2026): chat corrigido para isolamento entre conversas e atualização incremental; professores com matrícula validada permanecem visíveis sem registros na importação atual; painel otimizado para reduzir consultas repetidas.
