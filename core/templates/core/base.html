@@ -2147,12 +2147,12 @@ document.body.addEventListener("htmx:afterSwap", iniciarGraficos);
 #gereduDuende .gd-fallback-elf{font-size:40px;line-height:1;filter:drop-shadow(0 4px 3px #1e453333);animation:gdFallbackDance 2.8s ease-in-out infinite;transform-origin:50% 85%;will-change:transform}
 #gereduDuende .gd-fallback-clover{position:absolute;left:2px;bottom:5px;font-size:20px;animation:gdFallbackClover 3.2s ease-in-out infinite;will-change:transform}
 #gereduDuende .gd-fallback-magic{position:absolute;right:0;top:7px;font-size:16px;animation:gdFallbackSpark 2.4s ease-in-out infinite;will-change:opacity,transform}
-@keyframes gdFallbackDance{0%,100%{transform:translateY(0) rotate(-5deg)}50%{transform:translateY(-4px) rotate(5deg)}}
+@keyframes gdFallbackDance{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-2px) rotate(2deg)}}
 @keyframes gdFallbackClover{0%,100%{transform:rotate(-8deg) scale(1)}50%{transform:rotate(8deg) scale(1.12)}}
 @keyframes gdFallbackSpark{0%,100%{opacity:.55;transform:scale(.8) rotate(-10deg)}50%{opacity:1;transform:scale(1.2) rotate(10deg)}}
 #gereduDuende.gd-fallback-active #gd3dCanvas{display:none!important}
 #gereduDuende.gd-fallback-active .gd-3d-fallback{display:grid!important}
-@keyframes gdFallbackFloat{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-6px) rotate(3deg)}}
+@keyframes gdFallbackFloat{0%,100%{transform:translateY(0) rotate(-1deg)}50%{transform:translateY(-3px) rotate(1deg)}}
 @media(prefers-reduced-motion:reduce){#gereduDuende.gd-vanishing .gd-coin,#gereduDuende.gd-returning .gd-coin{animation:none!important;-webkit-animation:none!important;opacity:1!important;transform:none!important;-webkit-transform:none!important}#gereduDuende .gd-3d-fallback{animation:none!important}}
 /* R37: moedas com camada e brilho previsíveis entre navegadores; o movimento é controlado pelo JS/WAAPI. */
 #gereduDuende .gd-coins{position:absolute!important;inset:-18px!important;overflow:visible!important;pointer-events:none!important;z-index:2147482000!important;contain:none!important}
@@ -2332,23 +2332,24 @@ document.body.addEventListener("htmx:afterSwap", iniciarGraficos);
   portalBusy=true;
   root.classList.remove('gd-hidden','gd-returning','gd-vanishing');
   void launcher.offsetWidth;
-  triggerMagicCoins('burst');root.classList.add('gd-vanishing');
+  // Ciclo automático simplificado: sem moedas e com duração curta para reduzir carga.
+  root.classList.add('gd-vanishing');
   animationTimer=setTimeout(()=>{
    root.classList.remove('gd-vanishing');
    root.classList.add('gd-hidden');
    animationTimer=setTimeout(()=>{
     root.classList.remove('gd-hidden');
     void launcher.offsetWidth;
-    triggerMagicCoins('gather');root.classList.add('gd-returning');
+    root.classList.add('gd-returning');
     animationTimer=setTimeout(()=>{
      root.classList.remove('gd-returning');
      portalBusy=false;
-     animationTimer=setTimeout(portalCycle,15000);
-    },1050);
-   },850);
-  },1050);
+     animationTimer=setTimeout(portalCycle,90000);
+    },650);
+   },500);
+  },650);
  }
- animationTimer=setTimeout(portalCycle,7000);
+ animationTimer=setTimeout(portalCycle,90000);
  launcher.addEventListener('pointerdown',e=>{
   if(e.button!==0&&e.pointerType!=='touch')return;
   const r=root.getBoundingClientRect();
@@ -2535,9 +2536,14 @@ document.body.addEventListener("htmx:afterSwap", iniciarGraficos);
   if(window.ResizeObserver){new ResizeObserver(resize).observe(launcher);}
   else{window.addEventListener('resize',resize,{passive:true});}
   const smooth=(a,b,t)=>a+(b-a)*Math.min(1,t);
-  function animate(){
-    requestAnimationFrame(animate);
-    const dt=Math.min(clock.getDelta(),.05),t=clock.elapsedTime,now=Date.now();
+  let lastRenderAt=0,rafId=null;
+  function animate(nowFrame=0){
+    if(document.hidden){rafId=null;return;}
+    rafId=requestAnimationFrame(animate);
+    // Mascote limitado a 15 FPS: reduz carga de CPU/GPU sem perder movimento percebido.
+    if(nowFrame-lastRenderAt<66)return;
+    lastRenderAt=nowFrame;
+    const dt=Math.min(clock.getDelta(),.08),t=clock.elapsedTime,now=Date.now();
     const idle=(now-lastActivity)/1000;
     if(now-modeSince>60000&&dayMode()!== (window._gdDay||'')){window._gdDay=dayMode();setRoutine();}
     if(idle>22&&mode!=='wander'&&mode!=='sleep'&&mode!=='rest'){
@@ -2590,6 +2596,7 @@ document.body.addEventListener("htmx:afterSwap", iniciarGraficos);
     renderer.render(scene,camera);
   }
   animate();
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&rafId===null){clock.getDelta();rafId=requestAnimationFrame(animate);}});
   root.dataset.model3d='ready';root.classList.add('gd-3d-ready');
  }catch(err){
   console.error('Duende 3D não carregou:',err);

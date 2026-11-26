@@ -1,0 +1,11 @@
+GEREDU R47
+
+Correções focadas na matrícula funcional, unificação de registros, fluidez do chat e redução da carga do mascote.
+
+A tela de pré-cadastros também mostra professores importados sem acesso, para que não desapareçam da área de coordenação quando um pré-cadastro é removido.
+
+Aplicação: backup; aplicar o pacote/patch; executar python manage.py migrate; reiniciar.
+
+A edição da matrícula após aprovação pode unir o professor a um registro já importado. A operação preserva atribuições, notas e conferências e impede a união quando duas contas distintas já estão vinculadas.
+
+Não foram executados testes funcionais Django nem testes visuais no navegador.

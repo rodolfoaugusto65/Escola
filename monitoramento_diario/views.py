@@ -189,7 +189,18 @@ def importar(request):
 @login_required
 def pre_cadastros(request):
     if not coordenacao(request.user): return HttpResponseForbidden('Acesso restrito à coordenação.')
-    return render(request,'monitoramento_diario/pre_cadastros_lista.html',{'cadastros':PreCadastroProfessor.objects.all(),'pendentes':PreCadastroProfessor.objects.filter(status__in=['PENDENTE','EM_ANALISE']).count()})
+    # Exibe uma ficha por professor vinculado, mantendo os registros históricos no banco.
+    # Pré-cadastros ainda sem vínculo permanecem individualmente visíveis.
+    todos=list(PreCadastroProfessor.objects.select_related('professor','professor__usuario').all())
+    cadastros=[]; vistos=set()
+    for item in todos:
+        if item.professor_id:
+            if item.professor_id in vistos: continue
+            vistos.add(item.professor_id)
+        cadastros.append(item)
+    batch=ImportacaoMonitoramento.objects.filter(atual=True).first()
+    sem_acesso=ProfessorMonitorado.objects.filter(importacao_atual=batch,usuario__isnull=True).annotate(total_atribuicoes=Count('atribuicoes',filter=Q(atribuicoes__importacao=batch))).order_by('nome') if batch else ProfessorMonitorado.objects.none()
+    return render(request,'monitoramento_diario/pre_cadastros_lista.html',{'cadastros':cadastros,'pendentes':PreCadastroProfessor.objects.filter(status__in=['PENDENTE','EM_ANALISE']).count(),'sem_acesso':sem_acesso})
 
 @login_required
 @require_POST
@@ -226,12 +237,58 @@ def analisar_pre_cadastro(request, pk):
                 messages.error(request,'Matrícula já está em outro pré-cadastro pendente.'); return redirect('monitoramento_diario:pre_cadastros')
             cadastro.first_name=first_name; cadastro.last_name=last_name; cadastro.email=email; cadastro.cpf=cpf; cadastro.telefone=telefone
             # Matrícula pode ser corrigida na revisão antes da aprovação.
-            if cadastro.status in ['PENDENTE','EM_ANALISE']:
+            # Se o campo aprovado vier vazio, não apaga por acidente um vínculo já consolidado.
+            if not matricula and cadastro.status=='APROVADO' and cadastro.professor and cadastro.professor.matricula:
+                matricula=cadastro.professor.matricula
+            # Matrícula pode ser inserida/corrigida em qualquer momento, inclusive após aprovação.
+            if matricula:
+                destino=ProfessorMonitorado.objects.select_for_update().filter(matricula=matricula).exclude(pk=cadastro.professor_id).first()
+                origem=cadastro.professor
+                if destino and origem:
+                    if origem.usuario_id and destino.usuario_id and origem.usuario_id != destino.usuario_id:
+                        messages.error(request,'A matrícula informada já está vinculada a outra conta. Revise os dois cadastros antes de unificar.')
+                        return redirect('monitoramento_diario:pre_cadastros')
+                    if destino.usuario_id and not origem.usuario_id and destino.usuario.cpf != cpf:
+                        messages.error(request,'A matrícula já está vinculada a uma conta com CPF diferente. A coordenação administrativa deve revisar antes de unificar.')
+                        return redirect('monitoramento_diario:pre_cadastros')
+                    if origem.usuario_id and not destino.usuario_id:
+                        destino.usuario=origem.usuario
+                        destino.save(update_fields=['usuario','atualizado_em'])
+                    origem.atribuicoes.update(professor=destino)
+                    origem.pre_cadastros.update(professor=destino,matricula=matricula)
+                    origem.notas_coord.update(professor=destino)
+                    for conf in origem.conferencias_ano.all():
+                        conf_dest=ConferenciaAnoLetivo.objects.filter(professor=destino,ano=conf.ano,turma=conf.turma,componente=conf.componente).first()
+                        if conf_dest:
+                            for field in ['bimestre_1','bimestre_2','bimestre_3','bimestre_4']:
+                                if getattr(conf_dest,field)=='NAO_CONFERIDO' and getattr(conf,field)!='NAO_CONFERIDO': setattr(conf_dest,field,getattr(conf,field))
+                            if conf.observacao: conf_dest.observacao=(conf_dest.observacao+'\n'+conf.observacao).strip()
+                            conf_dest.save(); conf.delete()
+                        else:
+                            conf.professor=destino; conf.save(update_fields=['professor'])
+                    origem.delete()
+                    cadastro.professor=destino
+                elif origem:
+                    origem.matricula=matricula
+                    origem.save(update_fields=['matricula','atualizado_em'])
+                    cadastro.professor=origem
+                else:
+                    alvo=ProfessorMonitorado.objects.filter(matricula=matricula,importacao_atual__atual=True).first() or ProfessorMonitorado.objects.filter(matricula=matricula).first()
+                    if alvo and alvo.usuario_id and (alvo.usuario.cpf != cpf or alvo.usuario.email.lower() != email.lower()):
+                        messages.error(request,'A matrícula já está vinculada a uma conta com dados diferentes. A coordenação administrativa deve revisar antes de unificar.')
+                        return redirect('monitoramento_diario:pre_cadastros')
+                    cadastro.professor=alvo
                 cadastro.matricula=matricula
-                cadastro.professor=ProfessorMonitorado.objects.filter(matricula=matricula,importacao_atual__atual=True).first() if matricula else None
+            else:
+                cadastro.matricula=''
+                if cadastro.status in ['PENDENTE','EM_ANALISE']:
+                    cadastro.professor=None
             if request.FILES.get('foto'):
                 cadastro.foto=request.FILES['foto']
             cadastro.save()
+            if cadastro.professor:
+                cadastro.professor.nome=f'{cadastro.first_name} {cadastro.last_name}'.strip()
+                cadastro.professor.save(update_fields=['nome','atualizado_em'])
             if cadastro.professor and cadastro.professor.usuario_id:
                 usuario=cadastro.professor.usuario
                 usuario.first_name=cadastro.first_name; usuario.last_name=cadastro.last_name; usuario.email=cadastro.email; usuario.telefone=cadastro.telefone
@@ -530,9 +587,13 @@ def chat_status_lista(request):
 def chat_conversa(request, user_id):
     other=get_object_or_404(User,is_active=True,pk=user_id)
     if other.pk==request.user.pk: return JsonResponse({'ok':False},status=400)
-    msgs=ChatMensagem.objects.filter(Q(remetente=request.user,destinatario=other)|Q(remetente=other,destinatario=request.user)).select_related('remetente','destinatario')
+    msgs=ChatMensagem.objects.filter(Q(remetente=request.user,destinatario=other)|Q(remetente=other,destinatario=request.user))
     msgs.filter(remetente=other,lida_em__isnull=True).update(lida_em=timezone.now())
-    recent=list(msgs.order_by('-enviada_em')[:100]); recent.reverse()
+    since_id=request.GET.get('since_id')
+    if since_id and since_id.isdigit():
+        recent=list(msgs.filter(pk__gt=int(since_id)).order_by('pk')[:100])
+    else:
+        recent=list(msgs.order_by('-enviada_em','-pk')[:100]); recent.reverse()
     data=[{'id':m.id,'from':m.remetente_id,'text':m.texto,'time':m.enviada_em.strftime('%H:%M'),'read':bool(m.lida_em)} for m in recent]
     return JsonResponse({'messages':data,'other':other.get_full_name() or other.username})
 

@@ -224,3 +224,10 @@ Cadastro de professores modernizado com foto opcional, monitoramento individual 
 - Foto do pré-cadastro transferida para a conta no momento da aprovação.
 - Migration `usuarios.0005_usuario_foto` e comunicado R45.
 - Alterações aditivas; preserva atribuições e históricos.
+
+
+## R47 — 26/11/2026
+- Matrícula editável a qualquer momento, inclusive após aprovação, com unificação segura de registros.
+- Professores importados sem acesso permanecem visíveis na tela de pré-cadastros para revisão/correção.
+- Chat com atualização incremental e envio otimista para reduzir espera percebida.
+- Mascote 3D limitado a ~15 FPS e suspenso com aba oculta.
