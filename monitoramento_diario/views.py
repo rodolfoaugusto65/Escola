@@ -13,19 +13,45 @@ from django.core.paginator import Paginator
 from django.core.mail import send_mail
 from django.conf import settings
 from django.http import JsonResponse
-from .models import ImportacaoMonitoramento, ProfessorMonitorado, RegistroAtribuicaoMonitoramento, PreCadastroProfessor, AcompanhamentoInconsistencia, HistoricoAcompanhamento, HistoricoAcessoProfessor, NotaProfessor, ConferenciaAnoLetivo, ChatPresenca, ChatMensagem
+from .models import ImportacaoMonitoramento, ProfessorMonitorado, RegistroAtribuicaoMonitoramento, PreCadastroProfessor, AcompanhamentoInconsistencia, HistoricoAcompanhamento, HistoricoAcessoProfessor, EmailNotificacaoMonitoramento, NotaProfessor, ConferenciaAnoLetivo, ChatPresenca, ChatMensagem, ConfigEmailMonitoramento
 from .forms import PreCadastroForm, ImportarMonitoramentoForm
 from .importacao import importar_planilha
 
 User=get_user_model()
 
-def email_professor_evento(email, assunto, mensagem):
-    if not email:
-        return False
+def email_professor_evento(email, assunto, mensagem, cadastro=None, evento='NOTIFICACAO'):
+    """Envia e registra tentativa/sucesso/falha para auditoria da coordenação."""
+    destinatario=(email or '').strip()
+    sucesso=False
+    erro=''
+    if not destinatario:
+        erro='Cadastro sem endereço de e-mail.'
+    else:
+        try:
+            cfg=ConfigEmailMonitoramento.atual()
+            host=cfg.host if cfg and cfg.host else settings.EMAIL_HOST
+            port=cfg.porta if cfg and cfg.porta else settings.EMAIL_PORT
+            user=cfg.usuario_smtp if cfg and cfg.usuario_smtp else settings.EMAIL_HOST_USER
+            password=cfg.obter_senha() if cfg and cfg.senha_smtp_criptografada else settings.EMAIL_HOST_PASSWORD
+            sender=cfg.email_remetente if cfg and cfg.email_remetente else (settings.DEFAULT_FROM_EMAIL or user)
+            if settings.EMAIL_BACKEND != 'django.core.mail.backends.smtp.EmailBackend' and not cfg:
+                sucesso=bool(send_mail(assunto,mensagem,sender,[destinatario],fail_silently=False))
+                if not sucesso: erro='O backend de e-mail não confirmou o envio.'
+            elif not user or not password:
+                erro='SMTP não configurado: configure usuário e senha em Gerenciamento de e-mail.'
+            else:
+                from django.core.mail import EmailMessage
+                from django.core.mail.backends.smtp import EmailBackend
+                backend=EmailBackend(host=host,port=port,username=user,password=password,use_tls=cfg.usar_tls if cfg else settings.EMAIL_USE_TLS,timeout=15,fail_silently=False)
+                sucesso=bool(EmailMessage(assunto,mensagem,sender,[destinatario],connection=backend).send())
+                if not sucesso: erro='O backend de e-mail não confirmou o envio.'
+        except Exception as exc:
+            erro=f'{type(exc).__name__}: {exc}'
     try:
-        return bool(send_mail(assunto, mensagem, settings.DEFAULT_FROM_EMAIL or None, [email], fail_silently=False))
+        EmailNotificacaoMonitoramento.objects.create(cadastro=cadastro, destinatario=destinatario or '(vazio)', assunto=assunto, evento=evento, enviado=sucesso, erro=erro)
     except Exception:
-        return False
+        pass
+    return sucesso
 
 def coordenacao(user):
     return user.is_authenticated and user.pode_gerenciar_monitoramento_diario
@@ -303,6 +329,9 @@ def analisar_pre_cadastro(request, pk):
                         messages.error(request,'A matrícula já está vinculada a uma conta com dados diferentes. A coordenação administrativa deve revisar antes de unificar.')
                         return redirect('monitoramento_diario:pre_cadastros')
                     cadastro.professor=alvo
+                    if not cadastro.professor and matricula:
+                        cadastro.professor=ProfessorMonitorado.objects.create(matricula=matricula,nome=f'{first_name} {last_name}'.strip(),importacao_atual=ImportacaoMonitoramento.objects.filter(atual=True).first())
+                        messages.info(request,'Professor criado com matrícula funcional fora da importação atual; sem atribuições importadas.')
                 cadastro.matricula=matricula
             else:
                 cadastro.matricula=''
@@ -323,13 +352,14 @@ def analisar_pre_cadastro(request, pk):
             messages.success(request,'Dados do pré-cadastro corrigidos e salvos. Revise novamente antes de aprovar.')
             return redirect('monitoramento_diario:pre_cadastros')
         if acao=='aprovar':
-            professor=ProfessorMonitorado.objects.select_for_update().filter(matricula=cadastro.matricula,importacao_atual__atual=True).first() if cadastro.matricula else None
+            professor=ProfessorMonitorado.objects.select_for_update().filter(matricula=cadastro.matricula).first() if cadastro.matricula else None
             if not cadastro.matricula:
                 professor=ProfessorMonitorado.objects.create(matricula=None,nome=f'{cadastro.first_name} {cadastro.last_name}'.strip(),importacao_atual=ImportacaoMonitoramento.objects.filter(atual=True).first())
                 messages.warning(request,'Cadastro aprovado sem matrícula. O alerta permanecerá no monitoramento até a coordenação corrigir o código funcional.')
             elif not professor:
-                messages.error(request,'A matrícula não está mais na planilha atual. Atualize a importação e confira o cadastro.')
-                return redirect('monitoramento_diario:pre_cadastros')
+                # Matrícula funcional válida pode não constar na importação: cria ficha sem atribuições.
+                professor=ProfessorMonitorado.objects.create(matricula=cadastro.matricula,nome=f'{cadastro.first_name} {cadastro.last_name}'.strip(),importacao_atual=ImportacaoMonitoramento.objects.filter(atual=True).first())
+                messages.info(request,'Matrícula aceita fora da planilha atual. Professor criado sem atribuições importadas; ficará sem alertas de diário até haver registros para análise.')
             if professor.usuario_id:
                 messages.error(request,'Esta matrícula já está vinculada a uma conta. Confira se o cadastro é duplicado.')
                 return redirect('monitoramento_diario:pre_cadastros')
@@ -353,7 +383,7 @@ def analisar_pre_cadastro(request, pk):
 Acesse: {login_url}
 Entre com seu CPF e a senha cadastrada.
 
-Coordenação''')
+Coordenação''', cadastro=cadastro, evento='APROVACAO')
             if enviado: messages.success(request,f'Acesso aprovado e ativado para {professor.nome}. E-mail de confirmação enviado.')
             else: messages.warning(request,f'Acesso aprovado para {professor.nome}, mas o servidor não confirmou o envio do e-mail. Confira a configuração SMTP.')
         elif acao=='rejeitar':
@@ -363,6 +393,21 @@ Coordenação''')
         elif acao=='em_analise':
             cadastro.status='EM_ANALISE'
             messages.info(request,'Pré-cadastro marcado como em análise.')
+        elif acao=='reenviar_aprovacao':
+            if cadastro.status!='APROVADO' or not (cadastro.professor and cadastro.professor.usuario_id):
+                messages.error(request,'Somente um cadastro aprovado e vinculado pode receber o e-mail de ativação novamente.')
+                return redirect('monitoramento_diario:pre_cadastros')
+            login_url=request.build_absolute_uri('/')
+            enviado=email_professor_evento(cadastro.email, 'Cadastro aprovado no Monitoramento GerEdu — reenvio', f'''Olá, {cadastro.first_name}.
+
+Seu acesso ao Monitoramento do Diário Eletrônico está aprovado e ativo.
+
+Acesse: {login_url}
+Entre com seu CPF e a senha cadastrada.
+
+Coordenação — GerEdu''', cadastro=cadastro, evento='REENVIO_APROVACAO')
+            if enviado: messages.success(request, f'E-mail de ativação reenviado para {cadastro.email}.')
+            else: messages.error(request, f'Não foi possível confirmar o envio para {cadastro.email}. Verifique SMTP e consulte o registro de e-mails.')
         elif acao=='suspender':
             if cadastro.professor and cadastro.professor.usuario_id:
                 cadastro.professor.usuario.is_active=False
@@ -394,7 +439,7 @@ Coordenação''')
 
 Observação da coordenação: {cadastro.observacao or 'Nenhuma observação informada.'}
 
-GerEdu — Monitoramento''')
+GerEdu — Monitoramento''', cadastro=cadastro, evento=cadastro.status)
     return redirect('monitoramento_diario:pre_cadastros')
 
 @login_required
@@ -519,6 +564,50 @@ Seus registros e atribuições foram preservados/associados conforme a atualiza�
 GerEdu''')
     messages.success(request,'Matrícula corrigida e vínculo atualizado. Reimporte a planilha se ainda houver atribuições a associar.')
     return redirect('monitoramento_diario:professor_detalhe',pk=alvo.pk)
+
+
+@login_required
+@require_POST
+def disparar_alerta_professores_validados(request):
+    if not coordenacao(request.user): return HttpResponseForbidden('Acesso restrito à coordenação.')
+    assunto=request.POST.get('assunto','').strip() or 'Comunicado da coordenação — Monitoramento GerEdu'
+    mensagem=request.POST.get('mensagem','').strip()
+    if not mensagem:
+        messages.error(request,'Digite a mensagem do alerta antes de disparar.')
+        return redirect('monitoramento_diario:pre_cadastros')
+    cadastros=PreCadastroProfessor.objects.filter(status='APROVADO',professor__usuario__isnull=False).select_related('professor__usuario').order_by('first_name','last_name')
+    destinatarios=[]
+    vistos=set()
+    for c in cadastros:
+        email=(c.email or c.professor.usuario.email or '').strip()
+        if email and email.lower() not in vistos:
+            vistos.add(email.lower()); destinatarios.append((c,email))
+    enviados=0; falhas=0
+    for cadastro,email in destinatarios:
+        if email_professor_evento(email,assunto,mensagem+'\n\nCoordenação — GerEdu',cadastro=cadastro,event='ALERTA_COORDENACAO'):
+            enviados+=1
+        else:
+            falhas+=1
+    messages.success(request,f'Alerta processado: {enviados} enviado(s), {falhas} falha(s), de {len(destinatarios)} destinatário(s). Consulte o histórico de e-mails para detalhes.')
+    return redirect('monitoramento_diario:pre_cadastros')
+
+@login_required
+def configuracao_email_monitoramento(request):
+    if not (request.user.is_superuser or request.user.pode_gerenciar_usuarios): return HttpResponseForbidden('Acesso restrito à administração.')
+    cfg=ConfigEmailMonitoramento.atual() or ConfigEmailMonitoramento()
+    if request.method=='POST':
+        cfg.email_remetente=request.POST.get('email_remetente','').strip()
+        cfg.usuario_smtp=request.POST.get('usuario_smtp','').strip()
+        cfg.host=request.POST.get('host','smtp.gmail.com').strip() or 'smtp.gmail.com'
+        try: cfg.porta=int(request.POST.get('porta','587'))
+        except ValueError: cfg.porta=587
+        cfg.usar_tls=request.POST.get('usar_tls')=='on'
+        senha=request.POST.get('senha_smtp','').strip()
+        if senha: cfg.definir_senha(senha)
+        cfg.save()
+        messages.success(request,'Configuração de e-mail salva. A senha é armazenada criptografada; deixe o campo de senha vazio para manter a atual.')
+        return redirect('monitoramento_diario:configuracao_email')
+    return render(request,'monitoramento_diario/configuracao_email.html',{'cfg':cfg,'senha_configurada':bool(cfg.senha_smtp_criptografada)})
 
 @login_required
 def chat(request):

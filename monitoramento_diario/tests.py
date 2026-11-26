@@ -1,5 +1,5 @@
 from pathlib import Path
-from django.test import TestCase, Client
+from django.test import TestCase, Client, override_settings
 from django.urls import reverse
 from django.contrib.auth import get_user_model
 from monitoramento_diario.models import ImportacaoMonitoramento, ProfessorMonitorado, PreCadastroProfessor
@@ -124,3 +124,32 @@ class MonitoramentoR37Tests(TestCase):
         self.assertEqual(response.status_code,200)
         from monitoramento_diario.models import ChatMensagem
         self.assertEqual(ChatMensagem.objects.count(),1)
+
+class EmailAtivacaoMonitoramentoTests(TestCase):
+    @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend', EMAIL_HOST_USER='geredu@example.com', EMAIL_HOST_PASSWORD='fake-app-password', DEFAULT_FROM_EMAIL='geredu@example.com')
+    def test_email_evento_registra_sucesso(self):
+        from monitoramento_diario.views import email_professor_evento
+        from monitoramento_diario.models import EmailNotificacaoMonitoramento
+        self.assertTrue(email_professor_evento('professor@example.com','Teste aprovação','Mensagem teste',evento='TESTE'))
+        log=EmailNotificacaoMonitoramento.objects.get(evento='TESTE')
+        self.assertTrue(log.enviado)
+        self.assertEqual(log.destinatario,'professor@example.com')
+        self.assertEqual(log.erro,'')
+
+    @override_settings(EMAIL_HOST_USER='', EMAIL_HOST_PASSWORD='')
+    def test_smtp_nao_configurado_registra_falha(self):
+        from monitoramento_diario.views import email_professor_evento
+        from monitoramento_diario.models import EmailNotificacaoMonitoramento
+        self.assertFalse(email_professor_evento('professor@example.com','Teste aprovação','Mensagem teste',evento='TESTE'))
+        log=EmailNotificacaoMonitoramento.objects.get(evento='TESTE')
+        self.assertFalse(log.enviado)
+        self.assertIn('SMTP não configurado',log.erro)
+
+
+class ConfigEmailMonitoramentoTests(TestCase):
+    def test_senha_smtp_criptografa_e_revela_apenas_via_metodo(self):
+        from monitoramento_diario.models import ConfigEmailMonitoramento
+        cfg=ConfigEmailMonitoramento(usuario_smtp='teste@example.com')
+        cfg.definir_senha('senha-de-aplicativo-teste')
+        self.assertNotIn('senha-de-aplicativo-teste',cfg.senha_smtp_criptografada)
+        self.assertEqual(cfg.obter_senha(),'senha-de-aplicativo-teste')

@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import ImportacaoMonitoramento, ProfessorMonitorado, RegistroAtribuicaoMonitoramento, PreCadastroProfessor, AcompanhamentoInconsistencia, HistoricoAcessoProfessor
+from .models import ImportacaoMonitoramento, ProfessorMonitorado, RegistroAtribuicaoMonitoramento, PreCadastroProfessor, AcompanhamentoInconsistencia, HistoricoAcessoProfessor, EmailNotificacaoMonitoramento
 
 @admin.register(ImportacaoMonitoramento)
 class ImportacaoAdmin(admin.ModelAdmin):
@@ -34,7 +34,7 @@ class HistoricoAcessoProfessorAdmin(admin.ModelAdmin):
     list_display=("cadastro","status_anterior","status_novo","registrado_em","registrado_por")
     readonly_fields=("registrado_em",)
 
-from .models import NotaProfessor, ConferenciaAnoLetivo, ChatPresenca, ChatMensagem
+from .models import NotaProfessor, ConferenciaAnoLetivo, ChatPresenca, ChatMensagem, ConfigEmailMonitoramento
 
 @admin.register(NotaProfessor)
 class NotaProfessorAdmin(admin.ModelAdmin):
@@ -58,3 +58,17 @@ class ChatMensagemAdmin(admin.ModelAdmin):
     list_display=('remetente','destinatario','enviada_em','lida_em')
     search_fields=('remetente__username','destinatario__username','texto')
     readonly_fields=('enviada_em','lida_em')
+
+
+@admin.register(EmailNotificacaoMonitoramento)
+class EmailNotificacaoMonitoramentoAdmin(admin.ModelAdmin):
+    list_display=('destinatario','assunto','evento','enviado','tentado_em')
+    list_filter=('enviado','evento','tentado_em')
+    search_fields=('destinatario','assunto','erro')
+    readonly_fields=('cadastro','destinatario','assunto','evento','enviado','erro','tentado_em')
+    ordering=('-tentado_em',)
+
+@admin.register(ConfigEmailMonitoramento)
+class ConfigEmailMonitoramentoAdmin(admin.ModelAdmin):
+    list_display=('email_remetente','usuario_smtp','host','porta','usar_tls','atualizado_em')
+    readonly_fields=('senha_smtp_criptografada','atualizado_em')

@@ -247,3 +247,17 @@ Cadastro de professores modernizado com foto opcional, monitoramento individual 
 - Chat: correção de race condition entre conversas, atualização incremental, recibos de leitura incrementais e envio otimista. Polling de mensagens em 8 segundos e pausado quando a aba está oculta.
 - Monitoramento: elimina consultas repetidas por professor ao calcular scores.
 - Migration `0020_publicar_atualizacao_r49` publica comunicado; sem alteração de schema.
+
+## R50 — 26/11/2026
+- Confirmação de ativação enviada durante aprovação, com auditoria de tentativa, destinatário, evento, sucesso e erro SMTP.
+- Novo registro administrativo de e-mails do Monitoramento no Django Admin.
+- Botão de reenvio do e-mail de ativação para cadastros aprovados.
+- Configuração SMTP com timeout de 15s e variáveis de ambiente para porta/TLS.
+- Migration `0021_email_notificacao_monitoramento` cria log de envios; `0022_publicar_atualizacao_r50` publica comunicado.
+- SMTP deve estar configurado com `EMAIL_HOST_USER` e `EMAIL_HOST_PASSWORD` (Gmail App Password). A aprovação não é cancelada por falha de e-mail.
+
+
+## R51 — 26/11/2026
+- Matrículas funcionais fora da planilha aceitas na inscrição e validação; cria ficha sem atribuições importadas.
+- Configuração SMTP na interface administrativa, senha criptografada.
+- Disparo de alerta coletivo para professores validados, com auditoria de envio.

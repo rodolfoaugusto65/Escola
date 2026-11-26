@@ -166,6 +166,22 @@ class HistoricoAcessoProfessor(models.Model):
         verbose_name = 'Histórico de acesso do professor'
         verbose_name_plural = 'Históricos de acesso dos professores'
 
+
+class EmailNotificacaoMonitoramento(models.Model):
+    cadastro = models.ForeignKey(PreCadastroProfessor, null=True, blank=True, on_delete=models.SET_NULL, related_name='emails_notificacao')
+    destinatario = models.EmailField()
+    assunto = models.CharField(max_length=250)
+    evento = models.CharField(max_length=60, default='NOTIFICACAO')
+    enviado = models.BooleanField(default=False)
+    erro = models.TextField(blank=True)
+    tentado_em = models.DateTimeField(auto_now_add=True)
+    class Meta:
+        ordering = ['-tentado_em']
+        verbose_name = 'Registro de envio de e-mail do monitoramento'
+        verbose_name_plural = 'Registros de envio de e-mail do monitoramento'
+    def __str__(self):
+        return f'{self.destinatario} — {self.assunto} — {"enviado" if self.enviado else "falha"}'
+
 class NotaProfessor(models.Model):
     professor = models.ForeignKey(ProfessorMonitorado, on_delete=models.CASCADE, related_name='notas_coord')
     titulo = models.CharField(max_length=160)
@@ -230,3 +246,38 @@ class ChatMensagem(models.Model):
         indexes=[models.Index(fields=['remetente','destinatario','enviada_em'],name='chat_msg_pair_date_idx')]
         verbose_name='Mensagem de chat'
         verbose_name_plural='Mensagens de chat'
+
+
+class ConfigEmailMonitoramento(models.Model):
+    """Configuração SMTP gerenciada pela coordenação; senha armazenada criptografada."""
+    email_remetente = models.EmailField(blank=True)
+    usuario_smtp = models.EmailField(blank=True)
+    senha_smtp_criptografada = models.TextField(blank=True)
+    host = models.CharField(max_length=200, default='smtp.gmail.com')
+    porta = models.PositiveIntegerField(default=587)
+    usar_tls = models.BooleanField(default=True)
+    atualizado_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Configuração de e-mail do monitoramento'
+        verbose_name_plural = 'Configuração de e-mail do monitoramento'
+
+    @classmethod
+    def atual(cls):
+        return cls.objects.order_by('-pk').first()
+
+    def definir_senha(self, senha):
+        if not senha:
+            return
+        from cryptography.fernet import Fernet
+        import hashlib, base64
+        chave=base64.urlsafe_b64encode(hashlib.sha256(settings.SECRET_KEY.encode()).digest())
+        self.senha_smtp_criptografada=Fernet(chave).encrypt(senha.encode()).decode()
+
+    def obter_senha(self):
+        if not self.senha_smtp_criptografada: return ''
+        from cryptography.fernet import Fernet
+        import hashlib, base64
+        chave=base64.urlsafe_b64encode(hashlib.sha256(settings.SECRET_KEY.encode()).digest())
+        try: return Fernet(chave).decrypt(self.senha_smtp_criptografada.encode()).decode()
+        except Exception: return ''
