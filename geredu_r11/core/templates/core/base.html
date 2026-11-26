@@ -434,6 +434,7 @@ Home <span>/</span> <span id="breadcrumbTitle">Painel Principal</span>
 </div>
 
 <div class="topbar-tools">
+{% if user.is_authenticated and not request.GET.embed %}<button type="button" id="gereduChatLauncher" class="btn btn-sm btn-primary rounded-pill position-relative" title="Abrir chat" aria-label="Abrir chat"><i data-lucide="messages-square"></i><span class="d-none d-xl-inline ms-1">Chat</span></button>{% endif %}
 <div class="tool-item" title="Total de alunos cadastrados">
 <i data-lucide="users"></i>
 <span>{{ total_alunos }}</span>
@@ -1856,5 +1857,14 @@ document.body.addEventListener("htmx:afterSwap", iniciarGraficos);
 /* Mantém a estrutura original dos cabeçalhos. A identidade visual global é aplicada
    por CSS sem mover títulos, botões ou filtros entre contêineres. */
 </script>
+
+{% if user.is_authenticated and not request.GET.embed %}
+<style>
+#gereduChatDock{position:fixed;z-index:2600;top:82px;right:18px;width:min(420px,calc(100vw - 24px));height:min(590px,calc(100vh - 105px));background:#fff;border:1px solid #cbd5e1;border-radius:18px;box-shadow:0 24px 70px #0f172a35;display:none;overflow:hidden}#gereduChatDock.open{display:flex;flex-direction:column}#gereduChatDock.minimized{height:48px;width:min(300px,calc(100vw - 24px));}#gereduChatDock.minimized iframe{display:none}#gereduChatDock .dock-head{height:48px;flex:0 0 48px;background:linear-gradient(110deg,#1d4ed8,#0ea5e9);color:white;display:flex;align-items:center;justify-content:space-between;padding:0 10px;cursor:move;user-select:none}#gereduChatDock .dock-head button{border:0;background:#ffffff20;color:white;border-radius:8px;width:30px;height:30px}#gereduChatDock iframe{width:100%;height:calc(100% - 48px);border:0;background:#f8fafc}#gereduChatLauncher{white-space:nowrap}@media(max-width:600px){#gereduChatDock{top:auto!important;left:8px!important;right:8px!important;bottom:8px!important;width:auto!important;height:min(78vh,680px)!important;border-radius:16px}#gereduChatDock.minimized{height:48px!important;width:auto!important;left:auto!important;right:8px!important;bottom:8px!important}}
+</style>
+<div id="gereduChatDock" aria-label="Chat GerEdu"><div class="dock-head" id="gereduChatDrag"><div class="d-flex align-items-center gap-2"><i data-lucide="messages-square"></i><strong>Chat GerEdu</strong></div><div class="d-flex gap-1"><button type="button" id="gereduChatMin" title="Minimizar">—</button><button type="button" id="gereduChatMax" title="Restaurar tamanho">□</button><button type="button" id="gereduChatClose" title="Fechar">×</button></div></div><iframe id="gereduChatFrame" title="Mensagens GerEdu" src="{% url 'monitoramento_diario:chat' %}?embed=1"></iframe></div>
+<script>(function(){const dock=document.getElementById('gereduChatDock'),launch=document.getElementById('gereduChatLauncher'),head=document.getElementById('gereduChatDrag');if(!dock||!launch)return;let minimized=false,maxed=false,drag=false,ox=0,oy=0;launch.addEventListener('click',()=>{dock.classList.add('open');dock.classList.remove('minimized');minimized=false;});document.getElementById('gereduChatMin').onclick=()=>{dock.classList.add('minimized');minimized=true;};document.getElementById('gereduChatClose').onclick=()=>dock.classList.remove('open');document.getElementById('gereduChatMax').onclick=()=>{maxed=!maxed;dock.style.top=maxed?'76px':'82px';dock.style.left=maxed?'12px':'';dock.style.right=maxed?'12px':'18px';dock.style.width=maxed?'auto':'min(420px,calc(100vw - 24px))';dock.style.height=maxed?'calc(100vh - 90px)':'min(590px,calc(100vh - 105px))';};head.addEventListener('pointerdown',e=>{if(e.target.closest('button')||window.innerWidth<600)return;drag=true;const r=dock.getBoundingClientRect();ox=e.clientX-r.left;oy=e.clientY-r.top;head.setPointerCapture(e.pointerId)});head.addEventListener('pointermove',e=>{if(!drag)return;dock.style.left=Math.max(0,Math.min(window.innerWidth-dock.offsetWidth,e.clientX-ox))+'px';dock.style.top=Math.max(72,Math.min(window.innerHeight-90,e.clientY-oy))+'px';dock.style.right='auto';dock.style.bottom='auto';});head.addEventListener('pointerup',()=>drag=false);head.addEventListener('pointercancel',()=>drag=false);})();</script>
+{% endif %}
+
 </body>
 </html>

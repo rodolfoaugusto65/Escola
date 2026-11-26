@@ -49,8 +49,10 @@ class UsuarioForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        perfis = list(PerfilAcesso.objects.filter(ativo=True).values_list("codigo", "nome"))
-        self.fields["perfil"].choices = perfis or Usuario.PERFIS
+        perfis = list(PerfilAcesso.objects.filter(ativo=True).exclude(codigo="MONITORAMENTO").values_list("codigo", "nome"))
+        if self.instance and self.instance.pk and self.instance.perfil == "MONITORAMENTO":
+            perfis.append(("MONITORAMENTO", "Professor(a) — Monitoramento"))
+        self.fields["perfil"].choices = perfis or [p for p in Usuario.PERFIS if p[0] != "MONITORAMENTO"]
 
     class Meta:
         model = Usuario
@@ -191,8 +193,10 @@ class EditarUsuarioForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
 
         # Atualiza o valor automaticamente ao abrir o form
-        perfis = list(PerfilAcesso.objects.filter(ativo=True).values_list("codigo", "nome"))
-        self.fields["perfil"].choices = perfis or Usuario.PERFIS
+        perfis = list(PerfilAcesso.objects.filter(ativo=True).exclude(codigo="MONITORAMENTO").values_list("codigo", "nome"))
+        if self.instance and self.instance.pk and self.instance.perfil == "MONITORAMENTO":
+            perfis.append(("MONITORAMENTO", "Professor(a) — Monitoramento"))
+        self.fields["perfil"].choices = perfis or [p for p in Usuario.PERFIS if p[0] != "MONITORAMENTO"]
         if self.instance and self.instance.pk:
             self.fields['perfil_gerencial'].initial = self.instance.perfil_gerencial
 

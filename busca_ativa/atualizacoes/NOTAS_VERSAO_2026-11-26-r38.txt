@@ -1,0 +1,12 @@
+GerEdu R38 — 26/11/2026
+
+- Chat global flutuante estilo Messenger: lista de contatos, status Disponível/Ausente/Offline, indicador de mensagens não lidas, conversa aberta, minimizar, maximizar, restaurar e fechar; adaptação para celular.
+- Painel da coordenação reorganizado em cartões individuais de professores, com score, atribuições, status de acesso e alerta persistente de matrícula pendente, mesmo após novas importações.
+- Portal do professor mais responsivo, com cartões no celular, lançamento indicado e seu percentual por atribuição, vigentes sem lançamento, score, data/arquivo de importação e alertas por turma/componente.
+- Conferência/fechamento anual redesenhado em cartões por professor/turma/componente, com quatro controles bimestrais, observação e salvar individual; filtros responsivos e progresso do filtro.
+- Pré-cadastro aceita matrícula ausente. A coordenação pode aprovar e vincular uma conta a cadastro provisório; a matrícula pendente gera alerta e pode ser corrigida no detalhe do professor, incluindo mesclagem com registro importado existente quando possível.
+- Tela de análise de pré-cadastros mais compacta: ações principais visíveis, detalhes e histórico recolhidos.
+- Duende: fallback animado em CSS visível desde o carregamento, independente do CDN/WebGL; quando 3D carrega, o canvas passa a ser exibido.
+- Preservação de dados e histórico; alterações aditivas.
+
+Validação: sintaxe Python e JavaScript, conferência estrutural dos templates. Ainda não executados testes Django, migração em banco real ou testes visuais em navegadores/dispositivos.

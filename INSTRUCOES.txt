@@ -23,3 +23,48 @@ IMPORTANTE:
 
 Se `migrate --plan` indicar que uma das migrações 0007 já aplicada será revertida,
 pare e envie a saída antes de executar migrate.
+
+------------------------------------------------------------
+ATUALIZAÇÃO R36 — MONITORAMENTO DO DIÁRIO ELETRÔNICO
+------------------------------------------------------------
+
+Módulo aditivo. Antes de atualizar, faça backup do banco.
+
+
+Comandos locais após atualizar os arquivos:
+
+    python manage.py migrate
+    python manage.py carregar_monitoramento_inicial
+    python manage.py runserver
+
+A carga inicial é idempotente: se já houver uma importação, não repete.
+No Railway, a configuração de início executa migrations, carga inicial e collectstatic.
+
+A coordenação usa Monitoramento > Diário Eletrônico, Importar relatório e Pré-cadastros.
+Professores fazem pré-cadastro público; o usuário só é criado e ativado após aprovação.
+O perfil MONITORAMENTO não acessa os módulos gerais nem dados de outros professores.
+Consulte LEIA-ME_R36.txt e busca_ativa/atualizacoes/NOTAS_VERSAO_2026-11-26-r36.txt.
+
+ATUALIZAÇÃO R37 — MONITORAMENTO, CHAT E FECHAMENTO ANUAL
+1. Atualize o código usando o pacote R37.
+2. Execute: python manage.py migrate
+3. Reinicie o servidor/deploy.
+4. No Monitoramento do Diário Eletrônico, use as novas telas de notas/orientações, índice de consistência e conferência do ano letivo.
+5. O chat interno está em Monitoramento > Chat; escolha Disponível, Ausente ou Offline.
+6. E-mails de aprovação e notas dependem da configuração SMTP existente no ambiente.
+7. O índice de consistência não é o percentual oficial de aulas lançadas. A conferência bimestral é manual e deve ser validada no Diário Eletrônico.
+8. Os testes Django e testes visuais de navegador precisam ser executados em ambiente com as dependências instaladas.
+
+
+R38: chat flutuante estilo Messenger, melhorias responsivas para professores, fechamento anual em cartões, cadastro com matrícula funcional opcional e alerta/correção posterior, e fallback animado do Duende. Execute `python manage.py migrate` após aplicar a atualização.
+
+R39: chat acessível na barra superior com janela arrastável/minimizável/maximizável; monitoramento dividido em Dashboard, Professores e Registros/Filtros. Execute `python manage.py migrate` após atualizar.
+
+R40: Chat redesenhado com atalho na barra superior, emoticons, janela arrastável e responsiva. Painéis individuais com cartões mais largos. Duende utiliza animação CSS estável, desativando WebGL na apresentação principal. Execute `python manage.py migrate`.
+
+
+## R41 — 26/11/2026
+Cadastro de professores modernizado com foto opcional, monitoramento individual refinado e remoção do Chat na sidebar, mantendo o atalho na barra superior. Consulte NOTAS_VERSAO_2026-11-26-r41.txt.
+
+
+R43: Correção do TemplateSyntaxError no monitoramento individual do professor. Após aplicar, execute python manage.py migrate.

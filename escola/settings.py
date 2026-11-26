@@ -65,6 +65,7 @@ INSTALLED_APPS = [
     "busca_ativa",
     "acompanhamento_avaliacoes",
     "mapeamento_aprendizagem",
+    "monitoramento_diario",
 ]
 
 
@@ -80,6 +81,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "monitoramento_diario.middleware.RestricaoProfessorMonitoramento",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]

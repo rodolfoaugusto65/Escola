@@ -353,6 +353,7 @@ transition:left .3s ease;
 .sidebar .sidebar-scroll > a { align-items:center; }
 .sidebar .sidebar-group > a i,
 .sidebar .sidebar-scroll > a i { flex:0 0 20px; }
+.top-chat-shortcut{position:relative;border:0;background:#eaf3ff;color:#1d4ed8;border-radius:12px;width:38px;height:38px;display:grid;place-items:center;cursor:pointer;transition:.2s}.top-chat-badge{display:none;position:absolute;right:-3px;top:-3px;background:#ef4444;color:#fff;border-radius:50%;min-width:17px;height:17px;font-size:10px;font-weight:800;align-items:center;justify-content:center;border:2px solid #fff}.top-chat-shortcut:hover{background:#dbeafe;transform:translateY(-1px)}
 </style>
 </head>
 
@@ -370,9 +371,14 @@ transition:left .3s ease;
 </a>
 
 <div class="sidebar-scroll">
+{% if user.perfil == 'MONITORAMENTO' %}
+<a href="{% url 'monitoramento_diario:meu_painel' %}"><i data-lucide="layout-dashboard"></i><span>Meu monitoramento</span></a>
+
+{% else %}
 <a hx-get="{% url 'home' %}" hx-target="#mainContent" hx-swap="innerHTML" hx-push-url="true" href="{% url 'home' %}">
     <i data-lucide="home"></i><span>Início</span>
 </a>
+
 
 <details class="sidebar-group">
  <summary><i data-lucide="school"></i><span>Cadastros</span><i data-lucide="chevron-down" class="group-chevron"></i></summary>
@@ -427,6 +433,16 @@ transition:left .3s ease;
  <a href="{% url 'busca_ativa:atualizacao_txt' %}" title="Atualizações do sistema"><i data-lucide="file-text"></i><span>Atualizações do sistema</span></a>
 </details>
 {% endif %}
+{% if user.pode_gerenciar_monitoramento_diario %}
+<details class="sidebar-group">
+ <summary><i data-lucide="activity"></i><span>Monitoramento</span><i data-lucide="chevron-down" class="group-chevron"></i></summary>
+ <a href="{% url 'monitoramento_diario:painel' %}"><i data-lucide="layout-dashboard"></i><span>Diário Eletrônico</span></a>
+ <a href="{% url 'monitoramento_diario:importar' %}"><i data-lucide="file-up"></i><span>Importar relatório</span></a>
+ <a href="{% url 'monitoramento_diario:pre_cadastros' %}"><i data-lucide="user-check"></i><span>Pré-cadastros</span></a>
+ <a href="{% url 'monitoramento_diario:conferencia_ano' %}"><i data-lucide="clipboard-check"></i><span>Fechamento do ano letivo</span></a>
+</details>
+{% endif %}
+{% endif %}
 </div>
 
 {% if user.is_authenticated %}
@@ -459,16 +475,16 @@ transition:left .3s ease;
 <div>
 <div class="page-title d-flex align-items-center gap-2">
 <i data-lucide="layout-dashboard" id="pageIcon"></i>
-<h5 class="mb-0" id="pageTitle">Painel Principal</h5>
+<h5 class="mb-0" id="pageTitle">{% if user.perfil == 'MONITORAMENTO' %}Meu monitoramento{% else %}Painel Principal{% endif %}</h5>
 </div>
 <div class="breadcrumb-custom">
-Home <span>/</span> <span id="breadcrumbTitle">Painel Principal</span>
+{% if user.perfil == 'MONITORAMENTO' %}Monitoramento <span>/</span> <span id="breadcrumbTitle">Meu monitoramento</span>{% else %}Home <span>/</span> <span id="breadcrumbTitle">Painel Principal</span>{% endif %}
 </div>
 </div>
 </div>
 
 <div class="d-flex align-items-center">
-
+{% if user.perfil != 'MONITORAMENTO' %}
 <div class="global-search">
 
 <input
@@ -509,6 +525,7 @@ Home <span>/</span> <span id="breadcrumbTitle">Painel Principal</span>
 
 {% if user.is_authenticated %}
 <div class="user-menu" id="userMenu">
+<button type="button" id="topChatShortcut" class="top-chat-shortcut" title="Abrir conversas" aria-label="Abrir conversas"><i data-lucide="messages-square"></i><span id="topChatBadge" class="top-chat-badge"></span></button>
 <div class="user-avatar">
 {{ user.first_name|slice:":1" }}{{ user.last_name|slice:":1" }}
 </div>
@@ -518,6 +535,9 @@ Home <span>/</span> <span id="breadcrumbTitle">Painel Principal</span>
 <a href="{% url 'logout' %}" class="logout-link">Sair</a>
 </div>
 </div>
+{% endif %}
+{% else %}
+<a href="{% url 'logout' %}" class="btn btn-outline-secondary btn-sm">Sair</a>
 {% endif %}
 
 </div>
@@ -1971,13 +1991,13 @@ document.body.addEventListener("htmx:afterSwap", iniciarGraficos);
 })();
 </script>
 {% endif %}
-{% if user.is_authenticated %}
+{% if user.is_authenticated and user.perfil != 'MONITORAMENTO' %}
 <style>
 #gereduDuende{position:fixed;right:24px;bottom:18px;z-index:4200;font-family:inherit;touch-action:none;user-select:none}
-#gereduDuende .gd-launcher{width:184px;height:260px;padding:0;border:0;background:transparent;cursor:grab;position:relative;filter:drop-shadow(0 9px 12px #102b4730);transform-origin:50% 85%}
+#gereduDuende .gd-launcher{width:112px;height:158px;padding:0;border:0;background:transparent;cursor:grab;position:relative;filter:drop-shadow(0 9px 12px #102b4730);transform-origin:50% 85%}
 #gereduDuende .gd-launcher:active{cursor:grabbing}
 
-#gereduDuende .gd-dancer-img{display:block;width:100%;height:100%;object-fit:contain;pointer-events:none;filter:drop-shadow(0 8px 7px #142b3b35);transform:translateZ(12px)}
+#gereduDuende .gd-dancer-img{display:none!important;width:100%;height:100%;object-fit:contain;pointer-events:none;filter:drop-shadow(0 8px 7px #142b3b35);transform:none!important}
 #gereduDuende .gd-3d-fallback{position:absolute;inset:12px 4px 4px;display:grid;place-items:center;border-radius:50%;background:radial-gradient(circle,#e7f8e8,#b9d9b8);color:#28553a;font-weight:800;font-size:12px;text-align:center}
 #gereduDuende .gd-launcher{overflow:visible}
 #gereduDuende .gd-launcher:hover .gd-dancer-img{filter:drop-shadow(0 13px 12px #142b3b55)}
@@ -1985,8 +2005,8 @@ document.body.addEventListener("htmx:afterSwap", iniciarGraficos);
 #gereduDuende .gd-portal{pointer-events:none}
 
 #gereduDuende .gd-launcher:hover{filter:drop-shadow(0 12px 16px #102b4750)}
-#gereduDuende .gd-launcher{animation:none;transform-style:preserve-3d;transition:transform .18s cubic-bezier(.2,.7,.2,1),filter .2s}
-#gereduDuende .gd-dancer-img{display:block;width:100%;height:100%;object-fit:contain;pointer-events:none;filter:drop-shadow(0 8px 7px #142b3b35);transform:translateZ(12px)}
+#gereduDuende .gd-launcher{animation:none;transform-style:flat;transition:filter .2s;will-change:filter}
+#gereduDuende .gd-dancer-img{display:none!important;width:100%;height:100%;object-fit:contain;pointer-events:none;filter:drop-shadow(0 8px 7px #142b3b35);transform:none!important}
 #gereduDuende .gd-launcher:hover .gd-dancer-img{filter:drop-shadow(0 13px 12px #142b3b55) saturate(1.08)}
 #gereduDuende .gd-launcher.gd-clicked{animation:gdClickBounce .55s ease}
 @keyframes gdClickBounce{0%,100%{transform:scale(1)}35%{transform:scale(1.12) rotate(-5deg)}70%{transform:scale(.97) rotate(4deg)}}
@@ -2025,7 +2045,7 @@ document.body.addEventListener("htmx:afterSwap", iniciarGraficos);
 #gereduDuende .gd-actions a{display:flex;align-items:center;gap:9px;text-decoration:none;color:#24523e;background:#f2f8f3;border:1px solid #dceade;border-radius:10px;padding:9px 11px;font-weight:650}
 #gereduDuende .gd-actions a:hover{background:#e5f2e8}
 #gereduDuende .gd-close,#gereduDuende .gd-speech-close{border:0;background:#ffffff25;color:#fff;border-radius:8px;width:30px;height:30px;font-size:20px;line-height:1;cursor:pointer}
-#gereduDuende .gd-speech{position:absolute;right:104px;bottom:98px;display:flex;align-items:flex-start;gap:8px;max-width:min(310px,calc(100vw - 150px));background:#fff;color:#244437;border:1px solid #dce7df;border-radius:14px;padding:10px 11px;box-shadow:0 7px 22px #102b4722;font-size:12px;font-weight:650;line-height:1.4;white-space:normal;z-index:5}
+#gereduDuende .gd-speech{position:absolute;right:78px;bottom:80px;display:flex;align-items:flex-start;gap:8px;max-width:min(310px,calc(100vw - 150px));background:#fff;color:#244437;border:1px solid #dce7df;border-radius:14px;padding:10px 11px;box-shadow:0 7px 22px #102b4722;font-size:12px;font-weight:650;line-height:1.4;white-space:normal;z-index:5}
 #gereduDuende .gd-speech:after{content:"";position:absolute;right:-6px;bottom:13px;width:10px;height:10px;background:#fff;border-right:1px solid #dce7df;border-bottom:1px solid #dce7df;transform:rotate(-45deg)}
 #gereduDuende .gd-speech-close{background:#edf3ee;color:#587065;flex:0 0 22px;width:22px;height:22px;font-size:16px}
 #gereduDuende .gd-portal{position:absolute;left:50%;top:54%;width:122px;height:122px;transform:translate(-50%,-50%) scale(.05);border-radius:50%;opacity:0;pointer-events:none;z-index:1;background:radial-gradient(circle,rgba(255,255,255,.05) 0 30%,rgba(80,209,170,.25) 43%,rgba(83,172,139,.8) 54%,rgba(181,221,164,.25) 65%,transparent 73%);filter:drop-shadow(0 0 14px #75d9a2)}
@@ -2097,11 +2117,46 @@ document.body.addEventListener("htmx:afterSwap", iniciarGraficos);
 
 #gereduDuende{width:104px!important;height:146px!important;right:10px!important;bottom:10px!important;overflow:visible!important;contain:none!important;clip-path:none!important}
 #gereduDuende .gd-launcher{width:98px!important;height:138px!important;max-width:98px!important;max-height:138px!important;overflow:visible!important;clip-path:none!important}
-#gereduDuende #gd3dCanvas{width:98px!important;height:138px!important;max-width:98px!important;max-height:138px!important;overflow:visible!important}
+#gereduDuende #gd3dCanvas{width:98px!important;height:138px!important;max-width:98px!important;max-height:138px!important;overflow:visible!important;display:none!important}
+#gereduDuende .gd-3d-fallback{display:grid!important}
+#gereduDuende.gd-3d-ready #gd3dCanvas{display:block!important}
+#gereduDuende.gd-3d-ready .gd-3d-fallback{display:none!important}
 #gereduDuende .gd-portal{width:98px!important;height:138px!important}
 #gereduDuende .gd-dialog{bottom:150px!important}
 #gereduDuende .gd-speech{right:88px!important;bottom:48px!important;width:245px!important;min-width:200px!important}
 @media(max-width:600px){#gereduDuende{width:82px!important;height:116px!important;right:6px!important;bottom:6px!important}#gereduDuende .gd-launcher,#gereduDuende #gd3dCanvas{width:76px!important;height:108px!important;max-width:76px!important;max-height:108px!important}#gereduDuende .gd-portal{width:76px!important;height:108px!important}#gereduDuende .gd-dialog{bottom:120px!important}#gereduDuende .gd-speech{right:68px!important;bottom:38px!important;width:220px!important;min-width:180px!important}}
+#gereduDuende .gd-coins{z-index:12;overflow:visible;contain:layout style}
+#gereduDuende .gd-coin{opacity:0;will-change:transform,opacity;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+#gereduDuende.gd-vanishing .gd-coin,#gereduDuende.gd-returning .gd-coin{visibility:visible}
+#gereduDuende.gd-vanishing .gd-coin{animation:gdCoinBurstCompat .9s cubic-bezier(.18,.72,.24,1) both;-webkit-animation:gdCoinBurstCompat .9s cubic-bezier(.18,.72,.24,1) both}
+#gereduDuende.gd-returning .gd-coin{animation:gdCoinGatherCompat .85s ease-out both;-webkit-animation:gdCoinGatherCompat .85s ease-out both}
+#gereduDuende .gd-coin:nth-child(2n){animation-delay:.06s;-webkit-animation-delay:.06s}
+#gereduDuende .gd-coin:nth-child(3n){animation-delay:.12s;-webkit-animation-delay:.12s}
+#gereduDuende .gd-coin:nth-child(5){--coin-x:-14px}
+#gereduDuende .gd-coin:nth-child(6){--coin-x:14px}
+#gereduDuende .gd-coin:nth-child(7){--coin-x:-20px}
+#gereduDuende .gd-coin:nth-child(8){--coin-x:20px}
+@keyframes gdCoinBurstCompat{0%{opacity:0;transform:translate3d(0,0,0) scale(.15) rotate(0)}18%{opacity:1}100%{opacity:0;transform:translate3d(var(--coin-x,18px),-44px,0) scale(1.3) rotate(220deg)}}
+@-webkit-keyframes gdCoinBurstCompat{0%{opacity:0;-webkit-transform:translate3d(0,0,0) scale(.15) rotate(0)}18%{opacity:1}100%{opacity:0;-webkit-transform:translate3d(var(--coin-x,18px),-44px,0) scale(1.3) rotate(220deg)}}
+@keyframes gdCoinGatherCompat{0%{opacity:0;transform:translate3d(0,14px,0) scale(.15) rotate(-90deg)}70%{opacity:1;transform:translate3d(0,-4px,0) scale(1.15)}100%{opacity:.9;transform:translate3d(0,0,0) scale(1)}}
+@-webkit-keyframes gdCoinGatherCompat{0%{opacity:0;-webkit-transform:translate3d(0,14px,0) scale(.15) rotate(-90deg)}70%{opacity:1;-webkit-transform:translate3d(0,-4px,0) scale(1.15)}100%{opacity:.9;-webkit-transform:translate3d(0,0,0) scale(1)}}
+#gereduDuende #gd3dCanvas{display:none!important}#gereduDuende .gd-3d-fallback{font-size:34px!important;color:#24523e!important;background:radial-gradient(circle at 50% 35%,#fff9d5,#d4f0d7 48%,#91c9a5 75%,transparent 100%)!important;filter:drop-shadow(0 7px 8px #163e2b35);animation:gdFallbackFloat 2.4s ease-in-out infinite;display:grid!important;place-items:center;position:absolute;inset:0!important;border-radius:48%;overflow:visible}
+#gereduDuende .gd-fallback-elf{font-size:40px;line-height:1;filter:drop-shadow(0 4px 3px #1e453333);animation:gdFallbackDance 2.8s ease-in-out infinite;transform-origin:50% 85%;will-change:transform}
+#gereduDuende .gd-fallback-clover{position:absolute;left:2px;bottom:5px;font-size:20px;animation:gdFallbackClover 3.2s ease-in-out infinite;will-change:transform}
+#gereduDuende .gd-fallback-magic{position:absolute;right:0;top:7px;font-size:16px;animation:gdFallbackSpark 2.4s ease-in-out infinite;will-change:opacity,transform}
+@keyframes gdFallbackDance{0%,100%{transform:translateY(0) rotate(-5deg)}50%{transform:translateY(-4px) rotate(5deg)}}
+@keyframes gdFallbackClover{0%,100%{transform:rotate(-8deg) scale(1)}50%{transform:rotate(8deg) scale(1.12)}}
+@keyframes gdFallbackSpark{0%,100%{opacity:.55;transform:scale(.8) rotate(-10deg)}50%{opacity:1;transform:scale(1.2) rotate(10deg)}}
+#gereduDuende.gd-fallback-active #gd3dCanvas{display:none!important}
+#gereduDuende.gd-fallback-active .gd-3d-fallback{display:grid!important}
+@keyframes gdFallbackFloat{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-6px) rotate(3deg)}}
+@media(prefers-reduced-motion:reduce){#gereduDuende.gd-vanishing .gd-coin,#gereduDuende.gd-returning .gd-coin{animation:none!important;-webkit-animation:none!important;opacity:1!important;transform:none!important;-webkit-transform:none!important}#gereduDuende .gd-3d-fallback{animation:none!important}}
+/* R37: moedas com camada e brilho previsíveis entre navegadores; o movimento é controlado pelo JS/WAAPI. */
+#gereduDuende .gd-coins{position:absolute!important;inset:-18px!important;overflow:visible!important;pointer-events:none!important;z-index:2147482000!important;contain:none!important}
+#gereduDuende .gd-coin{display:block!important;visibility:hidden;opacity:0;position:absolute!important;z-index:2147482001!important;will-change:transform,opacity,filter!important;filter:drop-shadow(0 0 5px #ffd66b)!important}
+#gereduDuende .gd-coin:after{content:"";position:absolute;left:2px;top:2px;width:3px;height:3px;border-radius:50%;background:#fff9cf;box-shadow:0 0 5px 2px #fff0a8;pointer-events:none}
+#gereduDuende.gd-vanishing .gd-coin,#gereduDuende.gd-returning .gd-coin{visibility:visible!important}
+@media(prefers-reduced-motion:reduce){#gereduDuende.gd-vanishing .gd-coin,#gereduDuende.gd-returning .gd-coin{visibility:visible!important;opacity:1!important;filter:none!important}}
 </style>
 <div id="gereduDuende">
  <div class="gd-dialog" id="gdDialog" role="dialog" aria-label="Ajuda do Duende GerEdu" aria-hidden="true">
@@ -2152,7 +2207,7 @@ document.body.addEventListener("htmx:afterSwap", iniciarGraficos);
  <div class="gd-coins" aria-hidden="true">{% for coin in "12345678" %}<i class="gd-coin"></i>{% endfor %}</div>
  <button type="button" class="gd-summon" id="gdSummon" aria-label="Trazer o duende de volta">☘</button>
  <button type="button" class="gd-launcher" id="gdLauncher" aria-label="Abrir ajuda do Duende GerEdu" aria-expanded="false" aria-controls="gdDialog">
-  <canvas id="gd3dCanvas" class="gd-character gd-dancer-img" aria-label="Mascote 3D interativo do GerEdu"></canvas><span id="gd3dFallback" class="gd-3d-fallback" hidden>Duende do GerEdu</span>
+  <canvas id="gd3dCanvas" class="gd-character gd-dancer-img" aria-label="Mascote 3D interativo do GerEdu"></canvas><span id="gd3dFallback" class="gd-3d-fallback" aria-hidden="true"><span class="gd-fallback-elf">🧝</span><span class="gd-fallback-clover">🍀</span><span class="gd-fallback-magic">✨🪙</span></span>
  </button>
 </div>
 <script>
@@ -2171,6 +2226,36 @@ document.body.addEventListener("htmx:afterSwap", iniciarGraficos);
  const hideNow=document.getElementById('gdHideNow');
  const danceNow=document.getElementById('gdDanceNow');
  let drag=null,dragged=false,portalBusy=false,animationTimer=null,lastDodge=0,hideTimer=null;
+ function triggerMagicCoins(direction){
+  const coins=[...root.querySelectorAll('.gd-coin')];
+  const reduceMotion=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  coins.forEach((coin,index)=>{
+   try{coin.getAnimations().forEach(a=>a.cancel());}catch(_){ }
+   coin.style.setProperty('animation','none','important');
+   coin.style.setProperty('-webkit-animation','none','important');
+   coin.style.visibility='visible';
+   const delay=(index%4)*65;
+   const x=(index%2?1:-1)*(12+index*2), y=direction==='burst'?-42-(index%3)*8:0;
+   if(reduceMotion){
+    coin.style.opacity=direction==='burst'?'1':'0';
+    if(direction==='burst')setTimeout(()=>coin.style.opacity='0',700);
+    return;
+   }
+   if(typeof coin.animate==='function'){
+    const frames=direction==='burst'?
+      [{opacity:0,transform:'translate3d(0,0,0) scale(.15) rotate(0)'},{opacity:1,offset:.18},{opacity:0,transform:`translate3d(${x}px,${y}px,0) scale(1.35) rotate(240deg)`}]:
+      [{opacity:0,transform:`translate3d(${x}px,${-y/2}px,0) scale(.25) rotate(-90deg)`},{opacity:1,offset:.72},{opacity:0,transform:'translate3d(0,0,0) scale(.65) rotate(0)'}];
+    const a=coin.animate(frames,{duration:direction==='burst'?900:820,delay,easing:'cubic-bezier(.18,.72,.24,1)',fill:'forwards'});
+    a.onfinish=()=>{coin.style.opacity='0';coin.style.visibility='hidden';};
+   }else{
+    coin.style.animationName=direction==='burst'?'gdCoinBurstCompat':'gdCoinGatherCompat';
+    coin.style.animationDuration='900ms';coin.style.animationDelay=delay+'ms';coin.style.animationFillMode='forwards';
+    coin.style.opacity='1';
+    setTimeout(()=>{coin.style.opacity='0';coin.style.visibility='hidden';},1100+delay);
+   }
+  });
+  setTimeout(()=>coins.forEach(c=>{try{c.getAnimations().forEach(a=>a.cancel());}catch(_){ }c.style.removeProperty('animation');c.style.removeProperty('-webkit-animation');c.style.removeProperty('opacity');c.style.removeProperty('visibility');}),1500);
+ }
  function setOpen(open){
   root.classList.toggle('gd-open',open);
   launcher.setAttribute('aria-expanded',String(open));
@@ -2209,7 +2294,7 @@ document.body.addEventListener("htmx:afterSwap", iniciarGraficos);
   if(animationTimer)clearTimeout(animationTimer);
   portalBusy=false;
   portalBusy=true;setOpen(false);
-  root.classList.remove('gd-returning','gd-hidden');root.classList.add('gd-vanishing');
+  root.classList.remove('gd-returning','gd-hidden');triggerMagicCoins('burst');root.classList.add('gd-vanishing');
   setTimeout(()=>{
    root.classList.remove('gd-vanishing');root.classList.add('gd-hidden','gd-away');
    root.style.left='auto';root.style.top='auto';root.style.right='0px';root.style.bottom='0px';
@@ -2219,7 +2304,7 @@ document.body.addEventListener("htmx:afterSwap", iniciarGraficos);
  function magicalReturn(openDialog=false){
   root.classList.remove('gd-away','gd-hidden','gd-vanishing');
   root.style.left='auto';root.style.top='auto';root.style.right='10px';root.style.bottom='10px';
-  root.classList.add('gd-returning');
+  triggerMagicCoins('gather');root.classList.add('gd-returning');
   setAway(parseInt(hideSelect?.value||'0',10)||0);
   setTimeout(()=>root.classList.remove('gd-returning'),1250);
   if(openDialog)setOpen(true);
@@ -2244,14 +2329,14 @@ document.body.addEventListener("htmx:afterSwap", iniciarGraficos);
   portalBusy=true;
   root.classList.remove('gd-hidden','gd-returning','gd-vanishing');
   void launcher.offsetWidth;
-  root.classList.add('gd-vanishing');
+  triggerMagicCoins('burst');root.classList.add('gd-vanishing');
   animationTimer=setTimeout(()=>{
    root.classList.remove('gd-vanishing');
    root.classList.add('gd-hidden');
    animationTimer=setTimeout(()=>{
     root.classList.remove('gd-hidden');
     void launcher.offsetWidth;
-    root.classList.add('gd-returning');
+    triggerMagicCoins('gather');root.classList.add('gd-returning');
     animationTimer=setTimeout(()=>{
      root.classList.remove('gd-returning');
      portalBusy=false;
@@ -2319,8 +2404,7 @@ document.body.addEventListener("htmx:afterSwap", iniciarGraficos);
   renderer.outputColorSpace=THREE.SRGBColorSpace;
   renderer.toneMapping=THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure=1.12;
-  renderer.shadowMap.enabled=true;
-  renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  renderer.shadowMap.enabled=false; // Reduz falhas e carga em navegadores/GPU mais limitados.
   const scene=new THREE.Scene();
   const camera=new THREE.PerspectiveCamera(36,launcher.clientWidth/launcher.clientHeight,.1,30);
   camera.position.set(0,1.48,5.5);
@@ -2445,7 +2529,8 @@ document.body.addEventListener("htmx:afterSwap", iniciarGraficos);
     const w=Math.max(1,launcher.clientWidth),h=Math.max(1,launcher.clientHeight);
     renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
   };
-  new ResizeObserver(resize).observe(launcher);
+  if(window.ResizeObserver){new ResizeObserver(resize).observe(launcher);}
+  else{window.addEventListener('resize',resize,{passive:true});}
   const smooth=(a,b,t)=>a+(b-a)*Math.min(1,t);
   function animate(){
     requestAnimationFrame(animate);
@@ -2502,11 +2587,13 @@ document.body.addEventListener("htmx:afterSwap", iniciarGraficos);
     renderer.render(scene,camera);
   }
   animate();
-  root.dataset.model3d='ready';
+  root.dataset.model3d='ready';root.classList.add('gd-3d-ready');
  }catch(err){
   console.error('Duende 3D não carregou:',err);
-  if(fallback){fallback.hidden=false;fallback.textContent='Duende indisponível · verifique a conexão 3D';}
-  if(routineLabel)routineLabel.textContent='Não foi possível carregar o modelo 3D.';
+  root.classList.add('gd-fallback-active');
+  if(canvas){canvas.style.display='none';}
+  if(fallback){fallback.hidden=false;}
+  if(routineLabel)routineLabel.textContent='Modo compatível · animação leve ativada.';
  }
 })();
 </script>
@@ -2517,5 +2604,16 @@ document.body.addEventListener("htmx:afterSwap", iniciarGraficos);
 /* Mantém a estrutura original dos cabeçalhos. A identidade visual global é aplicada
    por CSS sem mover títulos, botões ou filtros entre contêineres. */
 </script>
+
+{% if user.is_authenticated %}
+<style>
+#gereduChatDock{position:fixed;right:18px;top:68px;z-index:2147483000;font-family:inherit}#gereduChatToggle{display:none!important;border:0;border-radius:14px;background:linear-gradient(135deg,#eff6ff,#dbeafe);color:#1d4ed8;box-shadow:0 3px 14px #1d4ed820;padding:9px 11px;font-weight:800;display:flex;align-items:center;gap:7px;min-height:40px}#gereduChatBadge{display:none;background:#ef4444;color:#fff;border-radius:50%;min-width:19px;height:19px;align-items:center;justify-content:center;font-size:11px}#gereduChatPanel{display:none;position:absolute;right:0;top:48px;width:340px;max-height:70vh;background:#fff;border:1px solid #dbe3ee;border-radius:18px;box-shadow:0 16px 45px #0f172a2a;overflow:hidden}#gereduChatPanel.open{display:flex;flex-direction:column}#gereduChatPanel header{padding:12px 14px;background:linear-gradient(135deg,#1e40af,#2563eb);color:white;display:flex;justify-content:space-between;align-items:center}#gereduChatPanel header button{background:transparent;border:0;color:#fff;font-size:18px}#gdChatStatus{margin:10px 12px 0}#gdChatSearch{margin:10px 12px}#gdChatContacts{overflow:auto;max-height:42vh;padding:0 8px 8px}#gdChatContacts button{width:100%;border:0;background:white;border-radius:12px;padding:10px;text-align:left;display:flex;justify-content:space-between;align-items:center}#gdChatContacts button:hover{background:#f1f5f9}#gdChatContacts .online{color:#16a34a}#gdChatContacts .away{color:#eab308}#gdChatContacts .offline{color:#94a3b8}#gdChatWindow{display:none;position:fixed;right:18px;top:118px;width:min(390px,calc(100vw - 28px));height:460px;z-index:2147483001;background:#fff;border:1px solid #cbd5e1;border-radius:18px;box-shadow:0 20px 55px #0f172a35;overflow:hidden;flex-direction:column}#gdChatWindow.maximized{width:min(760px,calc(100vw - 32px));height:min(78vh,700px);right:18px;top:86px}#gdChatWindow.open{display:flex}#gdChatWindow header{background:#1e40af;color:#fff;padding:10px 12px;display:flex;align-items:center;gap:8px}#gdChatWindow header strong{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#gdChatWindow header button{border:0;background:#ffffff20;color:white;border-radius:8px;width:30px;height:30px}#gdChatMessages{flex:1;overflow:auto;padding:12px;background:#f8fafc}#gdChatEmojiBar{display:flex;gap:3px;flex-wrap:wrap;padding:5px 9px;background:#fff;border-top:1px solid #e2e8f0}#gdChatEmojiBar button{border:0;background:transparent;border-radius:7px;padding:3px 5px;font-size:19px;cursor:pointer}#gdChatEmojiBar button:hover{background:#eff6ff}#gdChatSend{padding:10px;border-top:1px solid #e2e8f0;display:flex;gap:7px}#gdChatSend textarea{resize:none;flex:1;min-height:42px;max-height:100px;border:1px solid #cbd5e1;border-radius:12px;padding:8px}#gdChatSend button{border:0;border-radius:12px;background:#2563eb;color:white;padding:0 14px;font-weight:800}.gd-chat-bubble{max-width:85%;padding:8px 11px;border-radius:14px;margin-bottom:8px;white-space:pre-wrap;word-break:break-word;font-size:.9rem}.gd-chat-bubble.mine{margin-left:auto;background:#dbeafe;border-bottom-right-radius:4px}.gd-chat-bubble.theirs{background:white;border:1px solid #e2e8f0;border-bottom-left-radius:4px}.gd-chat-time{font-size:10px;color:#64748b;text-align:right;margin-top:3px}.gd-chat-ticks{font-weight:900;letter-spacing:-3px;margin-left:5px;color:#64748b;font-size:12px}.gd-chat-ticks.read{color:#2597e8}.gd-chat-minimized{display:none;position:fixed;right:18px;bottom:160px;z-index:2147483000;background:#fff;border:1px solid #cbd5e1;border-radius:14px;padding:9px 12px;box-shadow:0 7px 25px #0f172a22;max-width:calc(100vw - 32px)}.gd-chat-minimized.show{display:block}#gereduChatDock.hidden{display:none}@media(max-width:600px){#gereduChatDock{right:8px;top:60px}#gdChatWindow{top:94px!important}#gdChatWindow.maximized{top:58px!important}#gdChatMinimized{top:94px!important}#gereduChatPanel{right:-58px;top:46px;width:min(340px,calc(100vw - 16px));max-height:75vh}#gdChatWindow{right:6px;top:92px;width:calc(100vw - 12px);height:65vh;border-radius:16px}#gdChatWindow.maximized{width:calc(100vw - 12px);height:calc(100dvh - 76px);top:58px}#gdChatMessages{padding:8px}#gereduChatToggle{padding:11px 13px}#gdChatSend{padding:7px}#gdChatSend textarea{min-height:40px}}
+</style>
+<div id="gereduChatDock">{% csrf_token %}<button id="gereduChatToggle" type="button" aria-label="Abrir chat" title="Chat"><i data-lucide="messages-square"></i><span>Chat</span><span id="gereduChatBadge"></span></button><div id="gereduChatPanel"><header><strong>Conversas</strong><button type="button" id="gdChatPanelClose" aria-label="Fechar">×</button></header><select id="gdChatMyStatus" class="form-select form-select-sm" style="margin:10px 12px 0;width:calc(100% - 24px)"><option value="DISPONIVEL">🟢 Disponível</option><option value="AUSENTE">🟡 Ausente</option><option value="OFFLINE">⚫ Offline</option></select><input id="gdChatSearch" class="form-control form-control-sm" placeholder="Buscar pessoa"><div id="gdChatContacts"></div></div></div><div id="gdChatWindow"><header><strong id="gdChatWindowTitle">Conversa</strong><button type="button" id="gdChatMin" title="Minimizar">—</button><button type="button" id="gdChatMax" title="Maximizar">□</button><button type="button" id="gdChatClose" title="Fechar">×</button></header><div id="gdChatMessages"></div><div id="gdChatEmojiBar" aria-label="Emoticons"><button type="button" data-emoji="😀">😀</button><button type="button" data-emoji="😂">😂</button><button type="button" data-emoji="😍">😍</button><button type="button" data-emoji="😊">😊</button><button type="button" data-emoji="👍">👍</button><button type="button" data-emoji="👏">👏</button><button type="button" data-emoji="🙏">🙏</button><button type="button" data-emoji="❤️">❤️</button><button type="button" data-emoji="🎉">🎉</button><button type="button" data-emoji="😢">😢</button></div><form id="gdChatSend"><textarea id="gdChatText" placeholder="Digite uma mensagem…"></textarea><button>Enviar</button></form></div><div id="gdChatMinimized" class="gd-chat-minimized"><button id="gdChatRestore" class="btn btn-sm btn-primary">💬 <span id="gdChatMinName">Conversa</span></button><button id="gdChatMinClose" class="btn btn-sm btn-outline-secondary ms-1">×</button></div>
+<script>
+(()=>{const dock=document.getElementById('gereduChatDock');if(!dock)return;const csrf=dock.querySelector('[name=csrfmiddlewaretoken]')?.value||'';const panel=document.getElementById('gereduChatPanel'),toggle=document.getElementById('gereduChatToggle'),list=document.getElementById('gdChatContacts'),windowEl=document.getElementById('gdChatWindow'),msgs=document.getElementById('gdChatMessages'),text=document.getElementById('gdChatText'),status=document.getElementById('gdChatMyStatus'),minBox=document.getElementById('gdChatMinimized');let selected=null,selectedName='',lastSignature='',contacts=[];const emojiBar=document.getElementById('gdChatEmojiBar');emojiBar?.addEventListener('click',e=>{const b=e.target.closest('[data-emoji]');if(!b)return;const emoji=b.dataset.emoji;const start=text.selectionStart||text.value.length,end=text.selectionEnd||start;text.value=text.value.slice(0,start)+emoji+text.value.slice(end);text.focus();text.selectionStart=text.selectionEnd=start+emoji.length;});const chatHeader=windowEl.querySelector('header');let dragState=null;chatHeader.addEventListener('pointerdown',e=>{if(e.target.closest('button')||windowEl.classList.contains('maximized')||e.pointerType==='touch')return;dragState={x:e.clientX,y:e.clientY,top:windowEl.offsetTop,right:window.innerWidth-windowEl.getBoundingClientRect().right};chatHeader.setPointerCapture?.(e.pointerId);});chatHeader.addEventListener('pointermove',e=>{if(!dragState)return;const dx=e.clientX-dragState.x,dy=e.clientY-dragState.y;windowEl.style.top=Math.max(8,dragState.top+dy)+'px';windowEl.style.right=Math.max(8,dragState.right-dx)+'px';});chatHeader.addEventListener('pointerup',()=>dragState=null);chatHeader.addEventListener('pointercancel',()=>dragState=null);const urls={status:'{% url "monitoramento_diario:chat_status" %}',presence:'{% url "monitoramento_diario:chat_heartbeat" %}',list:'{% url "monitoramento_diario:chat_status_lista" %}',conversation:'/monitoramento-diario/chat/conversa/',send:'/monitoramento-diario/chat/enviar/'};async function post(url,data={}){return fetch(url,{method:'POST',headers:{'X-CSRFToken':csrf,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(data),credentials:'same-origin'}).then(r=>r.json())}toggle.addEventListener('click',()=>panel.classList.toggle('open'));document.getElementById('topChatShortcut')?.addEventListener('click',e=>{e.stopPropagation();if('Notification' in window&&Notification.permission==='default')Notification.requestPermission().catch(()=>{});panel.classList.toggle('open')});document.getElementById('gdChatPanelClose').onclick=()=>panel.classList.remove('open');status.onchange=()=>post(urls.status,{status:status.value});let priorUnread={},unreadBaselineReady=false;async function loadContacts(){try{const r=await fetch(urls.list,{credentials:'same-origin'});if(!r.ok)return;const d=await r.json();contacts=d.contacts||[];if(d.my_status)status.value=d.my_status;const unreadTotal=contacts.reduce((sum,c)=>sum+(c.unread||0),0);const badge=document.getElementById('gereduChatBadge'),topBadge=document.getElementById('topChatBadge');if(unreadTotal){badge.style.display='inline-flex';badge.textContent=unreadTotal>99?'99+':unreadTotal;topBadge.style.display='inline-flex';topBadge.textContent=unreadTotal>99?'99+':unreadTotal}else{badge.style.display='none';badge.textContent='';topBadge.style.display='none';topBadge.textContent=''}contacts.forEach(c=>{const previous=priorUnread[c.id]||0;if(unreadBaselineReady&&c.unread>previous){const viewing=(selected===c.id&&windowEl.classList.contains('open')&&!document.hidden);if(!viewing){if('Notification' in window&&Notification.permission==='granted'){new Notification('Nova mensagem — GerEdu',{body:c.name+' enviou uma mensagem.',tag:'geredu-chat-'+c.id});}else if(!document.hidden){document.title='('+c.unread+') Mensagem | GerEdu';setTimeout(()=>{if(document.title.startsWith('('))document.title='GerEdu';},7000);}}}priorUnread[c.id]=c.unread||0;});unreadBaselineReady=true;renderContacts()}catch(e){}}function renderContacts(){const q=document.getElementById('gdChatSearch').value.toLowerCase();list.innerHTML='';contacts.filter(c=>c.name.toLowerCase().includes(q)).forEach(c=>{const b=document.createElement('button');b.innerHTML='<span></span><small></small>';b.querySelector('span').textContent=c.name;b.querySelector('small').textContent=(c.status==='DISPONIVEL'?'● Disponível':c.status==='AUSENTE'?'◐ Ausente':'○ Offline')+(c.unread?' · '+c.unread+' não lida(s)':'');b.querySelector('small').className=c.status==='DISPONIVEL'?'online':c.status==='AUSENTE'?'away':'offline';b.onclick=()=>openConversation(c);list.appendChild(b)})}document.getElementById('gdChatSearch').oninput=renderContacts;async function openConversation(c){if('Notification' in window&&Notification.permission==='default')Notification.requestPermission().catch(()=>{});selected=c.id;selectedName=c.name;lastSignature='';windowEl.classList.add('open');windowEl.classList.remove('maximized');panel.classList.remove('open');document.getElementById('gdChatWindowTitle').textContent=c.name;document.getElementById('gdChatMinName').textContent=c.name;minBox.classList.remove('show');text.focus();await loadMessages()}async function loadMessages(){if(!selected||!windowEl.classList.contains('open'))return;try{const r=await fetch(urls.conversation+selected+'/',{credentials:'same-origin'});if(!r.ok)return;const d=await r.json(),arr=d.messages||[],signature=arr.map(m=>m.id+':'+m.read).join(',');if(signature===lastSignature)return;lastSignature=signature;msgs.innerHTML='';arr.forEach(m=>{const b=document.createElement('div');b.className='gd-chat-bubble '+(m.from===Number('{{ request.user.id }}')?'mine':'theirs');const body=document.createElement('div');body.textContent=m.text;b.appendChild(body);const time=document.createElement('div');time.className='gd-chat-time';time.textContent=m.time;if(m.from===Number('{{ request.user.id }}')){const ticks=document.createElement('span');ticks.className='gd-chat-ticks'+(m.read?' read':'');ticks.textContent='✓✓';ticks.title=m.read?'Lida':'Entregue';time.appendChild(ticks)}b.appendChild(time);msgs.appendChild(b)});msgs.scrollTop=msgs.scrollHeight}catch(e){}}setInterval(loadMessages,4000);async function heartbeat(){post(urls.presence).catch(()=>{})}heartbeat();setInterval(heartbeat,30000);setInterval(loadContacts,25000);loadContacts();document.getElementById('gdChatMin').onclick=()=>{windowEl.classList.remove('open');minBox.classList.add('show')};document.getElementById('gdChatMax').onclick=()=>windowEl.classList.toggle('maximized');document.getElementById('gdChatClose').onclick=()=>{windowEl.classList.remove('open','maximized');minBox.classList.remove('show');selected=null};document.getElementById('gdChatRestore').onclick=()=>{windowEl.classList.add('open');minBox.classList.remove('show');loadMessages()};document.getElementById('gdChatMinClose').onclick=()=>{minBox.classList.remove('show');selected=null};document.getElementById('gdChatSend').onsubmit=async e=>{e.preventDefault();if(!selected)return;const value=text.value.trim();if(!value)return;const r=await post(urls.send+selected+'/',{texto:value});if(r.ok){text.value='';await loadMessages()}};text.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();document.getElementById('gdChatSend').requestSubmit()}});})();
+</script>
+{% endif %}
+
 </body>
 </html>

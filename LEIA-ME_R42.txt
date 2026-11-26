@@ -1,0 +1,14 @@
+GEREDU R42 — INSTALAÇÃO
+
+Esta versão corrige a identificação das turmas (ex.: 7ºA), refina o painel individual de monitoramento, adiciona notificações de chat e status de leitura estilo WhatsApp e amplia os e-mails de evento do pré-cadastro do professor.
+
+
+APLICAÇÃO
+- Faça backup do projeto e banco.
+- Extraia o pacote completo ou patch sobre a R41.
+- Preserve o .env e a configuração SMTP.
+- Execute python manage.py migrate.
+- Reinicie/deploy.
+
+IMPORTANTE
+As notificações do navegador requerem permissão. O envio de e-mails requer SMTP configurado. Teste em homologação antes da produção.

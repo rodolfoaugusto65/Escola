@@ -149,3 +149,55 @@
 - Importação de planilhas diagnósticas LP/MT em lote, com filtro da unidade e correspondência pela matrícula institucional.
 - Persistência dos grupos originais e atualização sem duplicidade por estudante/ano/disciplina.
 - Comunicado de versão publicado por migração de banco.
+
+## R36 — 2026-11-26 — Monitoramento do Diário Eletrônico e compatibilidade do duende
+- Adicionado módulo de monitoramento por planilha, com importações versionadas, painel de coordenação, filtros, detalhamento e alertas de inconsistências.
+- Adicionado pré-cadastro de professor, aprovação pela coordenação e perfil restrito MONITORAMENTO.
+- Adicionado histórico de providências e publicação de nota de atualização para confirmação de leitura.
+- Incluída planilha inicial (328 registros/39 professores); percentual individual de 75% não é inferido sem dados suficientes.
+- Reforçadas animações de moedas/brilhos e fallback visual 2D para WebGL/Three.js indisponível; respeitada preferência de movimento reduzido.
+- Preservação de funcionalidades existentes e histórico de importações.
+
+## 2026-11-26 — R37
+- Monitoramento: notas/orientações individuais da coordenação, com vínculo opcional a turma/componente e opção de e-mail.
+- Pré-cadastro aprovado: tentativa de envio de e-mail simples de ativação; falha SMTP não desfaz a aprovação.
+- Portal do professor: cartões e explicações didáticas, alertas específicos, ações sugeridas, notas da coordenação e índice de consistência 0–100.
+- Novo checklist de conferência/fechamento anual por professor, turma, componente e quatro bimestres; status confirmado manualmente pela coordenação.
+- Chat interno com mensagens diretas e presença Disponível/Ausente/Offline.
+- Duende: moedas/brilhos acionados por Web Animations API, camada de renderização ajustada e tratamento de movimento reduzido.
+- Preservação: mudanças aditivas, mantendo módulos, dados e históricos existentes.
+
+
+## R38 — 26/11/2026
+
+- Chat global flutuante estilo Messenger, minimizável/maximizável e responsivo.
+- Painéis de professores em cartões, matrícula pendente com alerta e correção.
+- Portal do professor e fechamento anual redesenhados para uso móvel.
+- Duende com fallback animado independente de WebGL/CDN.
+- Pré-cadastro de professor permite matrícula ausente; correção posterior pela coordenação.
+
+## R39 — 26/11/2026
+Chat reposicionado junto à barra superior com janela arrastável em desktop e minimizável/maximizável. Monitoramento organizado em abas Dashboard, Professores e Registros/Filtros; dashboard inicial e painéis individuais agrupados.
+
+## R40 — 26/11/2026
+- Chat com acesso superior junto ao menu de usuário, badge de não lidas, painel reposicionado e emoticons.
+- Janela de conversa arrastável/minimizável/maximizável/restaurável.
+- Painéis de professores com grade responsiva e cartões mais largos.
+- Duende: apresentação principal passa a usar fallback CSS animado estável, evitando inconsistências do WebGL no Chrome.
+- Atualização visual/usabilidade; sem alteração de regras de negócio.
+
+
+## R41 — 26/11/2026
+Cadastro de professores modernizado com foto opcional, monitoramento individual refinado e remoção do Chat na sidebar, mantendo o atalho na barra superior. Consulte NOTAS_VERSAO_2026-11-26-r41.txt.
+
+## R42 — 26/11/2026
+- Monitoramento exibe série + turma (ex.: 7ºA), extraída da EtapaEducacenso e combinada com a turma original.
+- Painel individual refinado com navegação Resumo/Orientações/Atribuições e melhor adaptação móvel.
+- Chat: notificações de novas mensagens via navegador (com permissão) e duas marcas estilo WhatsApp: cinzas para entregue e azuis para lida.
+- E-mails para eventos do pré-cadastro: recebido, análise, rejeição, aprovação/ativação, suspensão e correção de matrícula.
+- Migration R42 publica nota de atualização; sem alteração de regras de acesso ou dados existentes.
+
+## R43 — 26/11/2026
+- Correção de TemplateSyntaxError na tela de monitoramento individual do professor.
+- Separação e formatação das tags condicionais na área de alertas/acompanhamento.
+- Mantidas funcionalidades anteriores.

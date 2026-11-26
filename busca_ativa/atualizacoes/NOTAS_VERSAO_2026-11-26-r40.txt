@@ -1,0 +1,23 @@
+GerEdu R40 — 26/11/2026
+
+CHAT
+- Acesso principal pelo ícone de conversas junto ao menu do usuário na barra superior.
+- Contador de mensagens não lidas no atalho superior.
+- Painel de conversas reposicionado e visual mais moderno.
+- Janela individual arrastável no desktop, minimizável, maximizável/restaurável e fechável.
+- Barra de emoticons com emojis comuns; toque/click insere no ponto do cursor.
+- Ajustes de responsividade para celular.
+
+MONITORAMENTO
+- Grade de painéis individuais com largura mínima maior e espaçamento melhor.
+- Cartões organizados para evitar excesso de colunas e textos comprimidos.
+- Ajustes de alinhamento e adaptação em telas pequenas.
+
+DUENDE
+- Desativada a renderização 3D/WebGL na apresentação principal devido aos problemas visuais relatados no Chrome.
+- Fallback animado em CSS com movimento suave, menor uso de recursos e melhor compatibilidade.
+- Respeita preferência de redução de movimento.
+
+A atualização é visual/usabilidade e não altera regras de negócio ou dados existentes.
+Aplicar e executar: python manage.py migrate
+Recomendado: validar em homologação antes do deploy de produção.

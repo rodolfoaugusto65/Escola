@@ -1,0 +1,15 @@
+GEREDU R39 — 26/11/2026
+
+Esta atualização reorganiza o monitoramento em abas e reposiciona o Chat GerEdu junto à barra superior.
+
+Chat: janela flutuante arrastável em desktop, minimizável, maximizada/restaurável e adaptada ao celular.
+Monitoramento: abas Dashboard (inicial), Professores (todos os painéis individuais agrupados) e Registros e filtros.
+
+Instalação:
+1. Faça backup do projeto e banco de dados.
+2. Extraia o pacote completo ou patch sobre a pasta Escola.
+3. Preserve o .env e variáveis do Railway.
+4. Execute: python manage.py migrate
+5. Reinicie o servidor/deploy.
+
+Não foram executados testes Django de runtime ou testes visuais em navegador neste ambiente. Homologar antes de produção.

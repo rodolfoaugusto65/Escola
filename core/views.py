@@ -15,6 +15,9 @@ from mapeamento_aprendizagem.models import RegistroMapeamento, ResultadoDiagnost
 @login_required
 def home_view(request):
     usuario = request.user
+    if getattr(usuario, "perfil", "") == "MONITORAMENTO":
+        from django.shortcuts import redirect
+        return redirect("monitoramento_diario:meu_painel")
 
     contexto = {
         'nome_completo': usuario.get_full_name(),

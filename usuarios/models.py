@@ -12,7 +12,7 @@ class PerfilAcesso(models.Model):
     ativo = models.BooleanField(default=True, verbose_name="Ativo")
     criado_em = models.DateTimeField(auto_now_add=True)
     atualizado_em = models.DateTimeField(auto_now=True)
-    AREAS = [("usuarios", "Usuários e perfis"), ("alunos", "Alunos"), ("turmas", "Turmas"), ("frequencia", "Frequência"), ("ocorrencias", "Ocorrências"), ("busca_ativa", "Busca Ativa"), ("avaliacoes", "Avaliações"), ("conselho", "Conselho de Classe"), ("atualizacoes", "Atualizações do sistema")]
+    AREAS = [("usuarios", "Usuários e perfis"), ("alunos", "Alunos"), ("turmas", "Turmas"), ("frequencia", "Frequência"), ("ocorrencias", "Ocorrências"), ("busca_ativa", "Busca Ativa"), ("avaliacoes", "Avaliações"), ("conselho", "Conselho de Classe"), ("atualizacoes", "Atualizações do sistema"), ("monitoramento_diario", "Monitoramento do Diário Eletrônico")]
     class Meta:
         ordering = ("nome",)
         verbose_name = "Perfil de acesso"
@@ -80,6 +80,7 @@ class Usuario(AbstractUser):
         ('SECRETARIA', 'Secretária(o)'),
         ('TEC_ADM', 'Técnico Administrativo'),
         ('PROF', 'Professor(a)'),
+        ('MONITORAMENTO', 'Professor(a) — Monitoramento'),
     ]
 
     PERFIS_GERENCIAIS = ('DIRECAO', 'COORD', 'SECRETARIA')
@@ -130,8 +131,14 @@ class Usuario(AbstractUser):
     def pode_gerenciar_usuarios(self):
         return self.is_authenticated and (self.is_superuser or self.pode_gerenciar_area("usuarios"))
 
+    @property
+    def pode_gerenciar_monitoramento_diario(self):
+        return self.is_authenticated and (self.is_superuser or self.pode_gerenciar_usuarios or self.pode_gerenciar_area("monitoramento_diario"))
+
     def pode_gerenciar_area(self, area):
         if not self.is_authenticated:
+            return False
+        if self.perfil == "MONITORAMENTO":
             return False
         if self.is_superuser:
             return True
@@ -139,7 +146,7 @@ class Usuario(AbstractUser):
         if perfil:
             return area in (perfil.permissoes or [])
         if self.perfil in self.PERFIS_GERENCIAIS:
-            return area in {"usuarios", "alunos", "turmas", "frequencia", "ocorrencias", "busca_ativa", "avaliacoes", "conselho", "atualizacoes"}
+            return area in {"usuarios", "alunos", "turmas", "frequencia", "ocorrencias", "busca_ativa", "avaliacoes", "conselho", "atualizacoes", "monitoramento_diario"}
         return False
 
     # ======================================================

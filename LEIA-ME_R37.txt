@@ -1,0 +1,26 @@
+GerEdu R37 — Monitoramento ampliado, chat e fechamento anual
+
+IMPLEMENTADO
+- Monitoramento da coordenação com score de consistência por professor.
+- Notas/orientações da coordenação ao professor, vinculadas opcionalmente a turma/componente.
+- Opção de enviar notas também por e-mail.
+- E-mail simples de confirmação de ativação após aprovação de pré-cadastro.
+- Portal do professor com explicações didáticas, pontos de atenção, ação sugerida e notas.
+- Conferência do ano letivo por professor, turma, componente e 4 bimestres.
+- Chat interno, status Disponível/Ausente/Offline e presença com expiração por inatividade.
+- Revisão de moedas/brilhos do duende com Web Animations API e fallback.
+- Nota de atualização publicada via migration.
+
+APLICAÇÃO
+1. Faça backup do código e banco de dados.
+2. Atualize o código R37.
+3. Execute `python manage.py migrate`.
+4. Reinicie o servidor.
+5. Verifique o SMTP em ambiente real para confirmar e-mails.
+
+LIMITAÇÕES DE VALIDAÇÃO
+- Python compilado com sucesso.
+- Não foi possível executar Django check/testes nesta execução: Django não está instalado no ambiente de validação.
+- Não foi possível fazer teste visual real em Chromium/Firefox/Opera GX. O duende foi corrigido por mecanismos mais compatíveis, mas recomenda-se validar nos navegadores reais.
+- A conferência anual é manual e não afirma regularidade automática; a coordenação valida o Diário Eletrônico.
+- Score de consistência é indicador explicativo (0–100), não percentual oficial de lançamentos.
