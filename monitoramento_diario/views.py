@@ -20,14 +20,15 @@ from .importacao import importar_planilha
 User=get_user_model()
 
 def email_professor_evento(email, assunto, mensagem, cadastro=None, evento='NOTIFICACAO'):
-    """Envia e registra tentativa/sucesso/falha para auditoria da coordenação."""
+    """Envia e registra tentativa/sucesso/falha com diagnóstico técnico seguro."""
     destinatario=(email or '').strip()
     sucesso=False
     erro=''
-    if not destinatario:
-        erro='Cadastro sem endereço de e-mail.'
-    else:
-        try:
+    cfg=None
+    try:
+        if not destinatario:
+            erro='Cadastro sem endereço de e-mail.'
+        else:
             cfg=ConfigEmailMonitoramento.atual()
             host=cfg.host if cfg and cfg.host else settings.EMAIL_HOST
             port=cfg.porta if cfg and cfg.porta else settings.EMAIL_PORT
@@ -36,19 +37,22 @@ def email_professor_evento(email, assunto, mensagem, cadastro=None, evento='NOTI
             sender=cfg.email_remetente if cfg and cfg.email_remetente else (settings.DEFAULT_FROM_EMAIL or user)
             if settings.EMAIL_BACKEND != 'django.core.mail.backends.smtp.EmailBackend' and not cfg:
                 sucesso=bool(send_mail(assunto,mensagem,sender,[destinatario],fail_silently=False))
-                if not sucesso: erro='O backend de e-mail não confirmou o envio.'
+                if not sucesso: erro='Backend de e-mail retornou 0: envio não confirmado.'
+            elif not host or not port:
+                erro='Configuração SMTP incompleta: servidor ou porta ausente.'
             elif not user or not password:
-                erro='SMTP não configurado: configure usuário e senha em Gerenciamento de e-mail.'
+                erro='SMTP não configurado: configure usuário e senha de aplicativo em Gerenciamento de e-mail.'
             else:
                 from django.core.mail import EmailMessage
                 from django.core.mail.backends.smtp import EmailBackend
-                backend=EmailBackend(host=host,port=port,username=user,password=password,use_tls=cfg.usar_tls if cfg else settings.EMAIL_USE_TLS,timeout=15,fail_silently=False)
+                backend=EmailBackend(host=host,port=port,username=user,password=password,use_tls=cfg.usar_tls if cfg else settings.EMAIL_USE_TLS,timeout=20,fail_silently=False)
                 sucesso=bool(EmailMessage(assunto,mensagem,sender,[destinatario],connection=backend).send())
-                if not sucesso: erro='O backend de e-mail não confirmou o envio.'
-        except Exception as exc:
-            erro=f'{type(exc).__name__}: {exc}'
+                if not sucesso: erro='SMTP retornou 0: envio não confirmado.'
+    except Exception as exc:
+        # Diagnóstico sem registrar credenciais.
+        erro=f'{type(exc).__name__}: {str(exc)[:1500]}'
     try:
-        EmailNotificacaoMonitoramento.objects.create(cadastro=cadastro, destinatario=destinatario or '(vazio)', assunto=assunto, evento=evento, enviado=sucesso, erro=erro)
+        EmailNotificacaoMonitoramento.objects.create(cadastro=cadastro, destinatario=destinatario or '(vazio)', assunto=assunto[:250], evento=evento[:60], enviado=sucesso, erro=erro, mensagem=mensagem)
     except Exception:
         pass
     return sucesso
@@ -584,7 +588,7 @@ def disparar_alerta_professores_validados(request):
             vistos.add(email.lower()); destinatarios.append((c,email))
     enviados=0; falhas=0
     for cadastro,email in destinatarios:
-        if email_professor_evento(email,assunto,mensagem+'\n\nCoordenação — GerEdu',cadastro=cadastro,event='ALERTA_COORDENACAO'):
+        if email_professor_evento(email,assunto,mensagem+'\n\nCoordenação — GerEdu',cadastro=cadastro,evento='ALERTA_COORDENACAO'):
             enviados+=1
         else:
             falhas+=1
@@ -608,6 +612,52 @@ def configuracao_email_monitoramento(request):
         messages.success(request,'Configuração de e-mail salva. A senha é armazenada criptografada; deixe o campo de senha vazio para manter a atual.')
         return redirect('monitoramento_diario:configuracao_email')
     return render(request,'monitoramento_diario/configuracao_email.html',{'cfg':cfg,'senha_configurada':bool(cfg.senha_smtp_criptografada)})
+
+@login_required
+def historico_emails_monitoramento(request):
+    if not (request.user.is_superuser or request.user.pode_gerenciar_usuarios or coordenacao(request.user)):
+        return HttpResponseForbidden('Acesso restrito à administração/coordenação.')
+    logs=EmailNotificacaoMonitoramento.objects.select_related('cadastro').all()
+    filtro=request.GET.get('status','')
+    if filtro=='enviado': logs=logs.filter(enviado=True)
+    elif filtro=='falha': logs=logs.filter(enviado=False)
+    busca=request.GET.get('q','').strip()
+    if busca: logs=logs.filter(Q(destinatario__icontains=busca)|Q(assunto__icontains=busca)|Q(erro__icontains=busca)|Q(evento__icontains=busca))
+    page=Paginator(logs,40).get_page(request.GET.get('page'))
+    return render(request,'monitoramento_diario/historico_emails.html',{'logs':page,'status':filtro,'q':busca})
+
+@login_required
+@require_POST
+def reenviar_email_monitoramento(request, pk):
+    if not (request.user.is_superuser or request.user.pode_gerenciar_usuarios or coordenacao(request.user)):
+        return HttpResponseForbidden('Acesso restrito à administração/coordenação.')
+    original=get_object_or_404(EmailNotificacaoMonitoramento,pk=pk)
+    if original.enviado:
+        messages.warning(request,'Este e-mail já está registrado como enviado. Para evitar duplicidade, não é possível reenviá-lo por este histórico.')
+    elif not original.mensagem:
+        messages.error(request,'Este registro não possui conteúdo armazenado para reenvio. Faça um novo envio pelo módulo correspondente.')
+    else:
+        ok=email_professor_evento(original.destinatario, original.assunto, original.mensagem, cadastro=original.cadastro, evento=f'REENVIO_{original.evento}'[:60])
+        if ok: messages.success(request,f'Reenvio confirmado para {original.destinatario}.')
+        else: messages.error(request,f'Reenvio falhou para {original.destinatario}. Consulte o novo registro de falha.')
+    return redirect('monitoramento_diario:historico_emails')
+
+@login_required
+@require_POST
+def testar_configuracao_email(request):
+    if not (request.user.is_superuser or request.user.pode_gerenciar_usuarios):
+        return HttpResponseForbidden('Acesso restrito à administração.')
+    cfg=ConfigEmailMonitoramento.atual()
+    remetente=(cfg.email_remetente if cfg else '') or settings.DEFAULT_FROM_EMAIL or (cfg.usuario_smtp if cfg else '') or settings.EMAIL_HOST_USER
+    tem_usuario=(cfg.usuario_smtp if cfg else '') or settings.EMAIL_HOST_USER
+    tem_senha=(cfg.obter_senha() if cfg and cfg.senha_smtp_criptografada else '') or settings.EMAIL_HOST_PASSWORD
+    if not remetente or not tem_usuario or not tem_senha:
+        messages.error(request,'Preencha e salve remetente, usuário e senha SMTP, ou configure as credenciais no ambiente.')
+    else:
+        ok=email_professor_evento(remetente,'Teste de configuração SMTP — GerEdu',f'Teste de envio SMTP do GerEdu realizado em {timezone.localtime():%d/%m/%Y %H:%M:%S}. Se recebeu esta mensagem, a configuração está funcional.',evento='TESTE_SMTP')
+        if ok: messages.success(request,f'Teste SMTP enviado para {cfg.email_remetente}. Consulte o histórico para confirmação.')
+        else: messages.error(request,'O teste SMTP falhou. Consulte o histórico de e-mails para o diagnóstico técnico.')
+    return redirect('monitoramento_diario:configuracao_email')
 
 @login_required
 def chat(request):

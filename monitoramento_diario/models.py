@@ -174,6 +174,7 @@ class EmailNotificacaoMonitoramento(models.Model):
     evento = models.CharField(max_length=60, default='NOTIFICACAO')
     enviado = models.BooleanField(default=False)
     erro = models.TextField(blank=True)
+    mensagem = models.TextField(blank=True)
     tentado_em = models.DateTimeField(auto_now_add=True)
     class Meta:
         ordering = ['-tentado_em']

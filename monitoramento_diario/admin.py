@@ -65,7 +65,7 @@ class EmailNotificacaoMonitoramentoAdmin(admin.ModelAdmin):
     list_display=('destinatario','assunto','evento','enviado','tentado_em')
     list_filter=('enviado','evento','tentado_em')
     search_fields=('destinatario','assunto','erro')
-    readonly_fields=('cadastro','destinatario','assunto','evento','enviado','erro','tentado_em')
+    readonly_fields=('cadastro','destinatario','assunto','evento','enviado','erro','mensagem','tentado_em')
     ordering=('-tentado_em',)
 
 @admin.register(ConfigEmailMonitoramento)

@@ -34,3 +34,6 @@ Cadastro de professores modernizado com foto opcional, monitoramento individual 
 
 
 GerEdu R49 (26/11/2026): chat corrigido para isolamento entre conversas e atualização incremental; professores com matrícula validada permanecem visíveis sem registros na importação atual; painel otimizado para reduzir consultas repetidas.
+
+
+GerEdu R52 (26/11/2026): corrigido o argumento `evento` no disparo coletivo de e-mails aos professores validados.

@@ -261,3 +261,16 @@ Cadastro de professores modernizado com foto opcional, monitoramento individual 
 - Matrículas funcionais fora da planilha aceitas na inscrição e validação; cria ficha sem atribuições importadas.
 - Configuração SMTP na interface administrativa, senha criptografada.
 - Disparo de alerta coletivo para professores validados, com auditoria de envio.
+
+
+## R52 — 26/11/2026
+- Corrige o disparo de alertas coletivos aos professores aprovados: argumento `event` corrigido para `evento`, compatível com `email_professor_evento()`.
+- Evita TypeError na view `disparar_alerta_professores_validados`; mantém auditoria e contagem individual de envio/falha.
+
+## R53 — 26/11/2026
+- Histórico de e-mails com busca e filtros de sucesso/falha.
+- Armazena conteúdo de mensagem para reenvio controlado de tentativas falhas.
+- Tela de reenvio individual de falhas.
+- Botão de teste SMTP para o remetente configurado.
+- Diagnóstico técnico por tentativa e timeout de 20s.
+- Migration `0026_historico_email_conteudo_r53` adiciona conteúdo ao log e publica comunicado.

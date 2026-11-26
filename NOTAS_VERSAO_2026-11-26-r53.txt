@@ -1,0 +1,15 @@
+GerEdu R53 — Histórico, diagnóstico e reenvio de e-mails
+
+- Adicionada tela administrativa de histórico de envios com filtros por status e busca.
+- Cada tentativa mantém destinatário, assunto, evento, horário, status e erro SMTP.
+- Conteúdo da mensagem armazenado para permitir reenvio controlado de falhas.
+- Reenvio individual de mensagens que falharam.
+- Botão de teste SMTP na configuração, enviando teste para o remetente configurado.
+- Diagnóstico técnico registrado por tentativa, com timeout de 20 segundos.
+- Link do histórico incluído na administração e monitoramento.
+- Senha SMTP continua criptografada e não é mostrada no histórico.
+- Migration 0026 adiciona o campo mensagem e publica o comunicado R53.
+
+Aplicação: sobre GerEdu R52. Faça backup antes. Preserve .env. Execute python manage.py migrate e redeploy/reinicie.
+
+Verificações: compilação Python e integridade dos ZIPs. Testes Django e envio SMTP real não foram executados nesta preparação; testar em homologação.
