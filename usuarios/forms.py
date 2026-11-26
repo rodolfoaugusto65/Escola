@@ -56,7 +56,7 @@ class UsuarioForm(forms.ModelForm):
 
     class Meta:
         model = Usuario
-        fields = ['first_name', 'last_name', 'cpf', 'email', 'perfil', 'password']
+        fields = ['first_name', 'last_name', 'cpf', 'email', 'perfil', 'foto', 'password']
         widgets = {
             'first_name': forms.TextInput(attrs={
                 'class': 'form-control',
@@ -77,6 +77,7 @@ class UsuarioForm(forms.ModelForm):
             'perfil': forms.Select(attrs={
                 'class': 'form-select'
             }),
+            'foto': forms.FileInput(attrs={'class': 'form-control', 'accept': 'image/*'}),
         }
 
     def clean_cpf(self):
@@ -103,6 +104,7 @@ class EditarMeusDadosForm(forms.ModelForm):
             'email',
             'telefone',
             'endereco',
+            'foto',
         ]
         widgets = {
             'first_name': forms.TextInput(attrs={'class': 'form-control'}),
@@ -110,6 +112,7 @@ class EditarMeusDadosForm(forms.ModelForm):
             'email': forms.EmailInput(attrs={'class': 'form-control'}),
             'telefone': forms.TextInput(attrs={'class': 'form-control telefone-mask'}),
             'endereco': forms.TextInput(attrs={'class': 'form-control'}),
+            'foto': forms.FileInput(attrs={'class': 'form-control', 'accept': 'image/*'}),
         }
 # ======================================================
 # ✏️ FORMULÁRIO DE EDIÇÃO DE USUÁRIO
@@ -158,6 +161,7 @@ class EditarUsuarioForm(forms.ModelForm):
             'endereco',
             'is_active',
             'is_superuser',
+            'foto',
         ]
 
         widgets = {
@@ -179,6 +183,7 @@ class EditarUsuarioForm(forms.ModelForm):
                 'placeholder': 'exemplo@dominio.com'
             }),
             'perfil': forms.Select(attrs={'class': 'form-select'}),
+            'foto': forms.FileInput(attrs={'class': 'form-control', 'accept': 'image/*'}),
             'telefone': forms.TextInput(attrs={
                 'class': 'form-control',
                 'placeholder': '(65) 99999-9999'

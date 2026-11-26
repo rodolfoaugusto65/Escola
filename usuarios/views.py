@@ -76,7 +76,7 @@ def editar_dados_view(request):
     user = request.user
 
     if request.method == 'POST':
-        form = EditarMeusDadosForm(request.POST, instance=user)
+        form = EditarMeusDadosForm(request.POST, request.FILES, instance=user)
 
         if form.is_valid():
             form.save()
@@ -125,7 +125,7 @@ def lista_usuarios_view(request):
 def cadastrar_usuario_view(request):
 
     if request.method == 'POST':
-        form = UsuarioForm(request.POST)
+        form = UsuarioForm(request.POST, request.FILES)
 
         if form.is_valid():
             usuario = form.save(commit=False)
@@ -162,7 +162,7 @@ def editar_usuario_view(request, pk):
     usuario = get_object_or_404(Usuario, pk=pk)
 
     if request.method == 'POST':
-        form = EditarUsuarioForm(request.POST, instance=usuario)
+        form = EditarUsuarioForm(request.POST, request.FILES, instance=usuario)
         if not request.user.is_superuser:
             form.fields.pop("is_superuser", None)
 

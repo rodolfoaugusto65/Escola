@@ -111,6 +111,13 @@ class Usuario(AbstractUser):
         verbose_name="Telefone"
     )
 
+    foto = models.ImageField(
+        upload_to='usuarios/fotos/%Y/%m/',
+        blank=True,
+        null=True,
+        verbose_name="Foto de perfil"
+    )
+
     endereco = models.CharField(
         max_length=255,
         blank=True,

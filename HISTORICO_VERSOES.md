@@ -201,3 +201,19 @@ Cadastro de professores modernizado com foto opcional, monitoramento individual 
 - Correção de TemplateSyntaxError na tela de monitoramento individual do professor.
 - Separação e formatação das tags condicionais na área de alertas/acompanhamento.
 - Mantidas funcionalidades anteriores.
+
+## R44 — 26/11/2026
+- Chat: presença automática para usuários com atividade recente (90 segundos), heartbeat a cada 20 segundos e status Disponível reativado por interação.
+- Lista de contatos: Disponíveis primeiro; conversas mais recentes e não lidas priorizadas.
+- Polling reduzido: mensagens 6s, contatos 45s, heartbeat 20s, comunicado pendente 45s.
+- Consultas de presença otimizadas com criação em lote e subqueries para última mensagem; índice adicional para mensagens recebidas.
+- Fechamento anual: sincronização de checklist em lote e paginação de 40 registros por página.
+- Nota TXT: `busca_ativa/atualizacoes/NOTAS_VERSAO_2026-11-26-r44.txt`.
+
+## R45 — 26/11/2026
+- Chat: contatos online/ausentes em primeiro; remetentes recentes destacados no topo; demais offline ocultos em grupo recolhido. Busca expande o grupo Offline.
+- Pré-cadastro: coordenação pode revisar e corrigir dados, matrícula funcional e foto antes da aprovação; correções registradas no histórico.
+- Usuários: fotos de perfil adicionadas em criação/edição administrativa e edição dos próprios dados; avatar superior exibe a foto quando disponível.
+- Foto do pré-cadastro transferida para a conta no momento da aprovação.
+- Migration `usuarios.0005_usuario_foto` e comunicado R45.
+- Alterações aditivas; preserva atribuições e históricos.

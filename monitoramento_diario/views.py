@@ -7,7 +7,7 @@ from django.http import HttpResponseForbidden
 from django.shortcuts import render, redirect, get_object_or_404
 from django.utils import timezone
 from django.views.decorators.http import require_POST
-from django.db.models import Count, Q, F
+from django.db.models import Count, Q, F, OuterRef, Subquery
 from django.db.models.functions import TruncDate
 from django.core.paginator import Paginator
 from django.core.mail import send_mail
@@ -204,6 +204,42 @@ def analisar_pre_cadastro(request, pk):
         cadastro.analisado_por=request.user
         cadastro.analisado_em=timezone.now()
         cadastro.observacao=request.POST.get('observacao','').strip()
+        if acao=='editar':
+            first_name=request.POST.get('first_name','').strip()
+            last_name=request.POST.get('last_name','').strip()
+            email=request.POST.get('email','').strip()
+            cpf=''.join(ch for ch in request.POST.get('cpf','') if ch.isdigit())
+            telefone=request.POST.get('telefone','').strip()
+            matricula=''.join(ch for ch in request.POST.get('matricula','').strip() if ch.isalnum())
+            if not first_name or not cpf or len(cpf)!=11 or not email:
+                messages.error(request,'Confira nome, CPF (11 dígitos) e e-mail antes de salvar.')
+                return redirect('monitoramento_diario:pre_cadastros')
+            if PreCadastroProfessor.objects.filter(cpf=cpf,status__in=['PENDENTE','EM_ANALISE']).exclude(pk=cadastro.pk).exists():
+                messages.error(request,'CPF já está em outro pré-cadastro pendente.'); return redirect('monitoramento_diario:pre_cadastros')
+            if cadastro.status=='APROVADO' and cpf!=cadastro.cpf:
+                messages.error(request,'O CPF de uma conta aprovada não pode ser alterado nesta revisão. Procure a coordenação administrativa para o procedimento específico.'); return redirect('monitoramento_diario:pre_cadastros')
+            if User.objects.filter(email__iexact=email).exclude(pk=cadastro.professor.usuario_id if cadastro.professor and cadastro.professor.usuario_id else None).exists():
+                messages.error(request,'Este e-mail já pertence a outro usuário do sistema.'); return redirect('monitoramento_diario:pre_cadastros')
+            if PreCadastroProfessor.objects.filter(email__iexact=email,status__in=['PENDENTE','EM_ANALISE']).exclude(pk=cadastro.pk).exists():
+                messages.error(request,'E-mail já está em outro pré-cadastro pendente.'); return redirect('monitoramento_diario:pre_cadastros')
+            if matricula and PreCadastroProfessor.objects.filter(matricula=matricula,status__in=['PENDENTE','EM_ANALISE']).exclude(pk=cadastro.pk).exists():
+                messages.error(request,'Matrícula já está em outro pré-cadastro pendente.'); return redirect('monitoramento_diario:pre_cadastros')
+            cadastro.first_name=first_name; cadastro.last_name=last_name; cadastro.email=email; cadastro.cpf=cpf; cadastro.telefone=telefone
+            # Matrícula pode ser corrigida na revisão antes da aprovação.
+            if cadastro.status in ['PENDENTE','EM_ANALISE']:
+                cadastro.matricula=matricula
+                cadastro.professor=ProfessorMonitorado.objects.filter(matricula=matricula,importacao_atual__atual=True).first() if matricula else None
+            if request.FILES.get('foto'):
+                cadastro.foto=request.FILES['foto']
+            cadastro.save()
+            if cadastro.professor and cadastro.professor.usuario_id:
+                usuario=cadastro.professor.usuario
+                usuario.first_name=cadastro.first_name; usuario.last_name=cadastro.last_name; usuario.email=cadastro.email; usuario.telefone=cadastro.telefone
+                if cadastro.foto: usuario.foto=cadastro.foto
+                usuario.save()
+            HistoricoAcessoProfessor.objects.create(cadastro=cadastro,status_anterior=status_anterior,status_novo=cadastro.status,observacao='Dados corrigidos pela coordenação antes da validação.',registrado_por=request.user)
+            messages.success(request,'Dados do pré-cadastro corrigidos e salvos. Revise novamente antes de aprovar.')
+            return redirect('monitoramento_diario:pre_cadastros')
         if acao=='aprovar':
             professor=ProfessorMonitorado.objects.select_for_update().filter(matricula=cadastro.matricula,importacao_atual__atual=True).first() if cadastro.matricula else None
             if not cadastro.matricula:
@@ -219,6 +255,8 @@ def analisar_pre_cadastro(request, pk):
                 messages.error(request,'Já existe um usuário com esse CPF ou e-mail. O pré-cadastro não foi aprovado automaticamente.')
                 return redirect('monitoramento_diario:pre_cadastros')
             usuario=User(cpf=cadastro.cpf,username=cadastro.cpf,first_name=cadastro.first_name,last_name=cadastro.last_name,email=cadastro.email,telefone=cadastro.telefone,perfil='MONITORAMENTO',is_active=True)
+            if cadastro.foto:
+                usuario.foto=cadastro.foto
             usuario.password=cadastro.senha_hash
             usuario.save()
             professor.usuario=usuario
@@ -306,8 +344,18 @@ def conferencia_ano(request):
     ano=int(request.GET.get('ano') or (batch.ano if batch else timezone.localdate().year))
     q=request.GET.get('q','').strip(); turma=request.GET.get('turma','').strip(); componente=request.GET.get('componente','').strip()
     if batch and ano==batch.ano:
-        for r in RegistroAtribuicaoMonitoramento.objects.filter(importacao=batch).select_related('professor'):
-            ConferenciaAnoLetivo.objects.get_or_create(professor=r.professor,ano=ano,turma=r.turma,componente=r.componente)
+        # Sincroniza checklists em lote, evitando um get_or_create por atribuição
+        # em cada abertura da página de fechamento anual.
+        atribuicoes=list(RegistroAtribuicaoMonitoramento.objects.filter(importacao=batch).select_related('professor'))
+        existentes=set(ConferenciaAnoLetivo.objects.filter(ano=ano).values_list('professor_id','turma','componente'))
+        novos=[]
+        for r in atribuicoes:
+            chave=(r.professor_id,r.turma,r.componente)
+            if chave not in existentes:
+                novos.append(ConferenciaAnoLetivo(professor_id=r.professor_id,ano=ano,turma=r.turma,componente=r.componente))
+                existentes.add(chave)
+        if novos:
+            ConferenciaAnoLetivo.objects.bulk_create(novos,ignore_conflicts=True,batch_size=500)
     rows=ConferenciaAnoLetivo.objects.filter(ano=ano).select_related('professor').order_by('professor__nome','turma','componente')
     if q: rows=rows.filter(Q(professor__nome__icontains=q)|Q(professor__matricula__icontains=q))
     if turma: rows=rows.filter(turma__icontains=turma)
@@ -316,7 +364,8 @@ def conferencia_ano(request):
     counts['percentual_concluido']=round(counts['concluido']*100/counts['total']) if counts['total'] else 0
     turmas=ConferenciaAnoLetivo.objects.filter(ano=ano).values_list('turma',flat=True).distinct().order_by('turma')
     componentes=ConferenciaAnoLetivo.objects.filter(ano=ano).values_list('componente',flat=True).distinct().order_by('componente')
-    return render(request,'monitoramento_diario/conferencia_ano.html',{'rows':rows,'ano':ano,'q':q,'turma':turma,'componente':componente,'turmas':turmas,'componentes':componentes,'counts':counts,'choices':ConferenciaAnoLetivo.BIMESTRE_CHOICES})
+    pagina=Paginator(rows,40).get_page(request.GET.get('page'))
+    return render(request,'monitoramento_diario/conferencia_ano.html',{'rows':pagina.object_list,'page_obj':pagina,'ano':ano,'q':q,'turma':turma,'componente':componente,'turmas':turmas,'componentes':componentes,'counts':counts,'choices':ConferenciaAnoLetivo.BIMESTRE_CHOICES})
 
 @login_required
 @require_POST
@@ -416,28 +465,64 @@ def chat_status(request):
 @require_POST
 def chat_heartbeat(request):
     presence,_=ChatPresenca.objects.get_or_create(usuario=request.user)
-    now=timezone.now(); presence.ultima_atividade=now
-    # Usuário marcado como disponível passa a offline se ficar sem atividade por 5 min.
-    if presence.status=='DISPONIVEL': presence.save(update_fields=['ultima_atividade','atualizado_em'])
-    return JsonResponse({'ok':True})
+    now=timezone.now()
+    active=request.POST.get('atividade') in ('1','true','True')
+    # Heartbeats passivos não mantêm usuários indefinidamente online.
+    # Interação recente reativa Offline/Ausente para Disponível.
+    if active:
+        presence.status='DISPONIVEL'
+        presence.ultima_atividade=now
+        presence.save(update_fields=['status','ultima_atividade','atualizado_em'])
+    else:
+        presence.save(update_fields=['atualizado_em'])
+    return JsonResponse({'ok':True,'status':presence.status})
 
 @login_required
 def chat_status_lista(request):
-    presences=ChatPresenca.objects.select_related('usuario').filter(usuario__is_active=True).exclude(usuario=request.user)
-    now=timezone.now(); result=[]
+    """Lista contatos com presença e ordenação por atividade/conversa recente."""
+    now=timezone.now()
+    active_users=User.objects.filter(is_active=True).exclude(pk=request.user.pk)
+
+    # Cria presenças ausentes em lote, evitando um get_or_create por usuário.
+    existing_ids=set(ChatPresenca.objects.filter(usuario__in=active_users).values_list('usuario_id',flat=True))
+    missing=[ChatPresenca(usuario_id=u_id,status='OFFLINE') for u_id in active_users.values_list('id',flat=True) if u_id not in existing_ids]
+    if missing:
+        ChatPresenca.objects.bulk_create(missing,ignore_conflicts=True)
+
+    presences={p.usuario_id:p for p in ChatPresenca.objects.select_related('usuario').filter(usuario__in=active_users)}
     unread_rows=ChatMensagem.objects.filter(destinatario=request.user,lida_em__isnull=True).values('remetente_id').annotate(total=Count('id'))
     unread_counts={row['remetente_id']:row['total'] for row in unread_rows}
-    for p in presences:
-        status=p.status
-        if status=='DISPONIVEL' and (not p.ultima_atividade or (now-p.ultima_atividade).total_seconds()>300): status='OFFLINE'
-        result.append({'id':p.usuario_id,'status':status,'name':p.usuario.get_full_name() or p.usuario.username,'unread':unread_counts.get(p.usuario_id,0)})
-    active_users=User.objects.filter(is_active=True).exclude(pk=request.user.pk).order_by('first_name','last_name','username')
-    for u in active_users:
-        if not any(x['id']==u.id for x in result):
-            p,_=ChatPresenca.objects.get_or_create(usuario=u)
-            status=p.status
-            if status=='DISPONIVEL' and (not p.ultima_atividade or (now-p.ultima_atividade).total_seconds()>300): status='OFFLINE'
-            result.append({'id':u.id,'status':status,'name':u.get_full_name() or u.username,'unread':unread_counts.get(u.id,0)})
+
+    # Subqueries recuperam a última mensagem de cada contato em uma consulta,
+    # evitando consulta individual por usuário.
+    latest=ChatMensagem.objects.filter(
+        Q(remetente=request.user,destinatario=OuterRef('pk')) |
+        Q(remetente=OuterRef('pk'),destinatario=request.user)
+    ).order_by('-enviada_em')
+    users=active_users.annotate(
+        last_message_at=Subquery(latest.values('enviada_em')[:1]),
+        last_message_from=Subquery(latest.values('remetente_id')[:1]),
+    )
+    result=[]
+    for u in users:
+        p=presences.get(u.id)
+        status=p.status if p else 'OFFLINE'
+        last_activity=p.ultima_atividade if p else None
+        # Qualquer sessão ativa com heartbeat recente aparece como online.
+        if status=='DISPONIVEL' and (not last_activity or (now-last_activity).total_seconds()>90):
+            status='OFFLINE'
+        unread=unread_counts.get(u.id,0)
+        last_at=u.last_message_at
+        result.append({
+            'id':u.id,'status':status,'name':u.get_full_name() or u.username,
+            'unread':unread,'last_message_at':last_at.isoformat() if last_at else None,
+            'last_message_from':u.last_message_from,
+            '_sort_timestamp':last_at.timestamp() if last_at else 0,
+        })
+    # Disponíveis primeiro; dentro do status, mensagens recentes e não lidas.
+    priority={'DISPONIVEL':0,'AUSENTE':1,'OFFLINE':2}
+    result.sort(key=lambda x:(priority.get(x['status'],3),-x['_sort_timestamp'],-x['unread']))
+    for item in result: item.pop('_sort_timestamp',None)
     mine=ChatPresenca.objects.filter(usuario=request.user).first()
     return JsonResponse({'contacts':result,'my_status':mine.status if mine else 'OFFLINE'})
 

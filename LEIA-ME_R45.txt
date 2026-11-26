@@ -1,0 +1,22 @@
+GEREDU R45
+
+Esta versão melhora a lista de contatos do chat e permite revisar/corrigir dados dos pré-cadastros antes da aprovação. Também adiciona fotos de perfil de usuários.
+
+
+INSTALAÇÃO
+1. Faça backup do projeto e banco de dados.
+2. Aplique o pacote completo ou o patch R45 sobre a R44.
+3. Preserve o .env e as configurações de armazenamento.
+4. Execute: python manage.py migrate
+5. Reinicie o servidor.
+
+MIGRAÇÕES
+- usuarios 0005_usuario_foto
+- monitoramento_diario 0015_publicar_atualizacao_r45
+
+TESTES RECOMENDADOS
+- Chat: online/ausente primeiro; contatos com mensagem recente no topo; offline em grupo recolhido.
+- Pesquisa: buscar contato offline abre o grupo automaticamente.
+- Pré-cadastro: editar CPF/nome/e-mail/telefone, matrícula e foto; conferir histórico; depois validar.
+- Cadastro/edição de usuários: upload de foto; perfil próprio; avatar superior.
+- Aprovação: confirmar transferência da foto do pré-cadastro para a conta.

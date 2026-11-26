@@ -1,0 +1,22 @@
+GerEdu R44 — atualização de desempenho
+
+Aplicar sobre a R43:
+1. Faça backup do código e banco de dados.
+2. Extraia o pacote completo ou patch sobre a raiz Escola.
+3. Preserve o .env e as configurações de ambiente.
+4. Execute: python manage.py migrate
+5. Reinicie o servidor ou faça deploy.
+
+Principais mudanças:
+- Usuários com atividade recente são Disponíveis no chat.
+- Disponíveis aparecem primeiro.
+- Contatos com mensagens recentes sobem no começo da lista.
+- Chat: polling mais espaçado para reduzir chamadas.
+- Fechamento anual: criação de checklists em lote e paginação de 40 itens.
+- Índice adicional de mensagens recebidas.
+
+Validação nesta preparação:
+- Compilação Python: verificada.
+- JavaScript: node --check verificado.
+- ZIPs: integridade verificada.
+- Django runtime, migrations em banco real e teste visual: não executados (Django não instalado no ambiente de preparação).

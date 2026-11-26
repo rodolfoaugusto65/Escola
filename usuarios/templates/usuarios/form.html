@@ -28,7 +28,7 @@
             </div>
             {% endif %}
 
-            <form id="usuarioForm" method="post" novalidate>
+            <form id="usuarioForm" method="post" enctype="multipart/form-data" novalidate>
                 {% csrf_token %}
 
                 <div class="row g-3">
@@ -63,6 +63,12 @@
                         {% for error in form.perfil.errors %}
                             <div class="text-danger small">{{ error }}</div>
                         {% endfor %}
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="fw-bold">Foto de perfil</label>
+                        {% if form.instance.foto %}<div class="mb-2"><img src="{{ form.instance.foto.url }}" alt="Foto atual" style="width:80px;height:80px;object-fit:cover;border-radius:50%"></div>{% endif %}
+                        {{ form.foto|add_class:"form-control" }}
                     </div>
 
                     <div class="col-md-6">
