@@ -37,3 +37,6 @@ GerEdu R49 (26/11/2026): chat corrigido para isolamento entre conversas e atuali
 
 
 GerEdu R52 (26/11/2026): corrigido o argumento `evento` no disparo coletivo de e-mails aos professores validados.
+
+
+GerEdu R54: para Railway Hobby, use Resend API HTTPS na configuração de e-mail; SMTP está bloqueado no plano. Consulte LEIA-ME_R54.txt.

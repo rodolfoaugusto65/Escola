@@ -250,10 +250,13 @@ class ChatMensagem(models.Model):
 
 
 class ConfigEmailMonitoramento(models.Model):
-    """Configuração SMTP gerenciada pela coordenação; senha armazenada criptografada."""
+    """Configuração de e-mail. Segredos SMTP/API são armazenados criptografados."""
+    PROVIDER_CHOICES = [('SMTP','SMTP'), ('RESEND_API','Resend API (HTTPS)')]
+    provedor = models.CharField(max_length=20, choices=PROVIDER_CHOICES, default='SMTP')
     email_remetente = models.EmailField(blank=True)
     usuario_smtp = models.EmailField(blank=True)
     senha_smtp_criptografada = models.TextField(blank=True)
+    chave_api_criptografada = models.TextField(blank=True)
     host = models.CharField(max_length=200, default='smtp.gmail.com')
     porta = models.PositiveIntegerField(default=587)
     usar_tls = models.BooleanField(default=True)
@@ -281,4 +284,19 @@ class ConfigEmailMonitoramento(models.Model):
         import hashlib, base64
         chave=base64.urlsafe_b64encode(hashlib.sha256(settings.SECRET_KEY.encode()).digest())
         try: return Fernet(chave).decrypt(self.senha_smtp_criptografada.encode()).decode()
+        except Exception: return ''
+
+    def definir_chave_api(self, segredo):
+        if not segredo: return
+        from cryptography.fernet import Fernet
+        import hashlib, base64
+        chave=base64.urlsafe_b64encode(hashlib.sha256(settings.SECRET_KEY.encode()).digest())
+        self.chave_api_criptografada=Fernet(chave).encrypt(segredo.encode()).decode()
+
+    def obter_chave_api(self):
+        if not self.chave_api_criptografada: return ''
+        from cryptography.fernet import Fernet
+        import hashlib, base64
+        chave=base64.urlsafe_b64encode(hashlib.sha256(settings.SECRET_KEY.encode()).digest())
+        try: return Fernet(chave).decrypt(self.chave_api_criptografada.encode()).decode()
         except Exception: return ''

@@ -274,3 +274,13 @@ Cadastro de professores modernizado com foto opcional, monitoramento individual 
 - Botão de teste SMTP para o remetente configurado.
 - Diagnóstico técnico por tentativa e timeout de 20s.
 - Migration `0026_historico_email_conteudo_r53` adiciona conteúdo ao log e publica comunicado.
+
+## R54 — Envio de e-mail via API HTTPS para Railway Hobby
+- Diagnóstico: Errno 101 ao conectar smtp.gmail.com é restrição de saída SMTP do Railway Hobby, não erro de senha.
+- Configuração permite selecionar SMTP ou Resend API (HTTPS).
+- Chave Resend criptografada no banco; nunca exibida novamente.
+- Teste de provedor respeita opção selecionada.
+- Registro histórico de tentativas preservado e diagnóstico HTTP/API registrado sem expor chave.
+- Remetente deve ser domínio verificado no serviço.
+- Migration 0027 e comunicado de atualização R54 incluídos.
+- Testes SMTP/API reais não executados sem credenciais e acesso ao Railway.

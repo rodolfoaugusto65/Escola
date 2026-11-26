@@ -70,5 +70,5 @@ class EmailNotificacaoMonitoramentoAdmin(admin.ModelAdmin):
 
 @admin.register(ConfigEmailMonitoramento)
 class ConfigEmailMonitoramentoAdmin(admin.ModelAdmin):
-    list_display=('email_remetente','usuario_smtp','host','porta','usar_tls','atualizado_em')
-    readonly_fields=('senha_smtp_criptografada','atualizado_em')
+    list_display=('provedor','email_remetente','usuario_smtp','host','porta','usar_tls','atualizado_em')
+    readonly_fields=('senha_smtp_criptografada','chave_api_criptografada','atualizado_em')

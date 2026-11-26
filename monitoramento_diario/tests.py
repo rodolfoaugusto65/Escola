@@ -153,3 +153,20 @@ class ConfigEmailMonitoramentoTests(TestCase):
         cfg.definir_senha('senha-de-aplicativo-teste')
         self.assertNotIn('senha-de-aplicativo-teste',cfg.senha_smtp_criptografada)
         self.assertEqual(cfg.obter_senha(),'senha-de-aplicativo-teste')
+
+
+class ResendAPIR54Tests(TestCase):
+    @override_settings(EMAIL_BACKEND='django.core.mail.backends.smtp.EmailBackend', DEFAULT_FROM_EMAIL='sender@example.test')
+    def test_resend_api_envia_por_https_e_registra(self):
+        from unittest.mock import patch, MagicMock
+        from monitoramento_diario.models import ConfigEmailMonitoramento, EmailNotificacaoMonitoramento
+        from monitoramento_diario.views import email_professor_evento
+        cfg=ConfigEmailMonitoramento.objects.create(provedor='RESEND_API',email_remetente='sender@example.test')
+        cfg.definir_chave_api('re_test_key'); cfg.save()
+        response=MagicMock(); response.status=200; response.read.return_value=b'{\"id\":\"test-id\"}'
+        with patch('urllib.request.urlopen',return_value=response) as mocked:
+            self.assertTrue(email_professor_evento('recipient@example.test','Assunto','Mensagem',evento='TESTE_R54'))
+        mocked.assert_called_once()
+        log=EmailNotificacaoMonitoramento.objects.filter(evento='TESTE_R54').latest('tentado_em')
+        self.assertTrue(log.enviado)
+        self.assertEqual(log.erro,'')

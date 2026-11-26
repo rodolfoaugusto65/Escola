@@ -20,41 +20,57 @@ from .importacao import importar_planilha
 User=get_user_model()
 
 def email_professor_evento(email, assunto, mensagem, cadastro=None, evento='NOTIFICACAO'):
-    """Envia e registra tentativa/sucesso/falha com diagnóstico técnico seguro."""
-    destinatario=(email or '').strip()
-    sucesso=False
-    erro=''
-    cfg=None
+    """Envia via provider configurado e registra resultado/diagnóstico."""
+    destinatario=(email or '').strip(); sucesso=False; erro=''; cfg=None
     try:
         if not destinatario:
             erro='Cadastro sem endereço de e-mail.'
         else:
             cfg=ConfigEmailMonitoramento.atual()
-            host=cfg.host if cfg and cfg.host else settings.EMAIL_HOST
-            port=cfg.porta if cfg and cfg.porta else settings.EMAIL_PORT
-            user=cfg.usuario_smtp if cfg and cfg.usuario_smtp else settings.EMAIL_HOST_USER
-            password=cfg.obter_senha() if cfg and cfg.senha_smtp_criptografada else settings.EMAIL_HOST_PASSWORD
-            sender=cfg.email_remetente if cfg and cfg.email_remetente else (settings.DEFAULT_FROM_EMAIL or user)
-            if settings.EMAIL_BACKEND != 'django.core.mail.backends.smtp.EmailBackend' and not cfg:
-                sucesso=bool(send_mail(assunto,mensagem,sender,[destinatario],fail_silently=False))
-                if not sucesso: erro='Backend de e-mail retornou 0: envio não confirmado.'
-            elif not host or not port:
-                erro='Configuração SMTP incompleta: servidor ou porta ausente.'
-            elif not user or not password:
-                erro='SMTP não configurado: configure usuário e senha de aplicativo em Gerenciamento de e-mail.'
+            provedor=(cfg.provedor if cfg else 'SMTP')
+            sender=(cfg.email_remetente if cfg and cfg.email_remetente else settings.DEFAULT_FROM_EMAIL)
+            if provedor == 'RESEND_API':
+                api_key=cfg.obter_chave_api() if cfg else ''
+                if not api_key:
+                    erro='Resend API não configurada: informe e salve a chave de API.'
+                elif not sender:
+                    erro='Resend API: remetente não configurado.'
+                else:
+                    import json, urllib.request, urllib.error
+                    payload=json.dumps({'from':sender,'to':[destinatario],'subject':assunto,'text':mensagem}).encode('utf-8')
+                    req=urllib.request.Request('https://api.resend.com/emails',data=payload,headers={'Authorization':f'Bearer {api_key}','Content-Type':'application/json'},method='POST')
+                    try:
+                        with urllib.request.urlopen(req,timeout=20) as resp:
+                            body=resp.read().decode('utf-8','replace')
+                            sucesso=200 <= resp.status < 300
+                            if not sucesso: erro=f'Resend API HTTP {resp.status}: {body[:1200]}'
+                    except urllib.error.HTTPError as exc:
+                        body=exc.read().decode('utf-8','replace')
+                        erro=f'Resend API HTTP {exc.code}: {body[:1200]}'
+                    except Exception as exc:
+                        erro=f'{type(exc).__name__}: {str(exc)[:1200]}'
             else:
-                from django.core.mail import EmailMessage
-                from django.core.mail.backends.smtp import EmailBackend
-                backend=EmailBackend(host=host,port=port,username=user,password=password,use_tls=cfg.usar_tls if cfg else settings.EMAIL_USE_TLS,timeout=20,fail_silently=False)
-                sucesso=bool(EmailMessage(assunto,mensagem,sender,[destinatario],connection=backend).send())
-                if not sucesso: erro='SMTP retornou 0: envio não confirmado.'
+                host=cfg.host if cfg and cfg.host else settings.EMAIL_HOST
+                port=cfg.porta if cfg and cfg.porta else settings.EMAIL_PORT
+                user=cfg.usuario_smtp if cfg and cfg.usuario_smtp else settings.EMAIL_HOST_USER
+                password=cfg.obter_senha() if cfg and cfg.senha_smtp_criptografada else settings.EMAIL_HOST_PASSWORD
+                sender=sender or user
+                if settings.EMAIL_BACKEND != 'django.core.mail.backends.smtp.EmailBackend' and not cfg:
+                    sucesso=bool(send_mail(assunto,mensagem,sender,[destinatario],fail_silently=False))
+                    if not sucesso: erro='Backend de e-mail retornou 0: envio não confirmado.'
+                elif not host or not port: erro='Configuração SMTP incompleta: servidor ou porta ausente.'
+                elif not user or not password: erro='SMTP não configurado: configure usuário e senha de aplicativo.'
+                else:
+                    from django.core.mail import EmailMessage
+                    from django.core.mail.backends.smtp import EmailBackend
+                    backend=EmailBackend(host=host,port=port,username=user,password=password,use_tls=cfg.usar_tls if cfg else settings.EMAIL_USE_TLS,timeout=20,fail_silently=False)
+                    sucesso=bool(EmailMessage(assunto,mensagem,sender,[destinatario],connection=backend).send())
+                    if not sucesso: erro='SMTP retornou 0: envio não confirmado.'
     except Exception as exc:
-        # Diagnóstico sem registrar credenciais.
         erro=f'{type(exc).__name__}: {str(exc)[:1500]}'
     try:
         EmailNotificacaoMonitoramento.objects.create(cadastro=cadastro, destinatario=destinatario or '(vazio)', assunto=assunto[:250], evento=evento[:60], enviado=sucesso, erro=erro, mensagem=mensagem)
-    except Exception:
-        pass
+    except Exception: pass
     return sucesso
 
 def coordenacao(user):
@@ -600,6 +616,8 @@ def configuracao_email_monitoramento(request):
     if not (request.user.is_superuser or request.user.pode_gerenciar_usuarios): return HttpResponseForbidden('Acesso restrito à administração.')
     cfg=ConfigEmailMonitoramento.atual() or ConfigEmailMonitoramento()
     if request.method=='POST':
+        cfg.provedor=request.POST.get('provedor','SMTP').strip().upper()
+        if cfg.provedor not in ('SMTP','RESEND_API'): cfg.provedor='SMTP'
         cfg.email_remetente=request.POST.get('email_remetente','').strip()
         cfg.usuario_smtp=request.POST.get('usuario_smtp','').strip()
         cfg.host=request.POST.get('host','smtp.gmail.com').strip() or 'smtp.gmail.com'
@@ -607,11 +625,13 @@ def configuracao_email_monitoramento(request):
         except ValueError: cfg.porta=587
         cfg.usar_tls=request.POST.get('usar_tls')=='on'
         senha=request.POST.get('senha_smtp','').strip()
+        api_key=request.POST.get('chave_api','').strip()
         if senha: cfg.definir_senha(senha)
+        if api_key: cfg.definir_chave_api(api_key)
         cfg.save()
-        messages.success(request,'Configuração de e-mail salva. A senha é armazenada criptografada; deixe o campo de senha vazio para manter a atual.')
+        messages.success(request,'Configuração salva. Senhas e chave API são criptografadas; deixe os campos de segredo vazios para manter as credenciais atuais.')
         return redirect('monitoramento_diario:configuracao_email')
-    return render(request,'monitoramento_diario/configuracao_email.html',{'cfg':cfg,'senha_configurada':bool(cfg.senha_smtp_criptografada)})
+    return render(request,'monitoramento_diario/configuracao_email.html',{'cfg':cfg,'senha_configurada':bool(cfg.senha_smtp_criptografada),'api_configurada':bool(cfg.chave_api_criptografada)})
 
 @login_required
 def historico_emails_monitoramento(request):
@@ -645,18 +665,23 @@ def reenviar_email_monitoramento(request, pk):
 @login_required
 @require_POST
 def testar_configuracao_email(request):
-    if not (request.user.is_superuser or request.user.pode_gerenciar_usuarios):
-        return HttpResponseForbidden('Acesso restrito à administração.')
+    if not (request.user.is_superuser or request.user.pode_gerenciar_usuarios): return HttpResponseForbidden('Acesso restrito à administração.')
     cfg=ConfigEmailMonitoramento.atual()
-    remetente=(cfg.email_remetente if cfg else '') or settings.DEFAULT_FROM_EMAIL or (cfg.usuario_smtp if cfg else '') or settings.EMAIL_HOST_USER
-    tem_usuario=(cfg.usuario_smtp if cfg else '') or settings.EMAIL_HOST_USER
-    tem_senha=(cfg.obter_senha() if cfg and cfg.senha_smtp_criptografada else '') or settings.EMAIL_HOST_PASSWORD
-    if not remetente or not tem_usuario or not tem_senha:
-        messages.error(request,'Preencha e salve remetente, usuário e senha SMTP, ou configure as credenciais no ambiente.')
+    remetente=(cfg.email_remetente if cfg else '') or settings.DEFAULT_FROM_EMAIL
+    if cfg and cfg.provedor=='RESEND_API':
+        if not remetente or not cfg.obter_chave_api(): messages.error(request,'Configure o remetente e a chave API Resend antes de testar.')
+        else:
+            ok=email_professor_evento(remetente,'Teste de configuração Resend API — GerEdu',f'Teste API HTTPS realizado em {timezone.localtime():%d/%m/%Y %H:%M:%S}.',evento='TESTE_RESEND_API')
+            if ok: messages.success(request,'Teste da API Resend aceito. Consulte o histórico de envios.')
+            else: messages.error(request,'Teste Resend falhou. Consulte o histórico para o diagnóstico.')
     else:
-        ok=email_professor_evento(remetente,'Teste de configuração SMTP — GerEdu',f'Teste de envio SMTP do GerEdu realizado em {timezone.localtime():%d/%m/%Y %H:%M:%S}. Se recebeu esta mensagem, a configuração está funcional.',evento='TESTE_SMTP')
-        if ok: messages.success(request,f'Teste SMTP enviado para {cfg.email_remetente}. Consulte o histórico para confirmação.')
-        else: messages.error(request,'O teste SMTP falhou. Consulte o histórico de e-mails para o diagnóstico técnico.')
+        tem_usuario=(cfg.usuario_smtp if cfg else '') or settings.EMAIL_HOST_USER
+        tem_senha=(cfg.obter_senha() if cfg and cfg.senha_smtp_criptografada else '') or settings.EMAIL_HOST_PASSWORD
+        if not remetente or not tem_usuario or not tem_senha: messages.error(request,'Preencha remetente, usuário e senha SMTP, ou configure credenciais no ambiente.')
+        else:
+            ok=email_professor_evento(remetente,'Teste de configuração SMTP — GerEdu',f'Teste SMTP realizado em {timezone.localtime():%d/%m/%Y %H:%M:%S}.',evento='TESTE_SMTP')
+            if ok: messages.success(request,f'Teste SMTP enviado para {remetente}. Consulte o histórico.')
+            else: messages.error(request,'Teste SMTP falhou. Consulte o histórico para o diagnóstico técnico.')
     return redirect('monitoramento_diario:configuracao_email')
 
 @login_required
