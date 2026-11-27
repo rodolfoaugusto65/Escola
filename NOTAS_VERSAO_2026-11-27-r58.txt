@@ -1,0 +1,9 @@
+GerEdu R58 — Correção da migração R57
+Data: 27/11/2026
+
+- Corrigido o nome interno do modelo usado pela operação AddConstraint na migration 0029_alerta_campos_diario_r57.
+- O model_name correto é alertacampodiario (AlertaCampoDiario); o valor anterior alertocampodiario causava KeyError durante migrate.
+- A migration 0029 falhou antes de ser registrada como aplicada no banco, conforme traceback fornecido. Não usar migrate --fake nem apagar migrações.
+- Comunicado de atualização ajustado para R58.
+
+Validação: sintaxe dos arquivos de migração e integridade ZIP. Migração real em banco Railway não foi executada nesta preparação.

@@ -14,5 +14,5 @@ class Migration(migrations.Migration):
             ('lida_em',models.DateTimeField(blank=True,null=True)),
             ('professor',models.ForeignKey(on_delete=django.db.models.deletion.CASCADE,related_name='alertas_campos_diario',to='monitoramento_diario.professormonitorado')),
         ],options={'verbose_name':'Alerta de campos do diário','verbose_name_plural':'Alertas de campos do diário','ordering':['-importado_em']}),
-        migrations.AddConstraint(model_name='alertocampodiario',constraint=models.UniqueConstraint(fields=('professor','assinatura'),name='monitor_alerta_campos_assinatura_unica')),
+        migrations.AddConstraint(model_name='alertacampodiario',constraint=models.UniqueConstraint(fields=('professor','assinatura'),name='monitor_alerta_campos_assinatura_unica')),
     ]

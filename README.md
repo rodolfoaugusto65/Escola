@@ -49,3 +49,6 @@ GerEdu R55: corrigido o cliente Resend API HTTPS com User-Agent explícito e dia
 
 ### R57 — Alertas complementares de diário
 Importação CSV de coordenadores gera alertas e avisos no painel dos professores. Veja `LEIA-ME_R57.txt`.
+
+### R58 — Correção da migração R57 (27/11/2026)
+Correção do `model_name` da constraint na migration 0029, evitando `KeyError` ao aplicar migrações. Consulte `NOTAS_VERSAO_2026-11-27-r58.txt`.

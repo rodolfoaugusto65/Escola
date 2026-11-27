@@ -1,7 +1,7 @@
 from django.db import migrations
-VERSAO='2026.11.27-r57'
-TITULO='Alertas adicionais do Diário Eletrônico'
-TEXTO=('GerEdu R57: importação do CSV de lançamentos do Diário Eletrônico por coordenadores. ' 
+VERSAO='2026.11.27-r58'
+TITULO='Correção de migração dos alertas adicionais do Diário Eletrônico'
+TEXTO=('GerEdu R58: correção do model_name da constraint na migração de alertas adicionais do Diário Eletrônico, permitindo a aplicação da migração R57. ' 
        'Gera notificações individualizadas no painel do professor para campos ausentes, dias sem lançamento e informação de estudante elegível ao Pé de Meia. ' 
        'Faixas padrão: 7–14 dias informativo, 15–29 dias atenção e 30 dias ou mais urgente. Alertas idênticos são deduplicados.')
 def publicar(apps,schema_editor):

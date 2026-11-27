@@ -310,3 +310,9 @@ Cadastro de professores modernizado com foto opcional, monitoramento individual 
 - Deduplicação por assinatura do alerta; nomes não vinculados são reportados à coordenação.
 - Migration 0029 e comunicado 0030.
 - Validação sintática/ZIP; runtime Django e migração em banco não executados.
+
+## R58 — 27/11/2026 — Correção da migração dos alertas R57
+- Corrigido `model_name` da operação AddConstraint na migration `0029_alerta_campos_diario_r57`: `alertacampodiario`.
+- Corrige o KeyError durante `python manage.py migrate`.
+- Não requer nova migration nem uso de `--fake`; a migration 0029 original deve ser reaplicada após substituir o arquivo corrigido.
+- Validação sintática e ZIP; aplicação em banco Railway não executada.
