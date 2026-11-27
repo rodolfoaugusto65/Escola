@@ -45,15 +45,15 @@ class PreCadastroForm(forms.Form):
             self.add_error('email','Já existe um pré-cadastro em análise com este e-mail.')
         if data.get('matricula') and PreCadastroProfessor.objects.filter(matricula=data['matricula'],status__in=['PENDENTE','EM_ANALISE']).exists():
             self.add_error('matricula','Já existe um pré-cadastro aguardando análise para esta matrícula.')
-        professor=ProfessorMonitorado.objects.filter(matricula=data.get('matricula'),importacao_atual__atual=True).first() if data.get('matricula') else None
-        if data.get('matricula') and not professor:
-            self.add_error('matricula','Matrícula não encontrada na planilha de monitoramento atual. Verifique com a coordenação ou deixe em branco para conferência posterior.')
-        elif professor and professor.usuario_id:
+        # Matrículas funcionais fora da planilha atual também são aceitas.
+        # Se existir vínculo com conta, evitamos duplicar o acesso.
+        professor=ProfessorMonitorado.objects.filter(matricula=data.get('matricula')).first() if data.get('matricula') else None
+        if professor and professor.usuario_id:
             self.add_error('matricula','Esta matrícula já possui uma conta vinculada. Procure a coordenação para recuperar ou verificar o acesso.')
         return data
     def save(self):
         d=self.cleaned_data
-        professor=ProfessorMonitorado.objects.filter(matricula=d['matricula'],importacao_atual__atual=True).first() if d.get('matricula') else None
+        professor=ProfessorMonitorado.objects.filter(matricula=d['matricula']).first() if d.get('matricula') else None
         return PreCadastroProfessor.objects.create(matricula=d.get('matricula') or '',cpf=d['cpf'],first_name=d['first_name'],last_name=d['last_name'],email=d['email'],telefone=d['telefone'],foto=d.get('foto'),senha_hash=make_password(d['senha']),professor=professor)
 
 class ImportarMonitoramentoForm(forms.Form):

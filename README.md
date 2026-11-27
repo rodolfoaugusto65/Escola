@@ -42,4 +42,6 @@ GerEdu R52 (26/11/2026): corrigido o argumento `evento` no disparo coletivo de e
 GerEdu R54: para Railway Hobby, use Resend API HTTPS na configuração de e-mail; SMTP está bloqueado no plano. Consulte LEIA-ME_R54.txt.
 
 
+GerEdu R56: matrícula funcional fora da planilha é aceita no pré-cadastro e professores com zero registros recebem mensagem positiva de ausência de alertas. Consulte LEIA-ME_R56.txt.
+
 GerEdu R55: corrigido o cliente Resend API HTTPS com User-Agent explícito e diagnóstico de HTTP 403/1010. Consulte LEIA-ME_R55.txt. Teste real de envio no ambiente Railway ainda é necessário.

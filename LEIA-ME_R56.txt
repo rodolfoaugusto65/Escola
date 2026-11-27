@@ -1,0 +1,27 @@
+GEREDU R56 — MONITORAMENTO SEM REGISTROS E MATRÍCULA FORA DA PLANILHA
+Data: 27/11/2026
+
+CORREÇÕES:
+1. Professor com zero registros/atribuições na importação atual recebe mensagem positiva de parabéns, indicando que não há pontos de alerta vinculados no momento e explicando que novos registros aparecerão quando importados.
+2. Pré-cadastro deixa de bloquear matrícula funcional que não conste na planilha de monitoramento atual.
+3. Pré-cadastro vincula matrícula a ProfessorMonitorado existente (inclusive registros de importações anteriores), quando disponível. Matrícula desconhecida permanece aceita e será criada como ficha sem atribuições durante a aprovação, conforme fluxo já existente.
+4. Matrícula que já tenha conta vinculada continua bloqueada no pré-cadastro para evitar duplicidade de acesso.
+
+ARQUIVOS ALTERADOS:
+- monitoramento_diario/forms.py
+- monitoramento_diario/templates/monitoramento_diario/meu_painel.html
+
+MIGRAÇÕES:
+- Não são necessárias migrações de banco de dados.
+
+VALIDAÇÃO:
+- Compilação sintática de monitoramento_diario passou.
+- Testes Django/runtime e validação visual não foram executados neste ambiente; testar localmente antes de publicar.
+
+APLICAÇÃO:
+1. Backup do projeto e banco.
+2. Extrair patch sobre a raiz do projeto (onde está manage.py), ou usar pacote completo.
+3. Testar cadastro com matrícula existente e matrícula fora da planilha.
+4. Aprovar cadastro sem matrícula importada e conferir criação de ficha sem atribuições.
+5. Entrar com professor cuja matrícula não tenha registros e conferir mensagem de parabéns.
+6. Fazer commit/push para publicar no Railway.

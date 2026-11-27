@@ -294,3 +294,10 @@ Cadastro de professores modernizado com foto opcional, monitoramento individual 
 - Remetente deve ser domínio verificado no serviço.
 - Migration 0027 e comunicado de atualização R54 incluídos.
 - Testes SMTP/API reais não executados sem credenciais e acesso ao Railway.
+
+## R56 — 27/11/2026 — Matrículas externas e painel sem registros
+- Pré-cadastro aceita matrícula funcional ausente da planilha atual; vínculo com ficha existente é reaproveitado quando disponível.
+- Matrícula desconhecida segue fluxo de aprovação que cria ficha sem atribuições.
+- Painel do professor com zero registros apresenta mensagem positiva de ausência de alertas, com esclarecimento de que novas atribuições aparecerão após importação.
+- Sem migrações.
+- Validação sintática; runtime/testes Django não executados.
