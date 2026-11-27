@@ -316,3 +316,10 @@ Cadastro de professores modernizado com foto opcional, monitoramento individual 
 - Corrige o KeyError durante `python manage.py migrate`.
 - Não requer nova migration nem uso de `--fake`; a migration 0029 original deve ser reaplicada após substituir o arquivo corrigido.
 - Validação sintática e ZIP; aplicação em banco Railway não executada.
+
+
+## R59 — 27/11/2026 — Monitoramento detalhado do CSV do Diário
+- Persistência das importações e linhas do CSV.
+- Status de vínculo/notificação interna, sem cadastro e ambiguidades.
+- Filtros e exportação CSV por professor, turno, turma, gravidade e status.
+- Menu de coordenação com acesso ao painel de monitoramento da segunda planilha.

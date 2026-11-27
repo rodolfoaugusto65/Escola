@@ -1,0 +1,29 @@
+GerEdu R59 — Monitoramento detalhado da segunda planilha do Diário Eletrônico
+
+OBJETIVO
+Corrigir a falta de visibilidade sobre quais professores foram vinculados e quais receberam notificações internas a partir do CSV SigEduca, mantendo também professores sem cadastro e correspondências ambíguas no monitoramento.
+
+MELHORIAS
+- Painel específico do CSV com histórico de importações e análise de cada linha.
+- Rastreamento de vínculo: professor cadastrado/vinculado, não localizado ou ambíguo (ambiguidade bloqueia o vínculo automático).
+- Status de notificação interna: criada nesta importação, existente/atualizada, sem alerta, sem vínculo ou ambígua.
+- Registro persistente de linhas não vinculadas para acompanhamento, sem perder dados de escola, etapa, turno, turma, componente, data e dias sem lançamento, nem a informação Pé de Meia.
+- Filtros por professor, escola/componente, turno, turma, status de vínculo, notificação e nível.
+- Exportação CSV com os dados e diagnóstico de vínculo/notificação.
+- Histórico de importações com responsável, data, totais e alertas novos.
+- Menu GerEdu adicionado para coordenação/gestão.
+- Integração aditiva do app, URLs e perfil MONITORAMENTO, com permissão gerencial para coordenar o módulo.
+
+IMPORTANTE SOBRE ENVIO
+A importação do CSV gera/atualiza notificações internas do GerEdu. Não envia e-mail. O painel diferencia notificações internas de e-mails; o status de e-mail deve ser verificado no histórico de e-mails, onde há registro individual de tentativas.
+
+MIGRAÇÕES
+- monitoramento_diario 0031: cria histórico de importações CSV e linhas monitoradas.
+- monitoramento_diario 0032: publica aviso R59 no sistema.
+- usuarios 0003: acrescenta o perfil MONITORAMENTO às opções.
+
+VALIDAÇÃO
+Compilação Python (compileall) realizada com sucesso. Django não está instalado neste ambiente, portanto não foi possível executar `manage.py check`, validar a árvore real de migrações ou testar integração com banco/Railway.
+
+APLICAÇÃO
+Aplicar o pacote R59 sobre o código R58 atual. Fazer backup antes de publicar. Após integrar, executar `python manage.py migrate` e `python manage.py check` no ambiente com dependências. Testar uma importação CSV, consultar painel, filtros e exportação. Não há envio automático de e-mail nesta melhoria.

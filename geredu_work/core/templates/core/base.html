@@ -368,6 +368,15 @@ transition:left .3s ease;
 </details>
 {% endif %}
 
+{% if user.is_authenticated and user.pode_gerenciar_usuarios %}
+<details class="sidebar-group">
+ <summary><i data-lucide="book-open-check"></i><span>Monitoramento Diário</span><i data-lucide="chevron-down" class="group-chevron"></i></summary>
+ <a href="{% url 'monitoramento_diario:painel' %}"><i data-lucide="layout-dashboard"></i><span>Painel de professores</span></a>
+ <a href="{% url 'monitoramento_diario:importar' %}"><i data-lucide="file-up"></i><span>Importar planilhas</span></a>
+ <a href="{% url 'monitoramento_diario:monitoramento_csv' %}"><i data-lucide="list-checks"></i><span>Monitoramento da segunda planilha</span></a>
+ <a href="{% url 'monitoramento_diario:pre_cadastros' %}"><i data-lucide="user-check"></i><span>Pré-cadastros de professores</span></a>
+</details>
+
 {% if user.pode_gerenciar_usuarios %}
 <details class="sidebar-group">
  <summary><i data-lucide="settings"></i><span>Administração</span><i data-lucide="chevron-down" class="group-chevron"></i></summary>

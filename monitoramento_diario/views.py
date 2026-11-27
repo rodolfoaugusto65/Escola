@@ -13,7 +13,7 @@ from django.core.paginator import Paginator
 from django.core.mail import send_mail
 from django.conf import settings
 from django.http import JsonResponse
-from .models import ImportacaoMonitoramento, ProfessorMonitorado, RegistroAtribuicaoMonitoramento, PreCadastroProfessor, AcompanhamentoInconsistencia, HistoricoAcompanhamento, HistoricoAcessoProfessor, EmailNotificacaoMonitoramento, NotaProfessor, ConferenciaAnoLetivo, ChatPresenca, ChatMensagem, ConfigEmailMonitoramento, AlertaCampoDiario
+from .models import ImportacaoMonitoramento, ProfessorMonitorado, RegistroAtribuicaoMonitoramento, PreCadastroProfessor, AcompanhamentoInconsistencia, HistoricoAcompanhamento, HistoricoAcessoProfessor, EmailNotificacaoMonitoramento, NotaProfessor, ConferenciaAnoLetivo, ChatPresenca, ChatMensagem, ConfigEmailMonitoramento, AlertaCampoDiario, ImportacaoAlertaCSV, LinhaMonitoramentoCSV
 from .forms import PreCadastroForm, ImportarMonitoramentoForm
 from .importacao import importar_planilha
 
@@ -812,38 +812,41 @@ def chat_enviar(request,user_id):
 
 @login_required
 @require_POST
+def _normalizar_nome_monitoramento(nome):
+    import unicodedata
+    return ' '.join(unicodedata.normalize('NFKD',str(nome or '')).encode('ascii','ignore').decode().lower().split())
+
+@login_required
+@require_POST
 def importar_alertas_campos_csv(request):
     if not coordenacao(request.user): return HttpResponseForbidden('Acesso restrito à coordenação.')
     arquivo=request.FILES.get('arquivo_csv')
     if not arquivo or not arquivo.name.lower().endswith('.csv'):
         messages.error(request,'Selecione o arquivo CSV de lançamentos do Diário Eletrônico.')
         return redirect('monitoramento_diario:importar')
-    import csv, io, hashlib, unicodedata
+    import csv, io, hashlib
     try:
         conteudo=arquivo.read().decode('utf-8-sig')
         reader=csv.DictReader(io.StringIO(conteudo))
         required={'Professor atribuído','Turma','Componente','Dias Sem Lançamento'}
         if not reader.fieldnames or not required.issubset(set(reader.fieldnames)):
             raise ValueError('CSV não contém as colunas necessárias: Professor atribuído, Turma, Componente e Dias Sem Lançamento.')
-        def norm(s):
-            s=unicodedata.normalize('NFKD',str(s or '')).encode('ascii','ignore').decode().lower()
-            return ' '.join(s.split())
         professores={}; ambiguos=set()
         for p_obj in ProfessorMonitorado.objects.all():
-            key=norm(p_obj.nome)
+            key=_normalizar_nome_monitoramento(p_obj.nome)
             if key in professores: ambiguos.add(key)
             else: professores[key]=p_obj
-        total_alertas=0; unmatched=set(); ambiguos_nomes=set(); linhas=0
+        # Professores de pré-cadastro aprovado que já têm vínculo, mas ainda não constam na importação principal.
+        total_alertas=0; unmatched=set(); ambiguos_nomes=set(); linhas=0; linked=0; unmatched_count=0; ambiguous_count=0
+        parsed=[]
         for row in reader:
             linhas+=1
-            nome=(row.get('Professor atribuído') or '').strip()
-            key=norm(nome)
+            nome=(row.get('Professor atribuído') or '').strip(); key=_normalizar_nome_monitoramento(nome)
             prof=professores.get(key)
-            if not prof or key in ambiguos:
-                if nome:
-                    if key in ambiguos: ambiguos_nomes.add(nome)
-                    else: unmatched.add(nome)
-                continue
+            vinculo='VINCULADO' if prof and key not in ambiguos else ('AMBIGUO' if key in ambiguos else 'NAO_VINCULADO')
+            if vinculo=='VINCULADO': linked+=1
+            elif vinculo=='AMBIGUO': ambiguous_count+=1; ambiguos_nomes.add(nome)
+            else: unmatched_count+=1; unmatched.add(nome)
             escola=(row.get('Escola') or '').strip(); etapa=(row.get('Etapa') or '').strip(); turno=(row.get('Turno') or '').strip(); turma=(row.get('Turma') or '').strip(); comp=(row.get('Componente') or '').strip(); last=(row.get('Data do Último Lançamento') or '').strip(); days_raw=(row.get('Dias Sem Lançamento') or '').strip(); pe_de_meia=(row.get('Possui estudante elegível Pé de Meia?') or '').strip().upper()
             try: days=int(float(days_raw.replace(',','.')))
             except Exception: days=None
@@ -851,24 +854,67 @@ def importar_alertas_campos_csv(request):
             missing=[]
             for label,value in [('Escola',escola),('Etapa',etapa),('Turno',turno),('Turma',turma),('Componente',comp),('Professor atribuído',nome),('Data do Último Lançamento',last),('Dias Sem Lançamento',days_raw)]:
                 if not value: missing.append(label)
-            if missing:
-                alerts.append(('ATENCAO','Dados do diário precisam de conferência', 'O registro apresenta campo(s) ausente(s): '+', '.join(missing)+'. Confira a atribuição no Diário Eletrônico e, se necessário, solicite correção à coordenação.'))
+            if missing: alerts.append(('ATENCAO','Dados do diário precisam de conferência','O registro apresenta campo(s) ausente(s): '+', '.join(missing)+'. Confira a atribuição no Diário Eletrônico e, se necessário, solicite correção à coordenação.'))
             if days is not None:
                 if days>=30: alerts.append(('URGENTE','Diário sem lançamento há 30 dias ou mais',f'{turma} · {comp}: {days} dias sem lançamento. Último lançamento informado: {last or "não informado"}. Confira e regularize o diário.'))
                 elif days>=15: alerts.append(('ATENCAO','Diário sem lançamento há 15 dias ou mais',f'{turma} · {comp}: {days} dias sem lançamento. Último lançamento informado: {last or "não informado"}. Verifique os lançamentos.'))
                 elif days>=7: alerts.append(('INFO','Acompanhamento de lançamentos',f'{turma} · {comp}: {days} dias sem lançamento. Acompanhe e mantenha o diário atualizado.'))
-            if pe_de_meia in ('SIM','S','TRUE','1','YES'):
-                alerts.append(('INFO','Turma com estudante elegível ao Pé de Meia',f'{turma} · {comp}: a planilha informa estudante elegível ao Pé de Meia. Mantenha os lançamentos do diário atualizados e confira os registros necessários.'))
-            context=f'{escola}|{etapa}|{turno}|{turma}|{comp}|{last}|{pe_de_meia}'
-            for level,title,msg in alerts:
-                sig=hashlib.sha256((norm(context)+'|'+level+'|'+title+'|'+norm(msg)).encode()).hexdigest()
-                obj,created=AlertaCampoDiario.objects.get_or_create(professor=prof,assinatura=sig,defaults={'nivel':level,'titulo':title,'mensagem':msg})
-                if created: total_alertas+=1
-                elif obj.mensagem != msg or obj.nivel != level:
-                    obj.mensagem=msg; obj.nivel=level; obj.save(update_fields=['mensagem','nivel'])
-        messages.success(request,f'CSV analisado: {linhas} linhas; {total_alertas} alertas/avisos novos registrados para professores vinculados. {len(unmatched)} nome(s) não localizado(s) no monitoramento atual.')
-        if unmatched: messages.warning(request,'Professores não vinculados (não receberam notificação): '+', '.join(sorted(unmatched)[:12]))
-        if ambiguos_nomes: messages.warning(request,'Nomes duplicados no monitoramento (não receberam notificação para evitar envio à pessoa errada): '+', '.join(sorted(ambiguos_nomes)[:12]))
-    except Exception as exc:
-        messages.error(request,f'Importação CSV não concluída: {exc}')
-    return redirect('monitoramento_diario:importar')
+            if pe_de_meia in ('SIM','S','TRUE','1','YES'): alerts.append(('INFO','Turma com estudante elegível ao Pé de Meia',f'{turma} · {comp}: a planilha informa estudante elegível ao Pé de Meia. Mantenha os lançamentos do diário atualizados e confira os registros necessários.'))
+            created_count=0
+            if prof and vinculo=='VINCULADO':
+                context=f'{escola}|{etapa}|{turno}|{turma}|{comp}|{last}|{pe_de_meia}'
+                for level,title,msg in alerts:
+                    sig=hashlib.sha256((_normalizar_nome_monitoramento(context)+'|'+level+'|'+title+'|'+_normalizar_nome_monitoramento(msg)).encode()).hexdigest()
+                    obj,created=AlertaCampoDiario.objects.get_or_create(professor=prof,assinatura=sig,defaults={'nivel':level,'titulo':title,'mensagem':msg})
+                    if created: created_count+=1; total_alertas+=1
+                    elif obj.mensagem!=msg or obj.nivel!=level: obj.mensagem=msg; obj.nivel=level; obj.save(update_fields=['mensagem','nivel'])
+            notif='CRIADA' if created_count else ('ATUALIZADA' if prof and vinculo=='VINCULADO' and alerts else ('SEM_ALERTA' if prof and vinculo=='VINCULADO' else ('AMBIGUO' if vinculo=='AMBIGUO' else 'SEM_VINCULO')))
+            nivel='URGENTE' if days is not None and days>=30 else ('ATENCAO' if days is not None and days>=15 or missing else ('INFO' if days is not None and days>=7 or pe_de_meia in ('SIM','S','TRUE','1','YES') else ''))
+            parsed.append(dict(linha=linhas,escola=escola,etapa=etapa,turno=turno,turma=turma,componente=comp,nome=nome,prof=prof if vinculo=='VINCULADO' else None,last=last,days=days,pe=pe_de_meia,vinculo=vinculo,notif=notif,alert_count=len(alerts) if vinculo=='VINCULADO' else 0,nivel=nivel,detail=('Correspondência exata pelo nome normalizado' if vinculo=='VINCULADO' else ('Nome duplicado no cadastro; vínculo automático bloqueado' if vinculo=='AMBIGUO' else 'Professor não localizado no cadastro de monitoramento'))))
+        batch=ImportacaoAlertaCSV.objects.create(arquivo_nome=arquivo.name,importado_por=request.user,total_linhas=linhas,total_vinculados=linked,total_nao_vinculados=unmatched_count,total_ambiguos=ambiguous_count,total_alertas_novos=total_alertas)
+        LinhaMonitoramentoCSV.objects.bulk_create([LinhaMonitoramentoCSV(importacao=batch,linha_origem=d['linha'],escola=d['escola'],etapa=d['etapa'],turno=d['turno'],turma=d['turma'],componente=d['componente'],professor_nome=d['nome'],professor=d['prof'],data_ultimo_lancamento=d['last'],dias_sem_lancamento=d['days'],pe_de_meia=d['pe'],status_vinculo=d['vinculo'],status_notificacao=d['notif'],alertas_gerados=d['alert_count'],nivel_alerta=d['nivel'],detalhe_vinculo=d['detail']) for d in parsed])
+        messages.success(request,f'CSV analisado e histórico salvo: {linhas} linhas; {linked} vinculadas; {unmatched_count} sem cadastro; {ambiguous_count} ambíguas; {total_alertas} alertas internos novos. E-mail NÃO foi enviado por esta importação.')
+        if unmatched: messages.warning(request,'Professores sem cadastro/vínculo: '+', '.join(sorted(unmatched)[:12]))
+        if ambiguos_nomes: messages.warning(request,'Correspondências ambíguas, bloqueadas por segurança: '+', '.join(sorted(ambiguos_nomes)[:12]))
+    except Exception as exc: messages.error(request,f'Importação CSV não concluída: {exc}')
+    return redirect('monitoramento_diario:monitoramento_csv')
+
+@login_required
+def monitoramento_csv(request):
+    if not coordenacao(request.user): return HttpResponseForbidden('Acesso restrito à coordenação.')
+    batch=ImportacaoAlertaCSV.objects.order_by('-importado_em').first()
+    rows=LinhaMonitoramentoCSV.objects.select_related('professor','importacao')
+    if batch and request.GET.get('historico')!='todos': rows=rows.filter(importacao=batch)
+    q=request.GET.get('q','').strip(); turno=request.GET.get('turno','').strip(); turma=request.GET.get('turma','').strip(); vinculo=request.GET.get('vinculo','').strip(); notif=request.GET.get('notificacao','').strip(); nivel=request.GET.get('nivel','').strip()
+    if q: rows=rows.filter(Q(professor_nome__icontains=q)|Q(professor__nome__icontains=q)|Q(componente__icontains=q)|Q(escola__icontains=q))
+    if turno: rows=rows.filter(turno__icontains=turno)
+    if turma: rows=rows.filter(turma__icontains=turma)
+    if vinculo: rows=rows.filter(status_vinculo=vinculo)
+    if notif: rows=rows.filter(status_notificacao=notif)
+    if nivel: rows=rows.filter(nivel_alerta=nivel)
+    total=rows.count(); linked=rows.filter(status_vinculo='VINCULADO').count(); no_link=rows.filter(status_vinculo='NAO_VINCULADO').count(); ambiguous=rows.filter(status_vinculo='AMBIGUO').count()
+    paginator=Paginator(rows,50); page=paginator.get_page(request.GET.get('page'))
+    opts= LinhaMonitoramentoCSV.objects.filter(importacao=batch) if batch else LinhaMonitoramentoCSV.objects.none()
+    return render(request,'monitoramento_diario/monitoramento_csv.html',{'batch':batch,'rows':page,'page':page,'total':total,'linked':linked,'no_link':no_link,'ambiguous':ambiguous,'new_alerts':rows.aggregate(total=Count('alertas_gerados'))['total'] if False else rows.aggregate(total=Count('id'))['total'],'q':q,'turno':turno,'turma':turma,'vinculo':vinculo,'notif':notif,'nivel':nivel,'turnos':opts.values_list('turno',flat=True).distinct().order_by('turno'),'turmas':opts.values_list('turma',flat=True).distinct().order_by('turma'),'imports':ImportacaoAlertaCSV.objects.all()[:12]})
+
+@login_required
+def exportar_monitoramento_csv(request):
+    if not coordenacao(request.user): return HttpResponseForbidden('Acesso restrito à coordenação.')
+    import csv
+    from django.http import HttpResponse
+    qs=LinhaMonitoramentoCSV.objects.select_related('professor','importacao')
+    for field,param in [('professor_nome','q'),('turno','turno'),('turma','turma'),('status_vinculo','vinculo'),('status_notificacao','notificacao'),('nivel_alerta','nivel')]:
+        val=request.GET.get(param,'').strip()
+        if val:
+            qs=qs.filter(**({f'{field}__icontains':val} if field in ('professor_nome','turno','turma') else {field:val}))
+    if request.GET.get('q'):
+        q=request.GET.get('q').strip(); qs=qs.filter(Q(professor_nome__icontains=q)|Q(professor__nome__icontains=q)|Q(componente__icontains=q)|Q(escola__icontains=q))
+    if request.GET.get('historico')!='todos':
+        latest=ImportacaoAlertaCSV.objects.order_by('-importado_em').first()
+        qs=qs.filter(importacao=latest) if latest else qs.none()
+    response=HttpResponse(content_type='text/csv; charset=utf-8-sig'); response['Content-Disposition']='attachment; filename="geredu_monitoramento_diario_professores.csv"'
+    writer=csv.writer(response,delimiter=';'); writer.writerow(['Importação','Linha','Professor na planilha','Professor vinculado','Escola','Etapa','Turno','Turma','Componente','Último lançamento','Dias sem lançamento','Pé de Meia','Vínculo','Status notificação interna','Alertas','Nível','Diagnóstico'])
+    for r in qs:
+        writer.writerow([r.importacao.arquivo_nome,r.linha_origem,r.professor_nome,r.professor.nome if r.professor else '',r.escola,r.etapa,r.turno,r.turma,r.componente,r.data_ultimo_lancamento,r.dias_sem_lancamento,r.pe_de_meia,r.get_status_vinculo_display(),r.get_status_notificacao_display(),r.alertas_gerados,r.nivel_alerta,r.detalhe_vinculo])
+    return response
+

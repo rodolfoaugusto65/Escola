@@ -29,5 +29,6 @@ urlpatterns = [
     path("consulta-frequencia/", busca_ativa_views.consulta_por_codigo, name="consulta_frequencia_codigo"),
     path("consulta-frequencia/<str:token>/", busca_ativa_views.consulta_publica, name="consulta_frequencia_publica"),
     path("transferencias/", include("transferencias.urls")),
+    path("monitoramento-diario/", include("monitoramento_diario.urls")),
 ]
 

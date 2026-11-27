@@ -61,6 +61,7 @@ class Usuario(AbstractUser):
         ('SECRETARIA', 'Secretária(o)'),
         ('TEC_ADM', 'Técnico Administrativo'),
         ('PROF', 'Professor(a)'),
+        ('MONITORAMENTO', 'Professor monitorado'),
     ]
 
     PERFIS_GERENCIAIS = ('DIRECAO', 'COORD', 'SECRETARIA')
@@ -109,6 +110,11 @@ class Usuario(AbstractUser):
 
     @property
     def pode_gerenciar_usuarios(self):
+        return self.is_authenticated and self.perfil_gerencial
+
+    @property
+    def pode_gerenciar_monitoramento_diario(self):
+        """A coordenação/direção/secretaria administra o monitoramento."""
         return self.is_authenticated and self.perfil_gerencial
 
     # ======================================================
