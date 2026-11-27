@@ -1,0 +1,7 @@
+CORREÇÃO R59.1
+1. Substitua os arquivos do patch no projeto.
+2. Faça novo deploy.
+3. O erro models.E034 foi corrigido reduzindo o nome do índice para menos de 30 caracteres.
+4. Após o deploy, confira os logs e, se necessário, execute as migrations.
+
+Esta correção não altera funcionalidades nem dados.
