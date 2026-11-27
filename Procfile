@@ -1,1 +1,1 @@
-web: PLAYWRIGHT_BROWSERS_PATH=/app/pw-browsers playwright install chromium && gunicorn escola.wsgi:application
+web: python manage.py migrate && python manage.py carregar_monitoramento_inicial && python manage.py collectstatic --noinput && PLAYWRIGHT_BROWSERS_PATH=/app/pw-browsers playwright install chromium && gunicorn escola.wsgi:application --timeout 180 --graceful-timeout 30

@@ -819,8 +819,6 @@ def _normalizar_nome_monitoramento(nome):
 
 @login_required
 @require_POST
-@login_required
-@require_POST
 def importar_alertas_campos_csv(request):
     if not coordenacao(request.user): return HttpResponseForbidden('Acesso restrito à coordenação.')
     arquivo=request.FILES.get('arquivo_csv')
@@ -913,6 +911,8 @@ def exportar_monitoramento_csv(request):
         val=request.GET.get(param,'').strip()
         if val:
             qs=qs.filter(**({f'{field}__icontains':val} if field in ('professor_nome','turno','turma') else {field:val}))
+    if request.GET.get('q'):
+        q=request.GET.get('q').strip(); qs=qs.filter(Q(professor_nome__icontains=q)|Q(professor__nome__icontains=q)|Q(componente__icontains=q)|Q(escola__icontains=q))
     if request.GET.get('historico')!='todos':
         latest=ImportacaoAlertaCSV.objects.order_by('-importado_em').first()
         qs=qs.filter(importacao=latest) if latest else qs.none()

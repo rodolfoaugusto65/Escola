@@ -1,0 +1,14 @@
+APLICAÇÃO GEREDU R59.3 CORRIGIDA
+
+Este é o projeto completo, baseado integralmente na R59.2.
+Não aplicar sobre os arquivos incompletos da R59.3 anterior.
+
+1. Faça backup do projeto e confirme o backup do banco Railway.
+2. Substitua o projeto pelo conteúdo deste ZIP completo.
+3. Faça deploy.
+4. Não execute migrations: esta correção não adiciona migrations.
+5. Confira o log de inicialização.
+6. Faça uma importação do CSV SigEduca.
+7. Consulte um professor presente nas duas fontes e confira a seção Diário SigEduca.
+
+Se houver erro, encaminhe o traceback do log.

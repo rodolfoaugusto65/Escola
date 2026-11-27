@@ -1,0 +1,14 @@
+GerEdu R59.3 corrigida sobre a base integral R59.2
+Data: 27/11/2026
+
+- Mantida integralmente a estrutura e os arquivos da R59.2.
+- Corrigido o erro: helper _normalizar_nome_monitoramento não recebe decorators de autenticação/POST.
+- View importar_alertas_campos_csv permanece protegida por login e POST, sem decorators duplicados.
+- Incluídos registros da segunda planilha SigEduca na consulta individual do professor.
+- Preservado o filtro de pesquisa do painel CSV.
+- Adicionado logging técnico de exceções na importação CSV.
+- Mensagem de erro apresenta tipo e texto da exceção para diagnóstico.
+- Não foram adicionadas migrations nem alterados dados do banco nesta correção.
+
+Validação: compilação Python, inspeção dos decorators, conferência de estrutura do ZIP e validação do CSV anexado (245 registros/9 colunas).
+Django check/testes de banco não executados neste ambiente.

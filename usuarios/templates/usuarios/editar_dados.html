@@ -22,7 +22,7 @@
             </span>
           </div>
 
-          <form method="post" novalidate>
+          <form method="post" enctype="multipart/form-data" novalidate>
             {% csrf_token %}
 
             {% if form.non_field_errors %}
@@ -67,6 +67,14 @@
                 {% for error in form.telefone.errors %}
                   <div class="text-danger small mt-1">{{ error }}</div>
                 {% endfor %}
+              </div>
+
+              <!-- Foto de perfil -->
+              <div class="col-md-12">
+                <label class="form-label fw-semibold">Foto de perfil</label>
+                {% if request.user.foto %}<div class="mb-2"><img src="{{ request.user.foto.url }}" alt="Foto atual" style="width:88px;height:88px;object-fit:cover;border-radius:50%"></div>{% endif %}
+                {{ form.foto }}
+                <small class="text-muted">Envie uma foto para identificação no sistema.</small>
               </div>
 
               <!-- Endereço -->

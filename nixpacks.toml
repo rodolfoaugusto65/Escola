@@ -7,4 +7,4 @@ cmds = [
 ]
 
 [start]
-cmd = "gunicorn escola.wsgi:application"
+cmd = "python manage.py migrate && python manage.py carregar_monitoramento_inicial && python manage.py collectstatic --noinput && gunicorn escola.wsgi:application --timeout 180 --graceful-timeout 30"

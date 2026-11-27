@@ -1,6 +1,6 @@
 from django import forms
 from django.core.exceptions import ValidationError
-from .models import Usuario
+from .models import Usuario, PerfilAcesso
 import re
 
 
@@ -47,9 +47,16 @@ class UsuarioForm(forms.ModelForm):
         required=True
     )
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        perfis = list(PerfilAcesso.objects.filter(ativo=True).exclude(codigo="MONITORAMENTO").values_list("codigo", "nome"))
+        if self.instance and self.instance.pk and self.instance.perfil == "MONITORAMENTO":
+            perfis.append(("MONITORAMENTO", "Professor(a) — Monitoramento"))
+        self.fields["perfil"].choices = perfis or [p for p in Usuario.PERFIS if p[0] != "MONITORAMENTO"]
+
     class Meta:
         model = Usuario
-        fields = ['first_name', 'last_name', 'cpf', 'email', 'perfil', 'password']
+        fields = ['first_name', 'last_name', 'cpf', 'email', 'perfil', 'foto', 'password']
         widgets = {
             'first_name': forms.TextInput(attrs={
                 'class': 'form-control',
@@ -70,6 +77,7 @@ class UsuarioForm(forms.ModelForm):
             'perfil': forms.Select(attrs={
                 'class': 'form-select'
             }),
+            'foto': forms.FileInput(attrs={'class': 'form-control', 'accept': 'image/*'}),
         }
 
     def clean_cpf(self):
@@ -96,6 +104,7 @@ class EditarMeusDadosForm(forms.ModelForm):
             'email',
             'telefone',
             'endereco',
+            'foto',
         ]
         widgets = {
             'first_name': forms.TextInput(attrs={'class': 'form-control'}),
@@ -103,6 +112,7 @@ class EditarMeusDadosForm(forms.ModelForm):
             'email': forms.EmailInput(attrs={'class': 'form-control'}),
             'telefone': forms.TextInput(attrs={'class': 'form-control telefone-mask'}),
             'endereco': forms.TextInput(attrs={'class': 'form-control'}),
+            'foto': forms.FileInput(attrs={'class': 'form-control', 'accept': 'image/*'}),
         }
 # ======================================================
 # ✏️ FORMULÁRIO DE EDIÇÃO DE USUÁRIO
@@ -126,6 +136,8 @@ class EditarUsuarioForm(forms.ModelForm):
         })
     )
 
+    is_superuser = forms.BooleanField(label="Superusuário do sistema", required=False, widget=forms.CheckboxInput(attrs={"class": "form-check-input"}))
+
     is_active = forms.BooleanField(
         label="Usuário Ativo",
         required=False,
@@ -148,6 +160,8 @@ class EditarUsuarioForm(forms.ModelForm):
             'telefone',
             'endereco',
             'is_active',
+            'is_superuser',
+            'foto',
         ]
 
         widgets = {
@@ -169,6 +183,7 @@ class EditarUsuarioForm(forms.ModelForm):
                 'placeholder': 'exemplo@dominio.com'
             }),
             'perfil': forms.Select(attrs={'class': 'form-select'}),
+            'foto': forms.FileInput(attrs={'class': 'form-control', 'accept': 'image/*'}),
             'telefone': forms.TextInput(attrs={
                 'class': 'form-control',
                 'placeholder': '(65) 99999-9999'
@@ -183,6 +198,10 @@ class EditarUsuarioForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
 
         # Atualiza o valor automaticamente ao abrir o form
+        perfis = list(PerfilAcesso.objects.filter(ativo=True).exclude(codigo="MONITORAMENTO").values_list("codigo", "nome"))
+        if self.instance and self.instance.pk and self.instance.perfil == "MONITORAMENTO":
+            perfis.append(("MONITORAMENTO", "Professor(a) — Monitoramento"))
+        self.fields["perfil"].choices = perfis or [p for p in Usuario.PERFIS if p[0] != "MONITORAMENTO"]
         if self.instance and self.instance.pk:
             self.fields['perfil_gerencial'].initial = self.instance.perfil_gerencial
 
