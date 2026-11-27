@@ -301,3 +301,12 @@ Cadastro de professores modernizado com foto opcional, monitoramento individual 
 - Painel do professor com zero registros apresenta mensagem positiva de ausência de alertas, com esclarecimento de que novas atribuições aparecerão após importação.
 - Sem migrações.
 - Validação sintática; runtime/testes Django não executados.
+
+
+## R57 — 27/11/2026 — Alertas complementares do Diário Eletrônico
+- Importação CSV separada para a tabela de coordenadores do SigEduca.
+- Notificações persistentes no painel dos professores para campos ausentes, dias sem lançamento e elegibilidade Pé de Meia.
+- Faixas padrão: 7–14 dias informativo, 15–29 atenção, 30+ urgente.
+- Deduplicação por assinatura do alerta; nomes não vinculados são reportados à coordenação.
+- Migration 0029 e comunicado 0030.
+- Validação sintática/ZIP; runtime Django e migração em banco não executados.

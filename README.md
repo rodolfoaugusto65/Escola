@@ -45,3 +45,7 @@ GerEdu R54: para Railway Hobby, use Resend API HTTPS na configuração de e-mail
 GerEdu R56: matrícula funcional fora da planilha é aceita no pré-cadastro e professores com zero registros recebem mensagem positiva de ausência de alertas. Consulte LEIA-ME_R56.txt.
 
 GerEdu R55: corrigido o cliente Resend API HTTPS com User-Agent explícito e diagnóstico de HTTP 403/1010. Consulte LEIA-ME_R55.txt. Teste real de envio no ambiente Railway ainda é necessário.
+
+
+### R57 — Alertas complementares de diário
+Importação CSV de coordenadores gera alertas e avisos no painel dos professores. Veja `LEIA-ME_R57.txt`.

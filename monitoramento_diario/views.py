@@ -13,7 +13,7 @@ from django.core.paginator import Paginator
 from django.core.mail import send_mail
 from django.conf import settings
 from django.http import JsonResponse
-from .models import ImportacaoMonitoramento, ProfessorMonitorado, RegistroAtribuicaoMonitoramento, PreCadastroProfessor, AcompanhamentoInconsistencia, HistoricoAcompanhamento, HistoricoAcessoProfessor, EmailNotificacaoMonitoramento, NotaProfessor, ConferenciaAnoLetivo, ChatPresenca, ChatMensagem, ConfigEmailMonitoramento
+from .models import ImportacaoMonitoramento, ProfessorMonitorado, RegistroAtribuicaoMonitoramento, PreCadastroProfessor, AcompanhamentoInconsistencia, HistoricoAcompanhamento, HistoricoAcessoProfessor, EmailNotificacaoMonitoramento, NotaProfessor, ConferenciaAnoLetivo, ChatPresenca, ChatMensagem, ConfigEmailMonitoramento, AlertaCampoDiario
 from .forms import PreCadastroForm, ImportarMonitoramentoForm
 from .importacao import importar_planilha
 
@@ -143,7 +143,7 @@ def meu_painel(request):
     matricula_divergente=bool(cadastro_vinculado and matricula_importacao and matricula_cadastro and matricula_cadastro != matricula_importacao)
     matricula_nao_validada=bool(cadastro_vinculado and matricula_importacao and not matricula_cadastro)
     NotaProfessor.objects.filter(professor=professor,lida_em__isnull=True).update(lida_em=timezone.now())
-    return render(request,'monitoramento_diario/meu_painel.html',{'professor':professor,'registros':registros,'inconsistencias':inconsistencias,'batch':batch,'total_registros':registros.count(),'vigentes':registros.filter(atribuicao_vigente=True).count(),'sem_lancamento':registros.filter(teve_lancamento=False).count(),'vigentes_sem_lancamento_count':registros.filter(atribuicao_vigente=True,teve_lancamento=False).count(),'com_lancamento_count':registros.filter(teve_lancamento=True).count(),'percentual_lancamento':round(registros.filter(teve_lancamento=True).count()*100/registros.count()) if registros.count() else None,'matricula_divergente':matricula_divergente,'matricula_nao_validada':matricula_nao_validada,'matricula_cadastro':matricula_cadastro,'score':score_consistencia(registros),'notas':NotaProfessor.objects.filter(professor=professor).select_related('enviada_por','registro')})
+    return render(request,'monitoramento_diario/meu_painel.html',{'professor':professor,'registros':registros,'inconsistencias':inconsistencias,'batch':batch,'total_registros':registros.count(),'vigentes':registros.filter(atribuicao_vigente=True).count(),'sem_lancamento':registros.filter(teve_lancamento=False).count(),'vigentes_sem_lancamento_count':registros.filter(atribuicao_vigente=True,teve_lancamento=False).count(),'com_lancamento_count':registros.filter(teve_lancamento=True).count(),'percentual_lancamento':round(registros.filter(teve_lancamento=True).count()*100/registros.count()) if registros.count() else None,'matricula_divergente':matricula_divergente,'matricula_nao_validada':matricula_nao_validada,'matricula_cadastro':matricula_cadastro,'score':score_consistencia(registros),'notas':NotaProfessor.objects.filter(professor=professor).select_related('enviada_por','registro'),'alertas_campos':AlertaCampoDiario.objects.filter(professor=professor).order_by('-importado_em'),'alertas_campos_nao_lidos':AlertaCampoDiario.objects.filter(professor=professor,lida_em__isnull=True).count()})
 
 @login_required
 def painel(request):
@@ -809,3 +809,66 @@ def chat_enviar(request,user_id):
     if len(texto)>4000: return JsonResponse({'ok':False,'error':'Mensagem muito longa'},status=400)
     msg=ChatMensagem.objects.create(remetente=request.user,destinatario=other,texto=texto)
     return JsonResponse({'ok':True,'id':msg.id})
+
+@login_required
+@require_POST
+def importar_alertas_campos_csv(request):
+    if not coordenacao(request.user): return HttpResponseForbidden('Acesso restrito à coordenação.')
+    arquivo=request.FILES.get('arquivo_csv')
+    if not arquivo or not arquivo.name.lower().endswith('.csv'):
+        messages.error(request,'Selecione o arquivo CSV de lançamentos do Diário Eletrônico.')
+        return redirect('monitoramento_diario:importar')
+    import csv, io, hashlib, unicodedata
+    try:
+        conteudo=arquivo.read().decode('utf-8-sig')
+        reader=csv.DictReader(io.StringIO(conteudo))
+        required={'Professor atribuído','Turma','Componente','Dias Sem Lançamento'}
+        if not reader.fieldnames or not required.issubset(set(reader.fieldnames)):
+            raise ValueError('CSV não contém as colunas necessárias: Professor atribuído, Turma, Componente e Dias Sem Lançamento.')
+        def norm(s):
+            s=unicodedata.normalize('NFKD',str(s or '')).encode('ascii','ignore').decode().lower()
+            return ' '.join(s.split())
+        professores={}; ambiguos=set()
+        for p_obj in ProfessorMonitorado.objects.all():
+            key=norm(p_obj.nome)
+            if key in professores: ambiguos.add(key)
+            else: professores[key]=p_obj
+        total_alertas=0; unmatched=set(); ambiguos_nomes=set(); linhas=0
+        for row in reader:
+            linhas+=1
+            nome=(row.get('Professor atribuído') or '').strip()
+            key=norm(nome)
+            prof=professores.get(key)
+            if not prof or key in ambiguos:
+                if nome:
+                    if key in ambiguos: ambiguos_nomes.add(nome)
+                    else: unmatched.add(nome)
+                continue
+            escola=(row.get('Escola') or '').strip(); etapa=(row.get('Etapa') or '').strip(); turno=(row.get('Turno') or '').strip(); turma=(row.get('Turma') or '').strip(); comp=(row.get('Componente') or '').strip(); last=(row.get('Data do Último Lançamento') or '').strip(); days_raw=(row.get('Dias Sem Lançamento') or '').strip(); pe_de_meia=(row.get('Possui estudante elegível Pé de Meia?') or '').strip().upper()
+            try: days=int(float(days_raw.replace(',','.')))
+            except Exception: days=None
+            alerts=[]
+            missing=[]
+            for label,value in [('Escola',escola),('Etapa',etapa),('Turno',turno),('Turma',turma),('Componente',comp),('Professor atribuído',nome),('Data do Último Lançamento',last),('Dias Sem Lançamento',days_raw)]:
+                if not value: missing.append(label)
+            if missing:
+                alerts.append(('ATENCAO','Dados do diário precisam de conferência', 'O registro apresenta campo(s) ausente(s): '+', '.join(missing)+'. Confira a atribuição no Diário Eletrônico e, se necessário, solicite correção à coordenação.'))
+            if days is not None:
+                if days>=30: alerts.append(('URGENTE','Diário sem lançamento há 30 dias ou mais',f'{turma} · {comp}: {days} dias sem lançamento. Último lançamento informado: {last or "não informado"}. Confira e regularize o diário.'))
+                elif days>=15: alerts.append(('ATENCAO','Diário sem lançamento há 15 dias ou mais',f'{turma} · {comp}: {days} dias sem lançamento. Último lançamento informado: {last or "não informado"}. Verifique os lançamentos.'))
+                elif days>=7: alerts.append(('INFO','Acompanhamento de lançamentos',f'{turma} · {comp}: {days} dias sem lançamento. Acompanhe e mantenha o diário atualizado.'))
+            if pe_de_meia in ('SIM','S','TRUE','1','YES'):
+                alerts.append(('INFO','Turma com estudante elegível ao Pé de Meia',f'{turma} · {comp}: a planilha informa estudante elegível ao Pé de Meia. Mantenha os lançamentos do diário atualizados e confira os registros necessários.'))
+            context=f'{escola}|{etapa}|{turno}|{turma}|{comp}|{last}|{pe_de_meia}'
+            for level,title,msg in alerts:
+                sig=hashlib.sha256((norm(context)+'|'+level+'|'+title+'|'+norm(msg)).encode()).hexdigest()
+                obj,created=AlertaCampoDiario.objects.get_or_create(professor=prof,assinatura=sig,defaults={'nivel':level,'titulo':title,'mensagem':msg})
+                if created: total_alertas+=1
+                elif obj.mensagem != msg or obj.nivel != level:
+                    obj.mensagem=msg; obj.nivel=level; obj.save(update_fields=['mensagem','nivel'])
+        messages.success(request,f'CSV analisado: {linhas} linhas; {total_alertas} alertas/avisos novos registrados para professores vinculados. {len(unmatched)} nome(s) não localizado(s) no monitoramento atual.')
+        if unmatched: messages.warning(request,'Professores não vinculados (não receberam notificação): '+', '.join(sorted(unmatched)[:12]))
+        if ambiguos_nomes: messages.warning(request,'Nomes duplicados no monitoramento (não receberam notificação para evitar envio à pessoa errada): '+', '.join(sorted(ambiguos_nomes)[:12]))
+    except Exception as exc:
+        messages.error(request,f'Importação CSV não concluída: {exc}')
+    return redirect('monitoramento_diario:importar')

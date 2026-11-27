@@ -72,3 +72,10 @@ class EmailNotificacaoMonitoramentoAdmin(admin.ModelAdmin):
 class ConfigEmailMonitoramentoAdmin(admin.ModelAdmin):
     list_display=('provedor','email_remetente','usuario_smtp','host','porta','usar_tls','atualizado_em')
     readonly_fields=('senha_smtp_criptografada','chave_api_criptografada','atualizado_em')
+
+from .models import AlertaCampoDiario
+@admin.register(AlertaCampoDiario)
+class AlertaCampoDiarioAdmin(admin.ModelAdmin):
+    list_display=('professor','nivel','titulo','importado_em','lida_em')
+    list_filter=('nivel','importado_em','lida_em')
+    search_fields=('professor__nome','titulo','mensagem')

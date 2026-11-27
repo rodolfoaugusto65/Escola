@@ -1,0 +1,13 @@
+GerEdu R57 — Alertas complementares do Diário Eletrônico
+Data: 27/11/2026
+
+- Adicionada importação separada do CSV de Lançamentos do Diário Eletrônico (SigEduca/Coordenadores).
+- Alertas individualizados no painel do professor para campos obrigatórios ausentes (Escola, Etapa, Turno, Turma, Componente, Professor, data e dias sem lançamento).
+- Alertas por tempo sem lançamento: 7–14 dias informativo; 15–29 dias atenção; 30 dias ou mais urgente.
+- Aviso informativo quando a planilha indica estudante elegível ao Pé de Meia.
+- Alertas persistem no sistema e são apresentados ao professor em seção de avisos; notificações idênticas são deduplicadas.
+- CSV não vinculado a professor monitorado é informado à coordenação; não gera notificação a usuário incorreto.
+- Emails permanecem fora desta atualização.
+- Migration 0029 cria AlertaCampoDiario; migration 0030 publica comunicado de atualização.
+
+Validação: sintaxe Python/JavaScript e ZIP; testes de runtime Django, migração em banco real e teste visual não executados nesta preparação.

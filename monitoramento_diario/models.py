@@ -300,3 +300,19 @@ class ConfigEmailMonitoramento(models.Model):
         chave=base64.urlsafe_b64encode(hashlib.sha256(settings.SECRET_KEY.encode()).digest())
         try: return Fernet(chave).decrypt(self.chave_api_criptografada.encode()).decode()
         except Exception: return ''
+
+class AlertaCampoDiario(models.Model):
+    NIVEL=[('INFO','Informativo'),('ATENCAO','Atenção'),('URGENTE','Urgente')]
+    professor=models.ForeignKey(ProfessorMonitorado,on_delete=models.CASCADE,related_name='alertas_campos_diario')
+    titulo=models.CharField(max_length=220)
+    mensagem=models.TextField()
+    nivel=models.CharField(max_length=12,choices=NIVEL,default='ATENCAO')
+    assinatura=models.CharField(max_length=64,db_index=True)
+    importado_em=models.DateTimeField(auto_now_add=True)
+    lida_em=models.DateTimeField(null=True,blank=True)
+    class Meta:
+        ordering=['-importado_em']
+        verbose_name='Alerta de campos do diário'
+        verbose_name_plural='Alertas de campos do diário'
+        constraints=[models.UniqueConstraint(fields=['professor','assinatura'],name='monitor_alerta_campos_assinatura_unica')]
+    def __str__(self): return f'{self.professor} — {self.titulo}'

@@ -1,0 +1,15 @@
+GEREDU R57 — ALERTAS DE CAMPOS DO DIÁRIO
+
+Aplicação:
+1. Faça backup do projeto e banco.
+2. Extraia o patch R57 sobre a raiz do projeto (onde está manage.py), ou use o pacote completo.
+3. Execute: python manage.py migrate
+4. Reinicie o servidor.
+5. Coordenação: Monitoramento > Importar planilha > seção “Alertas adicionais — CSV do SigEduca”. Envie o CSV de coordenadores.
+6. Professores: acessem “Meu monitoramento” para ver os avisos individualizados.
+
+Regras padrão de alertas: 7–14 dias informativo; 15–29 dias atenção; 30+ dias urgente. Campos ausentes geram alerta de conferência. Pé de Meia “SIM” gera aviso informativo.
+
+O vínculo é feito pelo nome do professor normalizado, sem acentos e sem diferença de caixa. Nomes não encontrados/ambíguos não recebem notificação automaticamente; a coordenação verá os nomes não vinculados no retorno da importação.
+
+E-mails não foram alterados.
