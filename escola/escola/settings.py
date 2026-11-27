@@ -64,6 +64,8 @@ INSTALLED_APPS = [
     "conselho",
     "busca_ativa",
     "acompanhamento_avaliacoes",
+    "monitoramento_diario",
+    "mapeamento_aprendizagem",
 ]
 
 

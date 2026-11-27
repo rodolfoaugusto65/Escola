@@ -236,6 +236,9 @@ def professor_detalhe(request, pk):
     matricula_nao_validada=bool(cadastro_vinculado and matricula_importacao and not matricula_cadastro)
     itens=[]
     total_alertas=0
+    importacao_csv_atual=ImportacaoAlertaCSV.objects.order_by('-importado_em').first()
+    registros_csv_professor=(LinhaMonitoramentoCSV.objects.filter(professor=professor, importacao=importacao_csv_atual).order_by('turno','turma','componente') if importacao_csv_atual else LinhaMonitoramentoCSV.objects.none())
+    alertas_csv_professor=AlertaCampoDiario.objects.filter(professor=professor).order_by('-importado_em')
     for r in registros:
         detalhes=[]
         for flag in r.inconsistencias:
@@ -243,7 +246,7 @@ def professor_detalhe(request, pk):
             detalhes.append((flag,acompanhamento))
         total_alertas+=len(detalhes)
         itens.append((r,detalhes))
-    return render(request,'monitoramento_diario/professor_detalhe.html',{'professor':professor,'registros':registros,'itens':itens,'batch':batch,'modo_professor':request.user.perfil=='MONITORAMENTO','vigentes_count':registros.filter(atribuicao_vigente=True).count(),'sem_lancamento_count':registros.filter(teve_lancamento=False).count(),'vigentes_sem_lancamento_count':registros.filter(atribuicao_vigente=True,teve_lancamento=False).count(),'com_lancamento_count':registros.filter(teve_lancamento=True).count(),'percentual_lancamento':round(registros.filter(teve_lancamento=True).count()*100/registros.count()) if registros.count() else None,'total_alertas':total_alertas,'matricula_divergente':matricula_divergente,'matricula_nao_validada':matricula_nao_validada,'matricula_cadastro':matricula_cadastro,'score':score_consistencia(registros),'notas':NotaProfessor.objects.filter(professor=professor).select_related('enviada_por')})
+    return render(request,'monitoramento_diario/professor_detalhe.html',{'professor':professor,'registros':registros,'itens':itens,'batch':batch,'modo_professor':request.user.perfil=='MONITORAMENTO','vigentes_count':registros.filter(atribuicao_vigente=True).count(),'sem_lancamento_count':registros.filter(teve_lancamento=False).count(),'vigentes_sem_lancamento_count':registros.filter(atribuicao_vigente=True,teve_lancamento=False).count(),'com_lancamento_count':registros.filter(teve_lancamento=True).count(),'percentual_lancamento':round(registros.filter(teve_lancamento=True).count()*100/registros.count()) if registros.count() else None,'total_alertas':total_alertas,'matricula_divergente':matricula_divergente,'matricula_nao_validada':matricula_nao_validada,'matricula_cadastro':matricula_cadastro,'score':score_consistencia(registros),'notas':NotaProfessor.objects.filter(professor=professor).select_related('enviada_por'),'importacao_csv_atual':importacao_csv_atual,'registros_csv_professor':registros_csv_professor,'alertas_csv_professor':alertas_csv_professor})
 
 @login_required
 def importar(request):
@@ -810,12 +813,12 @@ def chat_enviar(request,user_id):
     msg=ChatMensagem.objects.create(remetente=request.user,destinatario=other,texto=texto)
     return JsonResponse({'ok':True,'id':msg.id})
 
-@login_required
-@require_POST
 def _normalizar_nome_monitoramento(nome):
     import unicodedata
     return ' '.join(unicodedata.normalize('NFKD',str(nome or '')).encode('ascii','ignore').decode().lower().split())
 
+@login_required
+@require_POST
 @login_required
 @require_POST
 def importar_alertas_campos_csv(request):
@@ -824,10 +827,11 @@ def importar_alertas_campos_csv(request):
     if not arquivo or not arquivo.name.lower().endswith('.csv'):
         messages.error(request,'Selecione o arquivo CSV de lançamentos do Diário Eletrônico.')
         return redirect('monitoramento_diario:importar')
-    import csv, io, hashlib
+    import csv, io, hashlib, logging
+    logger=logging.getLogger(__name__)
     try:
         conteudo=arquivo.read().decode('utf-8-sig')
-        reader=csv.DictReader(io.StringIO(conteudo))
+        reader=csv.DictReader(io.StringIO(conteudo), delimiter=',')
         required={'Professor atribuído','Turma','Componente','Dias Sem Lançamento'}
         if not reader.fieldnames or not required.issubset(set(reader.fieldnames)):
             raise ValueError('CSV não contém as colunas necessárias: Professor atribuído, Turma, Componente e Dias Sem Lançamento.')
@@ -876,7 +880,9 @@ def importar_alertas_campos_csv(request):
         messages.success(request,f'CSV analisado e histórico salvo: {linhas} linhas; {linked} vinculadas; {unmatched_count} sem cadastro; {ambiguous_count} ambíguas; {total_alertas} alertas internos novos. E-mail NÃO foi enviado por esta importação.')
         if unmatched: messages.warning(request,'Professores sem cadastro/vínculo: '+', '.join(sorted(unmatched)[:12]))
         if ambiguos_nomes: messages.warning(request,'Correspondências ambíguas, bloqueadas por segurança: '+', '.join(sorted(ambiguos_nomes)[:12]))
-    except Exception as exc: messages.error(request,f'Importação CSV não concluída: {exc}')
+    except Exception as exc:
+        logger.exception('Falha na importação do CSV SigEduca: %s', arquivo.name if arquivo else 'arquivo ausente')
+        messages.error(request,f'Importação CSV não concluída: {type(exc).__name__}: {exc}')
     return redirect('monitoramento_diario:monitoramento_csv')
 
 @login_required
@@ -907,8 +913,6 @@ def exportar_monitoramento_csv(request):
         val=request.GET.get(param,'').strip()
         if val:
             qs=qs.filter(**({f'{field}__icontains':val} if field in ('professor_nome','turno','turma') else {field:val}))
-    if request.GET.get('q'):
-        q=request.GET.get('q').strip(); qs=qs.filter(Q(professor_nome__icontains=q)|Q(professor__nome__icontains=q)|Q(componente__icontains=q)|Q(escola__icontains=q))
     if request.GET.get('historico')!='todos':
         latest=ImportacaoAlertaCSV.objects.order_by('-importado_em').first()
         qs=qs.filter(importacao=latest) if latest else qs.none()

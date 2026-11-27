@@ -304,15 +304,6 @@ class ConfigEmailMonitoramento(models.Model):
 class AlertaCampoDiario(models.Model):
     NIVEL=[('INFO','Informativo'),('ATENCAO','Atenção'),('URGENTE','Urgente')]
     professor=models.ForeignKey(ProfessorMonitorado,on_delete=models.CASCADE,related_name='alertas_campos_diario')
-    importacao_csv=models.ForeignKey('ImportacaoAlertasDiario',null=True,blank=True,on_delete=models.SET_NULL,related_name='alertas')
-    escola=models.CharField(max_length=255,blank=True)
-    etapa=models.CharField(max_length=255,blank=True)
-    turno=models.CharField(max_length=80,blank=True,db_index=True)
-    turma=models.CharField(max_length=100,blank=True,db_index=True)
-    componente=models.CharField(max_length=180,blank=True)
-    ultimo_lancamento=models.CharField(max_length=80,blank=True)
-    dias_sem_lancamento=models.IntegerField(null=True,blank=True)
-    pe_de_meia=models.CharField(max_length=30,blank=True)
     titulo=models.CharField(max_length=220)
     mensagem=models.TextField()
     nivel=models.CharField(max_length=12,choices=NIVEL,default='ATENCAO')
@@ -327,72 +318,15 @@ class AlertaCampoDiario(models.Model):
     def __str__(self): return f'{self.professor} — {self.titulo}'
 
 
-class ImportacaoAlertasDiario(models.Model):
-    arquivo_nome=models.CharField(max_length=255)
-    importado_em=models.DateTimeField(auto_now_add=True)
-    importado_por=models.ForeignKey(settings.AUTH_USER_MODEL,null=True,blank=True,on_delete=models.SET_NULL,related_name='importacoes_alertas_diario')
-    total_linhas=models.PositiveIntegerField(default=0)
-    linhas_vinculadas=models.PositiveIntegerField(default=0)
-    linhas_sem_cadastro=models.PositiveIntegerField(default=0)
-    linhas_ambiguas=models.PositiveIntegerField(default=0)
-    alertas_novos=models.PositiveIntegerField(default=0)
-    alertas_atualizados=models.PositiveIntegerField(default=0)
-    observacao=models.TextField(blank=True)
-    class Meta:
-        ordering=['-importado_em']
-        verbose_name='Importação de alertas do diário'
-        verbose_name_plural='Importações de alertas do diário'
-    def __str__(self): return f'{self.arquivo_nome} — {self.importado_em:%d/%m/%Y %H:%M}'
-
-class ProfessorDiarioNaoVinculado(models.Model):
-    MOTIVO=[('SEM_CADASTRO','Professor sem cadastro no monitoramento'),('NOME_AMBIGUO','Nome duplicado/ambíguo no monitoramento')]
-    importacao=models.ForeignKey(ImportacaoAlertasDiario,on_delete=models.CASCADE,related_name='nao_vinculados')
-    professor_nome=models.CharField(max_length=220,db_index=True)
-    escola=models.CharField(max_length=255,blank=True)
-    etapa=models.CharField(max_length=255,blank=True)
-    turno=models.CharField(max_length=80,blank=True,db_index=True)
-    turma=models.CharField(max_length=100,blank=True,db_index=True)
-    componente=models.CharField(max_length=180,blank=True)
-    ultimo_lancamento=models.CharField(max_length=80,blank=True)
-    dias_sem_lancamento=models.IntegerField(null=True,blank=True)
-    pe_de_meia=models.CharField(max_length=30,blank=True)
-    motivo=models.CharField(max_length=20,choices=MOTIVO,default='SEM_CADASTRO')
-    assinatura=models.CharField(max_length=64,db_index=True)
-    class Meta:
-        ordering=['professor_nome','turno','turma','componente']
-        constraints=[models.UniqueConstraint(fields=['importacao','assinatura'],name='monitor_csv_naovinc_assinatura_unica')]
-    def __str__(self): return f'{self.professor_nome} — {self.turma} — {self.componente}'
-
-
-class ProfessorDiarioCSVRegistro(models.Model):
-    importacao=models.ForeignKey(ImportacaoAlertasDiario,on_delete=models.CASCADE,related_name='registros_vinculados')
-    professor=models.ForeignKey(ProfessorMonitorado,on_delete=models.CASCADE,related_name='registros_csv_diario')
-    escola=models.CharField(max_length=255,blank=True)
-    etapa=models.CharField(max_length=255,blank=True)
-    turno=models.CharField(max_length=80,blank=True,db_index=True)
-    turma=models.CharField(max_length=100,blank=True,db_index=True)
-    componente=models.CharField(max_length=180,blank=True)
-    ultimo_lancamento=models.CharField(max_length=80,blank=True)
-    dias_sem_lancamento=models.IntegerField(null=True,blank=True)
-    pe_de_meia=models.CharField(max_length=30,blank=True)
-    alertas_gerados=models.PositiveIntegerField(default=0)
-    assinatura=models.CharField(max_length=64,db_index=True)
-    class Meta:
-        ordering=['professor__nome','turno','turma','componente']
-        constraints=[models.UniqueConstraint(fields=['importacao','assinatura'],name='monitor_csv_vinc_assinatura_unica')]
-    def __str__(self): return f'{self.professor.nome} — {self.turma} — {self.componente}'
-
-
-# R59: histórico e auditoria das importações do segundo CSV de monitoramento.
 class ImportacaoAlertaCSV(models.Model):
     arquivo_nome=models.CharField(max_length=255)
     importado_em=models.DateTimeField(auto_now_add=True)
+    importado_por=models.ForeignKey(settings.AUTH_USER_MODEL,null=True,blank=True,on_delete=models.SET_NULL,related_name='monitoramento_csv_importacoes')
     total_linhas=models.PositiveIntegerField(default=0)
     total_vinculados=models.PositiveIntegerField(default=0)
     total_nao_vinculados=models.PositiveIntegerField(default=0)
     total_ambiguos=models.PositiveIntegerField(default=0)
     total_alertas_novos=models.PositiveIntegerField(default=0)
-    importado_por=models.ForeignKey(settings.AUTH_USER_MODEL,blank=True,null=True,on_delete=models.SET_NULL,related_name='monitoramento_csv_importacoes')
     class Meta:
         ordering=['-importado_em']
         verbose_name='Importação de monitoramento do CSV'
@@ -402,6 +336,7 @@ class ImportacaoAlertaCSV(models.Model):
 class LinhaMonitoramentoCSV(models.Model):
     STATUS_VINCULO=[('VINCULADO','Professor vinculado'),('NAO_VINCULADO','Sem cadastro/vínculo'),('AMBIGUO','Nome duplicado/ambíguo')]
     STATUS_NOTIFICACAO=[('CRIADA','Notificação interna criada'),('ATUALIZADA','Notificação interna já existente/atualizada'),('SEM_VINCULO','Não enviada: professor sem vínculo'),('AMBIGUO','Não enviada: correspondência ambígua'),('SEM_ALERTA','Sem alerta gerado')]
+    importacao=models.ForeignKey(ImportacaoAlertaCSV,on_delete=models.CASCADE,related_name='linhas')
     linha_origem=models.PositiveIntegerField(default=0)
     escola=models.CharField(max_length=255,blank=True)
     etapa=models.CharField(max_length=255,blank=True)
@@ -409,8 +344,9 @@ class LinhaMonitoramentoCSV(models.Model):
     turma=models.CharField(max_length=80,blank=True,db_index=True)
     componente=models.CharField(max_length=180,blank=True)
     professor_nome=models.CharField(max_length=220,db_index=True)
+    professor=models.ForeignKey(ProfessorMonitorado,null=True,blank=True,on_delete=models.SET_NULL,related_name='linhas_monitoramento_csv')
     data_ultimo_lancamento=models.CharField(max_length=80,blank=True)
-    dias_sem_lancamento=models.IntegerField(blank=True,null=True)
+    dias_sem_lancamento=models.IntegerField(null=True,blank=True)
     pe_de_meia=models.CharField(max_length=30,blank=True)
     status_vinculo=models.CharField(max_length=20,choices=STATUS_VINCULO,db_index=True)
     status_notificacao=models.CharField(max_length=20,choices=STATUS_NOTIFICACAO,default='SEM_ALERTA',db_index=True)
@@ -418,11 +354,9 @@ class LinhaMonitoramentoCSV(models.Model):
     nivel_alerta=models.CharField(max_length=12,blank=True,db_index=True)
     detalhe_vinculo=models.CharField(max_length=255,blank=True)
     analisado_em=models.DateTimeField(auto_now_add=True)
-    importacao=models.ForeignKey(ImportacaoAlertaCSV,on_delete=models.CASCADE,related_name='linhas')
-    professor=models.ForeignKey(ProfessorMonitorado,blank=True,null=True,on_delete=models.SET_NULL,related_name='linhas_monitoramento_csv')
     class Meta:
         ordering=['-importacao__importado_em','professor_nome','turma']
+        indexes=[models.Index(fields=['importacao','turno','turma'],name='mon_csv_imp_turn_turma_idx'),models.Index(fields=['importacao','status_vinculo'],name='monitor_csv_import_vinc_idx')]
         verbose_name='Linha monitorada do CSV'
         verbose_name_plural='Linhas monitoradas do CSV'
-        indexes=[models.Index(fields=['importacao','turno','turma'],name='mon_csv_imp_turn_turma_idx'),models.Index(fields=['importacao','status_vinculo'],name='mon_csv_imp_vinc_idx')]
-    def __str__(self): return f'{self.professor_nome} — {self.turma} — {self.componente}'
+    def __str__(self): return f'{self.professor_nome} — {self.turma} — {self.status_vinculo}'

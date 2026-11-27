@@ -28,7 +28,7 @@
             </div>
             {% endif %}
 
-            <form id="usuarioForm" method="post" enctype="multipart/form-data" novalidate>
+            <form id="usuarioForm" method="post" novalidate>
                 {% csrf_token %}
 
                 <div class="row g-3">
@@ -66,12 +66,6 @@
                     </div>
 
                     <div class="col-md-6">
-                        <label class="fw-bold">Foto de perfil</label>
-                        {% if form.instance.foto %}<div class="mb-2"><img src="{{ form.instance.foto.url }}" alt="Foto atual" style="width:80px;height:80px;object-fit:cover;border-radius:50%"></div>{% endif %}
-                        {{ form.foto|add_class:"form-control" }}
-                    </div>
-
-                    <div class="col-md-6">
                         <label class="fw-bold">Email</label>
                         {{ form.email|add_class:"form-control" }}
                         {% for error in form.email.errors %}
@@ -91,12 +85,6 @@
                         {% for error in form.password.errors %}
                             <div class="text-danger small">{{ error }}</div>
                         {% endfor %}
-                    </div>
-                    {% endif %}
-
-                    {% if form.is_superuser %}
-                    <div class="col-md-6 d-flex align-items-center mt-3">
-                        <div class="form-check form-switch">{{ form.is_superuser }}<label class="form-check-label ms-2 fw-semibold">Superusuário do sistema</label></div>
                     </div>
                     {% endif %}
 
