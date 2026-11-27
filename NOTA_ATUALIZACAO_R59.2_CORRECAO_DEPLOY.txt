@@ -1,0 +1,37 @@
+GerEdu — R59.2 | Correção de organização do pacote e deploy
+Data: 27/11/2026
+Base: R59.2 (última versão indicada como funcional)
+
+OBJETIVO
+Reorganizar o pacote de distribuição para evitar que projetos Django duplicados
+sejam confundidos com a aplicação principal durante o deploy.
+
+ALTERAÇÕES
+- Mantida a aplicação principal da R59.2 na raiz do pacote.
+- Removidas do pacote de distribuição as cópias de projetos antigos/duplicados
+  localizadas em geredu_work/ e geredu_r11/.
+- Mantidos os módulos e arquivos do projeto principal, incluindo apps, settings,
+  templates, migrations, arquivos de configuração e demais recursos da R59.2.
+- Mantida a sequência de migrations principal de usuarios:
+  0001_initial
+  0002_alter_usuario_managers
+  0003_perfis_acesso_e_promocao_gerencial
+  0004_perfil_monitoramento
+  0005_usuario_foto
+- Não foi criada migration de merge, pois a sequência principal da R59.2 não
+  apresenta o conflito informado nos logs.
+
+DEPLOY RAILWAY
+- O Root Directory deve permanecer vazio (raiz do repositório/pacote).
+- O deploy deve executar o manage.py da raiz e usar escola.settings / escola.wsgi.
+- Não configurar Root Directory como geredu_work, geredu_r11 ou escola.
+
+VALIDAÇÃO
+- Conferida a estrutura de migrations da aplicação principal e suas dependências.
+- Django não está instalado neste ambiente de análise; portanto, não foi possível
+  executar migrate/check/test com o framework. A validação foi estrutural.
+- Antes do deploy, recomenda-se confirmar no Railway que Root Directory está vazio
+  e que o deploy usa o pacote completo desta R59.2 corrigida.
+
+Esta correção não pretende alterar funcionalidades de usuário, regras de negócio,
+telas ou permissões.

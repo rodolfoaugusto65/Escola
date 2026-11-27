@@ -1,0 +1,11 @@
+INSTALAÇÃO R59.3
+1. Faça backup do projeto/branch antes de atualizar.
+2. Aplique o pacote completo R59.3 ou patch R59.3 sobre a base R59.2.
+3. Faça deploy no Railway.
+4. Verifique logs de inicialização.
+5. Importe novamente o CSV SigEduca para gerar o snapshot atual e os alertas.
+6. Abra Monitoramento Diário > Consulta do professor. A tela deve mostrar as duas fontes: atribuições da importação principal e registros CSV SigEduca.
+
+Não há migration nova nesta versão.
+
+Se ocorrer erro, copie o traceback do Railway. A importação agora registra exceção completa nos logs.
