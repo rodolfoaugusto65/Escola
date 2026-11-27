@@ -48,6 +48,6 @@ class Migration(migrations.Migration):
             ],
             options={'ordering': ['-importacao__importado_em', 'professor_nome', 'turma'], 'verbose_name': 'Linha monitorada do CSV', 'verbose_name_plural': 'Linhas monitoradas do CSV'},
         ),
-        migrations.AddIndex(model_name='linhamonitoramentocsv', index=models.Index(fields=['importacao', 'turno', 'turma'], name='monitor_csv_import_turn_turma_idx')),
-        migrations.AddIndex(model_name='linhamonitoramentocsv', index=models.Index(fields=['importacao', 'status_vinculo'], name='monitor_csv_import_vinc_idx')),
+        migrations.AddIndex(model_name='linhamonitoramentocsv', index=models.Index(fields=['importacao', 'turno', 'turma'], name='mon_csv_imp_turn_turma_idx')),
+        migrations.AddIndex(model_name='linhamonitoramentocsv', index=models.Index(fields=['importacao', 'status_vinculo'], name='mon_csv_imp_vinc_idx')),
     ]

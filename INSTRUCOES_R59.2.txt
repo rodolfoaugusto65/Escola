@@ -1,0 +1,8 @@
+INSTRUÇÕES R59.2
+
+1. Use o pacote completo R59.2 ou aplique o Patch R59.2 sobre a versão R59.1.
+2. Faça deploy no Railway.
+3. Verifique os logs. O ImportError de ImportacaoAlertaCSV/LinhaMonitoramentoCSV e o erro E034 dos índices devem desaparecer.
+4. Se o próximo erro ocorrer, envie o log completo.
+
+Esta versão não exige alteração manual no banco nem exclusão de dados.

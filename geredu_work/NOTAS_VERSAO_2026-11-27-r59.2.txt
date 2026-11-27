@@ -1,0 +1,12 @@
+GEREDU R59.2 — CORREÇÃO DE ERROS DE INICIALIZAÇÃO
+Data: 27/11/2026
+
+Corrige dois erros identificados nos logs do Railway:
+1. Índices da migration R59 com nomes acima do limite de 30 caracteres.
+2. ImportError: views.py importava ImportacaoAlertaCSV e LinhaMonitoramentoCSV, mas os modelos não estavam declarados em models.py.
+
+Os dois modelos foram incluídos e alinhados à migration 0031, nos arquivos de código presentes no pacote. Os nomes de índices foram encurtados e sincronizados entre migration e models.
+
+Não foram alteradas regras de negócio nem apagados dados. A migration existente 0031 permanece; esta correção é de código e metadados da migration antes da aplicação.
+
+Validação: conferência estrutural do ZIP, verificação de presença dos modelos nos dois caminhos, nomes dos índices <= 30 caracteres e compilação Python dos arquivos modificados. Não executado manage.py check nem migrations em banco Railway.
