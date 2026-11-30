@@ -839,7 +839,7 @@ def importar_alertas_campos_csv(request):
         messages.success(request,f'Arquivo recebido e validado: {total} linhas. O processamento foi separado em lotes para evitar timeout do servidor.')
         return redirect('monitoramento_diario:monitoramento_csv')
     except Exception as exc:
-        logger.exception('Falha no recebimento do CSV de monitoramento')
+        logger.exception('Falha na validação/importação do CSV de monitoramento')
         messages.error(request,f'Upload não concluído: {exc}')
         return redirect('monitoramento_diario:importar')
 
@@ -902,7 +902,7 @@ def processar_lote_monitoramento_csv(request, pk):
         batch.save(update_fields=['cursor_processamento','total_vinculados','total_nao_vinculados','total_ambiguos','total_alertas_novos','status','processado_em','csv_bruto'])
         messages.success(request,f'Lote processado: {batch.cursor_processamento}/{batch.total_linhas} linhas. '+('Importação concluída.' if batch.status=='CONCLUIDA' else 'Clique em Processar próximo lote para continuar.'))
     except Exception as exc:
-        logger.exception('Falha no processamento do lote CSV %s', pk)
+        logger.exception('Falha no processamento do lote CSV %s', batch.pk)
         batch.status='ERRO'; batch.erro_processamento=str(exc); batch.save(update_fields=['status','erro_processamento'])
         messages.error(request,f'Erro no lote de processamento: {exc}')
     return redirect('monitoramento_diario:monitoramento_csv')

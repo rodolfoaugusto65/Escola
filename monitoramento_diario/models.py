@@ -244,7 +244,10 @@ class ChatMensagem(models.Model):
     lida_em=models.DateTimeField(null=True,blank=True)
     class Meta:
         ordering=['enviada_em']
-        indexes=[models.Index(fields=['remetente','destinatario','enviada_em'],name='chat_msg_pair_date_idx')]
+        indexes=[
+            models.Index(fields=['remetente','destinatario','enviada_em'],name='chat_msg_pair_date_idx'),
+            models.Index(fields=['destinatario','remetente','enviada_em'],name='chat_msg_rec_date_idx'),
+        ]
         verbose_name='Mensagem de chat'
         verbose_name_plural='Mensagens de chat'
 

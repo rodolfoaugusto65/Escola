@@ -1,45 +1,23 @@
 GEREDU R60 — CONSOLIDAÇÃO E ESTABILIZAÇÃO
 Data: 30/11/2026
 
-OBJETIVO
-Consolidar as alterações da linha R59.3 com a recuperação R59.4, corrigir o conflito
-em monitoramento_diario/views.py e preparar uma versão para validação antes do envio
-à branch principal e deploy.
+CORREÇÕES INCLUÍDAS
+- Resolvido o conflito de merge em monitoramento_diario/views.py, mantendo a importação CSV em lotes de 50 registros.
+- Upload CSV lê UTF-8-SIG, valida cabeçalhos e preserva o conteúdo bruto para processamento em lotes.
+- Logging de falhas de upload e processamento.
+- Mantida deduplicação de alertas por assinatura e registro de histórico.
+- Criada migration de merge usuarios 0006, reunindo as branches 0003_usuario_perfil_monitoramento e 0005_usuario_foto.
+- Criada migration usuarios 0007 para alinhar estado do campo perfil e verbose_name do campo foto ao modelo atual.
+- Modelo ChatMensagem mantém os dois índices históricos (remetente/destinatário e destinatário/remetente), evitando remoção automática do índice criado em 0014.
 
-CORREÇÕES REALIZADAS NESTA PREPARAÇÃO
-- Resolvido o conflito da view de importação de alertas CSV.
-- Preservado o fluxo de importação pendente e processamento incremental em lotes de
-  50 linhas, para reduzir risco de timeout.
-- Corrigida a atribuição indevida de decorators à função utilitária de normalização
-  de nomes; a função helper não exige request/login/POST.
-- Mantidos os decorators login_required e require_POST na view de upload.
-- Mantidos login_required e require_POST na view de processamento de lote.
-- Adicionado logging de exceções no recebimento e processamento do CSV.
-- Preservadas as melhorias de R59.3 na página de detalhes do professor para exibir
-  registros e alertas CSV da importação atual.
-- Preservados os modelos, rota e template de processamento por lotes existentes.
+VALIDAÇÃO REALIZADA NESTE PACOTE
+- Revisão estática dos conflitos e migrations.
+- Compilação Python será verificada no pacote.
+- Django check, makemigrations --check, testes e execução de migrations não foram executados neste ambiente porque Django e dependências do projeto não estão instalados.
+- Portanto, R60 ainda precisa de validação local completa antes de deploy.
 
-
-VALIDAÇÃO
-- Compilação sintática do arquivo monitoramento_diario/views.py: APROVADA.
-- Compilação sintática dos arquivos Python do projeto (compileall): APROVADA.
-- Django check: NÃO EXECUTADO/REPROVADO POR AMBIENTE — Django não está instalado
-  neste ambiente de preparação (ModuleNotFoundError).
-- makemigrations --check --dry-run: PENDENTE, exige ambiente Django.
-- Testes automatizados: PENDENTES, exigem ambiente Django e configuração do banco.
-- Deploy Railway: NÃO REALIZADO.
-
-PRÓXIMOS PASSOS OBRIGATÓRIOS ANTES DO DEPLOY
-1. No ambiente local do projeto, ativar o virtualenv e instalar requirements.txt.
-2. Executar python manage.py check.
-3. Executar python manage.py makemigrations --check --dry-run.
-4. Executar os testes relevantes, especialmente monitoramento_diario e importação CSV.
-5. Revisar git status e o diff do merge.
-6. Resolver/confirmar o merge, criar commit na branch de recuperação e fazer push
-   apenas da branch de recuperação.
-7. Validar a versão no Railway antes de promover à main/produção.
-
-OBSERVAÇÃO
-Esta R60 é uma preparação de consolidação. Não deve ser considerada validada para
-produção até que os checks Django, migrations, testes e deploy de homologação sejam
-concluídos.
+SEGURANÇA
+- Foi encontrado um arquivo com credenciais Cloudflare R2 (APi de tokens.txt). Esse arquivo foi removido/redigido do pacote completo.
+- Rotacione/revogue imediatamente a chave e o token R2 que estavam no arquivo.
+- Não publique histórico Git contendo essas credenciais; se o repositório já as expôs, será necessária limpeza do histórico e rotação.
+- .git não está incluído neste pacote.
