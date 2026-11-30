@@ -1,0 +1,11 @@
+APLICAR R60.1.5
+1. Fazer backup da pasta e confirmar versão atual.
+2. Extrair pacote em pasta separada para revisão.
+3. Configurar as variáveis locais do Cloudflare R2 necessárias ao settings.
+4. Executar python manage.py check
+5. Executar python manage.py makemigrations --check --dry-run
+6. Executar python manage.py test monitoramento_diario usuarios
+7. Revisar visualmente /monitoramento-diario/ e /monitoramento-diario/relatorios/.
+8. Confirmar os resultados antes de publicar na main/Railway.
+
+Não reimportar planilhas existentes para usar a nova tela.

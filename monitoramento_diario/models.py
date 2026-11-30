@@ -435,3 +435,21 @@ class LinhaMonitoramentoCSV(models.Model):
         verbose_name_plural='Linhas monitoradas do CSV'
         indexes=[models.Index(fields=['importacao','turno','turma'],name='mon_csv_imp_turn_turma_idx'),models.Index(fields=['importacao','status_vinculo'],name='mon_csv_imp_vinc_idx')]
     def __str__(self): return f'{self.professor_nome} — {self.turma} — {self.componente}'
+
+
+class RegistroRelatorioMonitoramento(models.Model):
+    """Rastreabilidade de relatórios emitidos pela coordenação."""
+    codigo = models.CharField(max_length=40, unique=True, db_index=True)
+    tipo = models.CharField(max_length=60, db_index=True)
+    gerado_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='relatorios_monitoramento_gerados')
+    gerado_em = models.DateTimeField(auto_now_add=True, db_index=True)
+    importacao_atribuicoes = models.ForeignKey(ImportacaoMonitoramento, null=True, blank=True, on_delete=models.SET_NULL, related_name='relatorios_emitidos')
+    importacao_alertas = models.ForeignKey(ImportacaoAlertaCSV, null=True, blank=True, on_delete=models.SET_NULL, related_name='relatorios_emitidos')
+    total_registros = models.PositiveIntegerField(default=0)
+    filtros = models.JSONField(default=dict, blank=True)
+    class Meta:
+        ordering = ['-gerado_em']
+        verbose_name = 'Relatório de monitoramento emitido'
+        verbose_name_plural = 'Relatórios de monitoramento emitidos'
+    def __str__(self):
+        return f'{self.codigo} — {self.tipo} — {self.gerado_em:%d/%m/%Y %H:%M}'

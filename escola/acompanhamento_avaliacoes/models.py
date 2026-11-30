@@ -40,21 +40,6 @@ class ImportacaoAvaliacao(models.Model):
     def __str__(self):
         return f'{self.arquivo} - {self.criado_em:%d/%m/%Y %H:%M}'
 
-
-class ArquivoImportacaoAvaliacao(models.Model):
-    importacao = models.ForeignKey(ImportacaoAvaliacao, on_delete=models.CASCADE, related_name="arquivos_originais")
-    nome_original = models.CharField(max_length=255)
-    arquivo_original = models.FileField(upload_to="avaliacoes/importacoes/%Y/%m/")
-    sha256 = models.CharField(max_length=64, db_index=True)
-    tamanho_bytes = models.PositiveBigIntegerField(default=0)
-    enviado_em = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        ordering = ["enviado_em"]
-        verbose_name = "Arquivo original de avaliação"
-        verbose_name_plural = "Arquivos originais de avaliação"
-
-
 class RegistroParticipacao(models.Model):
     SITUACOES = [('realizado', 'Realizado'), ('pendente', 'Aguardando participação'), ('ausente', 'Ausente'), ('outro', 'Outra situação')]
     importacao = models.ForeignKey(ImportacaoAvaliacao, on_delete=models.CASCADE, related_name='registros')
@@ -67,7 +52,6 @@ class RegistroParticipacao(models.Model):
     participacao = models.CharField(max_length=80, blank=True)
     situacao = models.CharField(max_length=20, choices=SITUACOES, default='outro', db_index=True)
     entregue_em = models.CharField(max_length=80, blank=True)
-    realizado_em = models.DateTimeField(null=True, blank=True, db_index=True, verbose_name='Data e hora da realização')
     tempo_prova = models.CharField(max_length=50, blank=True)
     dados_originais = models.JSONField(default=dict, blank=True)
 

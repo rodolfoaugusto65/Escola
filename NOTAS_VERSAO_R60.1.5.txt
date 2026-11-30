@@ -1,0 +1,13 @@
+GerEdu — R60.1.5
+Data: 30/11/2026
+
+Melhorias no acompanhamento e relatórios:
+- Professor sem registros na importação de pendências recebe mensagem positiva de parabéns, com explicação de que ausência significa não listado na fonte atual, não certificação oficial completa.
+- Novo relatório geral cruzando importação de atribuições/lançamentos com o CSV de alertas vinculados por professor.
+- Indicadores de professores com pendências em uma ou ambas as fontes, sem pendências listadas, inconsistências, alertas CSV e cadastros.
+- Relatórios CSV: cruzamento geral, professores com pendências, todas as atribuições e cadastros de acesso.
+- Incluídos indicadores de linhas CSV sem vínculo e ambiguidades.
+- Nenhuma alteração de modelos ou migrations.
+- Preservadas permissões de coordenação para relatórios e exportações.
+
+Validação estática: compilação Python concluída. Testes Django precisam ser executados no ambiente local com dependências e variáveis do R2 configuradas.

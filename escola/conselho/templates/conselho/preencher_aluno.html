@@ -280,36 +280,7 @@
     </div>
 
     <!-- FORMULÁRIO -->
-    <div class="card border-0 shadow-sm mb-4">
-  <div class="card-header bg-primary-subtle d-flex justify-content-between align-items-center">
-    <strong><i data-lucide="book-open-check" class="me-1"></i> Mapeamento da Aprendizagem</strong>
-    <span class="badge bg-primary">Ano {{ conselho.ano }}</span>
-  </div>
-  <div class="card-body">
-    {% if aluno.mapeamento_aprendizagem %}
-      <div class="row g-3">
-        <div class="col-lg-6">
-          <h6 class="fw-bold text-primary">Língua Portuguesa</h6>
-          <div class="small">Professor(a): {{ aluno.mapeamento_aprendizagem.professor_lp|default:"—" }}</div>
-          <div class="small">Diagnóstico: <strong>{{ aluno.mapeamento_aprendizagem.diagnostico_lp|default:"—" }}</strong></div>
-          <div class="small mt-1">B1 {{ aluno.mapeamento_aprendizagem.lp_b1|default:"—" }} · B2 {{ aluno.mapeamento_aprendizagem.lp_b2|default:"—" }} · B3 {{ aluno.mapeamento_aprendizagem.lp_b3|default:"—" }} · B4 {{ aluno.mapeamento_aprendizagem.lp_b4|default:"—" }}</div>
-        </div>
-        <div class="col-lg-6">
-          <h6 class="fw-bold text-primary">Matemática</h6>
-          <div class="small">Professor(a): {{ aluno.mapeamento_aprendizagem.professor_mt|default:"—" }}</div>
-          <div class="small">Diagnóstico: <strong>{{ aluno.mapeamento_aprendizagem.diagnostico_mt|default:"—" }}</strong></div>
-          <div class="small mt-1">B1 {{ aluno.mapeamento_aprendizagem.mt_b1|default:"—" }} · B2 {{ aluno.mapeamento_aprendizagem.mt_b2|default:"—" }} · B3 {{ aluno.mapeamento_aprendizagem.mt_b3|default:"—" }} · B4 {{ aluno.mapeamento_aprendizagem.mt_b4|default:"—" }}</div>
-        </div>
-      </div>
-      {% if aluno.mapeamento_aprendizagem.observacoes %}<hr><div class="small"><strong>Observações:</strong> {{ aluno.mapeamento_aprendizagem.observacoes }}</div>{% endif %}
-      <small class="text-muted d-block mt-2">Consulta somente leitura. Atualize os níveis no Mapeamento da Aprendizagem.</small>
-    {% else %}
-      <span class="text-muted">Sem mapeamento registrado para o ano letivo {{ conselho.ano }}.</span>
-    {% endif %}
-  </div>
-</div>
-
-<form
+    <form
     method="post"
     action="{% url 'conselho:preencher_aluno' conselho.id %}?indice={{ indice }}"
     autocomplete="off">
@@ -379,16 +350,6 @@
                         <option value="nao" {% if aluno.apa == 'nao' %}selected{% endif %}>Não</option>
 
                     </select>
-                </div>
-
-                <div class="col-md-4">
-                    <label class="form-label">Nível APA</label>
-                    <select name="aluno_{{ aluno.id }}_nivel_apa" class="form-select">
-                        <option value="">Não informado</option>
-                        <option value="01" {% if aluno.nivel_apa == '01' %}selected{% endif %}>Nível 01</option>
-                        <option value="02" {% if aluno.nivel_apa == '02' %}selected{% endif %}>Nível 02</option>
-                    </select>
-                    <small class="text-muted">Preencha quando APA estiver marcado como Sim.</small>
                 </div>
 
                 <div class="col-md-4">

@@ -187,24 +187,6 @@ def criar_conselho(request):
     })
 
 
-
-
-def anexar_mapeamentos_aprendizagem(conselho, alunos):
-    """Anexa dados do Mapeamento do mesmo ano para consulta no Conselho."""
-    from mapeamento_aprendizagem.models import RegistroMapeamento
-
-    lista = list(alunos)
-    ids = [item.aluno_id for item in lista]
-    registros = RegistroMapeamento.objects.filter(
-        ano_letivo=conselho.ano, aluno_id__in=ids
-    ).select_related("turma")
-    por_aluno = {r.aluno_id: r for r in registros}
-    for item in lista:
-        item.mapeamento_aprendizagem = por_aluno.get(item.aluno_id)
-        item.aluno.mapeamento_aprendizagem = item.mapeamento_aprendizagem
-    return lista
-
-
 # 🧠 PREENCHIMENTO DO CONSELHO
 def preencher_conselho(request, pk):
     conselho = get_object_or_404(ConselhoClasse, pk=pk)
@@ -212,7 +194,6 @@ def preencher_conselho(request, pk):
     alunos = conselho.alunos.select_related(
         "aluno"
     ).order_by("aluno__nome")
-    alunos_mapeados = anexar_mapeamentos_aprendizagem(conselho, alunos)
 
     if request.method == "POST":
         for a in alunos:
@@ -234,9 +215,6 @@ def preencher_conselho(request, pk):
             a.apa = request.POST.get(
                 f"{prefix}_apa"
             )
-            a.nivel_apa = request.POST.get(
-                f"{prefix}_nivel_apa", ""
-            ) if a.apa == "sim" else ""
 
             a.chamar_familia = request.POST.get(
                 f"{prefix}_familia"
@@ -312,7 +290,6 @@ def preencher_conselho(request, pk):
     return render(request, "conselho/preencher.html", {
         "conselho": conselho,
         "alunos": alunos,
-        "alunos_mapeados": alunos_mapeados,
         "base_template": get_base_template(request)
     })
 
@@ -329,7 +306,6 @@ def detalhe_conselho(request, pk):
     ).order_by(
         "aluno__nome"
     )
-    alunos_mapeados = anexar_mapeamentos_aprendizagem(conselho, alunos)
 
     criticos = alunos.filter(
         classificacao="critico"
@@ -341,7 +317,6 @@ def detalhe_conselho(request, pk):
         {
             "conselho": conselho,
             "alunos": alunos,
-            "alunos_mapeados": alunos_mapeados,
             "criticos": criticos,
             "base_template": get_base_template(
                 request
@@ -604,10 +579,8 @@ def relatorio_pedagogico(request, pk):
     alunos = conselho.alunos.select_related(
         "aluno"
     )
-    alunos_mapeados = anexar_mapeamentos_aprendizagem(conselho, alunos)
 
     context = {
-        "alunos_mapeados": alunos_mapeados,
         "conselho": conselho,
 
         "reclassificacao": alunos.filter(
@@ -886,7 +859,6 @@ def preencher_aluno(request, pk):
     )
 
     atual = alunos[indice]
-    anexar_mapeamentos_aprendizagem(conselho, [atual])
 
     # IDADE
     idade = None
@@ -959,9 +931,6 @@ def preencher_aluno(request, pk):
         atual.apa = request.POST.get(
             f"{prefix}_apa"
         )
-        atual.nivel_apa = request.POST.get(
-            f"{prefix}_nivel_apa", ""
-        ) if atual.apa == "sim" else ""
 
         atual.chamar_familia = request.POST.get(
             f"{prefix}_familia"

@@ -1,0 +1,16 @@
+APLICAÇÃO R60.1.6 — GEREDU
+
+1) Faça backup e trabalhe inicialmente em uma cópia de teste.
+2) Substitua os arquivos do projeto pela versão R60.1.6, preservando o .env local e dados.
+3) Ative o ambiente virtual e configure as variáveis Cloudflare R2 no terminal.
+4) Execute:
+   python manage.py check
+   python manage.py makemigrations --check --dry-run
+   python manage.py migrate
+   python manage.py test monitoramento_diario usuarios
+5) Abra Monitoramento do Diário Eletrônico > Relatórios gerais.
+6) Confira os quatro PDFs, especialmente “Professores com alertas e sem cadastro aprovado”.
+7) Verifique a tabela de rastreabilidade dos relatórios emitidos.
+8) Somente após validação local, promova para main e deploy Railway.
+
+Observação: migration 0035 adiciona apenas auditoria dos relatórios. Não apague nem recrie importações.

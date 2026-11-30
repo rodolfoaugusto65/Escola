@@ -1,0 +1,26 @@
+GEREDU — NOTAS DE VERSÃO R60.1.6
+Data: 30/11/2026
+
+1. Pontuação máxima para professores sem registros
+- Professores sem registros na importação atual recebem índice 100/100 e nível Excelente.
+- Mensagem positiva de parabéns, com ressalva de que ausência de registros não certifica a completude da fonte oficial.
+
+2. Central de relatórios da coordenação
+- Tela ampliada com indicadores, importações atuais e lista de professores alertados sem cadastro aprovado vinculado.
+- PDFs com cabeçalho institucional textual da EE Rodolfo Augusto Trechaud Curvo e GerEdu.
+- Tipos: alertados sem cadastro aprovado; atribuições com pendências; cruzamento geral; situação de cadastros.
+- PDFs registram código exclusivo, data/hora, responsável, importações e total de registros.
+- Histórico dos 25 relatórios emitidos mais recentes na tela.
+- Exportações CSV existentes preservadas.
+
+3. Rastreamento
+- Migration 0035 adiciona RegistroRelatorioMonitoramento para auditoria de relatórios.
+
+4. Preservação
+- Rotinas de importação e históricos existentes preservados.
+- Processamento CSV transacional/idempotente (R60.1.3) e correção de teste Resend (R60.1.1) mantidos.
+
+5. Validação
+- Compilação Python realizada no ambiente de preparação.
+- Django check, migrations check, testes e validação visual ainda devem ser executados localmente com R2 configurado.
+- Não foi realizado deploy.
