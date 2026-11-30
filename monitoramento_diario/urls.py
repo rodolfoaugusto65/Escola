@@ -14,6 +14,7 @@ urlpatterns=[
     path('professor/<int:pk>/corrigir-matricula/',views.corrigir_matricula_professor,name='corrigir_matricula_professor'),
     path('importar/',views.importar,name='importar'),
     path('importar-alertas-csv/',views.importar_alertas_campos_csv,name='importar_alertas_csv'),
+    path('monitoramento-csv/<int:pk>/processar-lote/',views.processar_lote_monitoramento_csv,name='processar_lote_monitoramento_csv'),
     path('monitoramento-csv/',views.monitoramento_csv,name='monitoramento_csv'),
     path('monitoramento-csv/exportar/',views.exportar_monitoramento_csv,name='exportar_monitoramento_csv'),
     path('pre-cadastros/',views.pre_cadastros,name='pre_cadastros'),

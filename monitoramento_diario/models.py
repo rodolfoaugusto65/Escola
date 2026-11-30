@@ -304,7 +304,7 @@ class ConfigEmailMonitoramento(models.Model):
 class AlertaCampoDiario(models.Model):
     NIVEL=[('INFO','Informativo'),('ATENCAO','Atenção'),('URGENTE','Urgente')]
     professor=models.ForeignKey(ProfessorMonitorado,on_delete=models.CASCADE,related_name='alertas_campos_diario')
-    importacao_csv=models.ForeignKey('ImportacaoAlertasDiario',null=True,blank=True,on_delete=models.SET_NULL,related_name='alertas')
+    importacao_csv=models.ForeignKey('ImportacaoAlertaCSV',null=True,blank=True,on_delete=models.SET_NULL,related_name='alertas_campos')
     escola=models.CharField(max_length=255,blank=True)
     etapa=models.CharField(max_length=255,blank=True)
     turno=models.CharField(max_length=80,blank=True,db_index=True)
@@ -385,7 +385,13 @@ class ProfessorDiarioCSVRegistro(models.Model):
 
 # R59: histórico e auditoria das importações do segundo CSV de monitoramento.
 class ImportacaoAlertaCSV(models.Model):
+    STATUS=[('PENDENTE','Aguardando processamento'),('PROCESSANDO','Processando'),('CONCLUIDA','Concluída'),('ERRO','Erro')]
     arquivo_nome=models.CharField(max_length=255)
+    status=models.CharField(max_length=20,choices=STATUS,default='CONCLUIDA',db_index=True)
+    csv_bruto=models.TextField(blank=True)
+    cursor_processamento=models.PositiveIntegerField(default=0)
+    processado_em=models.DateTimeField(null=True,blank=True)
+    erro_processamento=models.TextField(blank=True)
     importado_em=models.DateTimeField(auto_now_add=True)
     total_linhas=models.PositiveIntegerField(default=0)
     total_vinculados=models.PositiveIntegerField(default=0)

@@ -1,0 +1,21 @@
+GerEdu R59.4 — Recuperação e melhoria do Monitoramento de Diários
+Data: 30/11/2026
+Base: pacote de projeto enviado nesta conversa (linha R59.3/R59), preservando o restante do sistema.
+
+CORREÇÕES
+- Migration 0033 de reparação: adiciona a relação importacao_csv ausente em AlertaCampoDiario, responsável pelo erro PostgreSQL "column ... importacao_csv_id does not exist".
+- AlertaCampoDiario passa a apontar para ImportacaoAlertaCSV (fonte/histórico da segunda planilha), corrigindo a relação de origem.
+- Novos campos de estado, cursor, arquivo CSV bruto, data de processamento e diagnóstico para importação em lotes.
+
+MELHORIAS
+- Upload CSV valida colunas e registra importação como pendente, sem executar toda a análise na requisição de upload.
+- Processamento por lotes de 50 linhas com progresso/cursor, reduzindo risco de timeout no servidor.
+- Botão para continuar o processamento; o histórico e a origem do CSV ficam registrados.
+- Alertas vinculados à importação de origem, contendo escola, etapa, turno, turma, componente, data/dias sem lançamento e Pé de Meia.
+- Tela do monitoramento identifica a origem externa: painel de Lançamentos do Diário Eletrônico — SigEduca/Coordenadores, e esclarece que é uma fonte separada da planilha principal de atribuições.
+
+LIMITAÇÕES DE VALIDAÇÃO
+- Compilação Python concluída (compileall).
+- Django check/testes/migrations não executados neste ambiente, pois Django não está instalado.
+- Migration 0033 deve ser aplicada em ambiente de teste antes de produção; confirmar backup e executar migrate.
+- Upload e processamento devem ser testados no Railway com CSV real; cada lote precisa ser acionado até a conclusão.
