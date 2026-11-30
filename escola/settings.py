@@ -69,6 +69,7 @@ INSTALLED_APPS = [
     "acompanhamento_avaliacoes",
     "mapeamento_aprendizagem",
     "monitoramento_diario",
+    "horarios",
 ]
 
 

@@ -376,6 +376,8 @@ transition:left .3s ease;
 <div class="sidebar-scroll">
 {% if user.perfil == 'MONITORAMENTO' %}
 <a href="{% url 'monitoramento_diario:meu_painel' %}"><i data-lucide="layout-dashboard"></i><span>Meu monitoramento</span></a>
+<a href="{% url 'horarios:meus' %}"><i data-lucide="calendar-days"></i><span>Meus horários</span></a>
+{% if user.is_superuser or user.perfil in 'DIRECAO COORD SECRETARIA' %}<a href="{% url 'horarios:central' %}"><i data-lucide="calendar-check"></i><span>Central de horários</span></a>{% endif %}
 
 {% else %}
 <a hx-get="{% url 'home' %}" hx-target="#mainContent" hx-swap="innerHTML" hx-push-url="true" href="{% url 'home' %}">

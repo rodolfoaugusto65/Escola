@@ -1,0 +1,13 @@
+APLICAÇÃO R60.1.7 — HORÁRIOS
+1. Extraia o ZIP em uma pasta de teste (não sobreponha produção diretamente).
+2. Configure as variáveis Cloudflare R2 necessárias ao ambiente local.
+3. Execute:
+   python manage.py check
+   python manage.py makemigrations --check --dry-run
+   python manage.py migrate
+   python manage.py test horarios usuarios
+4. Acesse Central de horários como Coordenação/Direção/Secretaria.
+5. Cadastre PDFs por turno, confira, vincule professor a página do PDF e publique.
+6. Teste o perfil professor em “Meus horários”.
+7. Somente após validação, promova para main e deploy.
+PDFs iniciais: horarios/documentos/horario_vespertino_inicial.pdf e horario_noturno_inicial.pdf.

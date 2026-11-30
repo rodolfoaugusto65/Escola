@@ -1,0 +1,21 @@
+GerEdu R60.1.7 — MÓDULO DE HORÁRIOS
+
+Novidade:
+- Criada área Horários para consulta e publicação dos horários escolares.
+- Central de horários para perfis gerenciais (Direção, Coordenação, Secretaria e superusuário).
+- Área individual “Meus horários” para professores.
+- Upload e versionamento de PDFs por turno (Vespertino/Noturno).
+- Publicação explícita; atualização de arquivo retorna a versão para estado de conferência.
+- Vínculo professor/arquivo/página do PDF, com conferência manual da coordenação.
+- PDFs originais fornecidos incluídos em horarios/documentos como referência inicial.
+
+Limitação desta versão:
+Os PDFs Cronos contêm quadros de vários professores em uma mesma página. Para evitar recorte incorreto ou perda de informação, o vínculo de página abre o PDF fonte completo; a coordenação deve conferir o número da página. Recorte individual e extração estruturada de aulas ficam para etapa posterior, após validação da fonte.
+
+Banco:
+- Migration 0001_initial do app horarios cria ArquivoHorario e PaginaProfessor.
+- Nenhuma tabela ou dado de outros apps alterado.
+
+Validação:
+- Compilação estática Python e integridade do ZIP serão verificadas.
+- Django check/testes e validação visual dependem do ambiente local com configuração R2.
