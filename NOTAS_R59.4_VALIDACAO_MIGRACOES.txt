@@ -1,0 +1,23 @@
+GEREDU R59.4 — CORREÇÃO/VALIDAÇÃO ESTÁTICA DAS MIGRAÇÕES
+Data: 30/11/2026
+
+Escopo:
+- Revisão das migrações 0033 e 0034 do monitoramento_diario.
+- 0033: adiciona campos de processamento à ImportacaoAlertaCSV e vínculo do AlertaCampoDiario.
+- 0034: cria ImportacaoAlertasDiario, ProfessorDiarioNaoVinculado e ProfessorDiarioCSVRegistro; adiciona campos de CSV ao AlertaCampoDiario e constraints únicas.
+- 0034 foi revisada para manter UTF-8 e comentários claros. As operações de banco não foram alteradas.
+
+Verificações realizadas:
+- Compilação sintática Python (py_compile) de models.py, 0033 e 0034: OK.
+- Inspeção estática dos nomes de modelos e campos no models.py: modelos novos presentes.
+
+Limitações/pendências antes de produção:
+- Não foi possível executar django check, makemigrations --check, testes ou migrations contra o banco real porque o ambiente local do usuário e banco não estão acessíveis nesta sessão.
+- O comando makemigrations --check reportou anteriormente mudanças fora do escopo (chat e usuarios). NÃO incluir essas alterações no push R59.4 sem revisão/autorização.
+- Banco local mostra várias migrations pendentes e pode estar desatualizado; não executar migrate local/produção por tentativa.
+- Confirmar em Railway o estado das migrations aplicadas antes de executar migrate.
+
+Arquivos de patch:
+- 0033_reparacao_importacao_csv_e_processamento.py (mantida)
+- 0034_monitoramento_csv_diario_completo_CORRIGIDA.py (mesmas operações; comentários UTF-8 revisados)
+- Este TXT de versionamento.
