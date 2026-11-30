@@ -14,7 +14,10 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 SECRET_KEY = os.environ.get("SECRET_KEY", "dev-secret-key")
 
-DEBUG = os.environ.get("DEBUG", "True") == "True"
+DEBUG = os.environ.get("DEBUG", "False") == "True"
+# Railway/producao nunca exibe traceback detalhado, mesmo se DEBUG estiver setado indevidamente.
+if os.environ.get("RAILWAY_ENVIRONMENT") or os.environ.get("RAILWAY_PUBLIC_DOMAIN"):
+    DEBUG = False
 
 ALLOWED_HOSTS = [
     os.environ.get("RAILWAY_PUBLIC_DOMAIN", ""),

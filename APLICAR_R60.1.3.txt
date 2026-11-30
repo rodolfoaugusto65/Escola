@@ -1,0 +1,14 @@
+GEREDU R60.1.3 — APLICAÇÃO
+
+1. Faça backup da pasta atual e do banco antes de substituir/implantar.
+2. Esta versão corrige o processamento de lotes CSV e paginação; não requer nova migration.
+3. Valide localmente:
+   python manage.py check
+   python manage.py makemigrations --check --dry-run
+   python manage.py test monitoramento_diario usuarios
+4. Confirme que os testes, incluindo o teste de 51 linhas em dois lotes, passam.
+5. Publique a versão na branch main e faça deploy no Railway.
+6. Na importação já existente, o cursor dos 50 primeiros registros permanece; após deploy, prossiga com o lote seguinte. Não reimporte o CSV.
+7. Confira logs do Railway caso o lote falhe. A tela não mostrará traceback técnico.
+
+Atenção: DEBUG=False em produção. Para desenvolvimento local, defina DEBUG=True explicitamente no ambiente.

@@ -1,0 +1,18 @@
+APLICAR R60.1.2
+
+Esta é uma atualização completa do código com correção isolada da paginação no Monitoramento CSV.
+
+Arquivos alterados:
+- monitoramento_diario/templates/monitoramento_diario/monitoramento_csv.html
+- monitoramento_diario/views.py
+- monitoramento_diario/tests.py
+- NOTAS_VERSAO_R60.1.2.txt
+
+Não requer migrações de banco de dados.
+
+Validação local recomendada:
+python manage.py check
+python manage.py makemigrations --check --dry-run
+python manage.py test monitoramento_diario usuarios
+
+Após publicar, abrir Monitoramento CSV e confirmar o cursor/status da importação existente. NÃO importar novamente o CSV.

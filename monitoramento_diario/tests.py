@@ -2,7 +2,7 @@ from pathlib import Path
 from django.test import TestCase, Client, override_settings
 from django.urls import reverse
 from django.contrib.auth import get_user_model
-from monitoramento_diario.models import ImportacaoMonitoramento, ProfessorMonitorado, PreCadastroProfessor
+from monitoramento_diario.models import ImportacaoMonitoramento, ProfessorMonitorado, PreCadastroProfessor, ImportacaoAlertaCSV, LinhaMonitoramentoCSV
 from monitoramento_diario.importacao import importar_planilha
 
 User=get_user_model()
@@ -34,6 +34,37 @@ class AcessoMonitoramentoTests(TestCase):
         importar_planilha(str(PLANILHA),'base.xlsx')
         self.coordenador=User.objects.create_superuser(cpf='11111111111',first_name='Coord',last_name='Teste',perfil='DIRECAO',password='SenhaCoord123')
         self.client=Client()
+
+    def test_monitoramento_csv_paginacao_nao_quebra_na_primeira_pagina(self):
+        batch=ImportacaoAlertaCSV.objects.create(arquivo_nome='teste.csv',importado_por=self.coordenador,total_linhas=51,status='CONCLUIDA')
+        for i in range(51):
+            LinhaMonitoramentoCSV.objects.create(importacao=batch,linha_origem=i+1,professor_nome=f'Professor {i}',status_vinculo='NAO_VINCULADO',status_notificacao='SEM_VINCULO')
+        self.client.force_login(self.coordenador)
+        for page_number in ('1','0','999','invalid'):
+            response=self.client.get(reverse('monitoramento_diario:monitoramento_csv'),{'page':page_number})
+            self.assertEqual(response.status_code,200, f'Página {page_number} deve renderizar sem EmptyPage')
+
+    def test_processamento_csv_em_lotes_de_50_e_segundo_lote(self):
+        import csv, io
+        headers=['Professor atribuído','Escola','Etapa','Turno','Turma','Componente','Data do Último Lançamento','Dias Sem Lançamento','Possui estudante elegível Pé de Meia?']
+        buffer=io.StringIO()
+        writer=csv.DictWriter(buffer,fieldnames=headers)
+        writer.writeheader()
+        for i in range(51):
+            writer.writerow({'Professor atribuído':f'Professor CSV {i+1}','Escola':'Escola Teste','Etapa':'Ensino Médio','Turno':'VESPERTINO','Turma':f'1A-{i+1}','Componente':'Matemática','Data do Último Lançamento':'30/11/2026','Dias Sem Lançamento':'0','Possui estudante elegível Pé de Meia?':'Não'})
+        batch=ImportacaoAlertaCSV.objects.create(arquivo_nome='lotes.csv',importado_por=self.coordenador,total_linhas=51,status='PENDENTE',csv_bruto=buffer.getvalue())
+        self.client.force_login(self.coordenador)
+        url=reverse('monitoramento_diario:processar_lote_monitoramento_csv',args=[batch.pk])
+        self.client.post(url)
+        batch.refresh_from_db()
+        self.assertEqual(batch.cursor_processamento,50)
+        self.assertEqual(batch.status,'PROCESSANDO')
+        self.assertEqual(batch.linhas.count(),50)
+        self.client.post(url)
+        batch.refresh_from_db()
+        self.assertEqual(batch.cursor_processamento,51)
+        self.assertEqual(batch.status,'CONCLUIDA')
+        self.assertEqual(batch.linhas.count(),51)
 
     def test_pre_cadastro_publico_e_aprovacao_coordena(self):
         self.client.post(reverse('monitoramento_diario:pre_cadastro'),{
