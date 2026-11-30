@@ -143,7 +143,32 @@ def meu_painel(request):
     matricula_divergente=bool(cadastro_vinculado and matricula_importacao and matricula_cadastro and matricula_cadastro != matricula_importacao)
     matricula_nao_validada=bool(cadastro_vinculado and matricula_importacao and not matricula_cadastro)
     NotaProfessor.objects.filter(professor=professor,lida_em__isnull=True).update(lida_em=timezone.now())
-    return render(request,'monitoramento_diario/meu_painel.html',{'professor':professor,'registros':registros,'inconsistencias':inconsistencias,'batch':batch,'total_registros':registros.count(),'vigentes':registros.filter(atribuicao_vigente=True).count(),'sem_lancamento':registros.filter(teve_lancamento=False).count(),'vigentes_sem_lancamento_count':registros.filter(atribuicao_vigente=True,teve_lancamento=False).count(),'com_lancamento_count':registros.filter(teve_lancamento=True).count(),'percentual_lancamento':round(registros.filter(teve_lancamento=True).count()*100/registros.count()) if registros.count() else None,'matricula_divergente':matricula_divergente,'matricula_nao_validada':matricula_nao_validada,'matricula_cadastro':matricula_cadastro,'score':score_consistencia(registros),'notas':NotaProfessor.objects.filter(professor=professor).select_related('enviada_por','registro'),'alertas_campos':AlertaCampoDiario.objects.filter(professor=professor).order_by('-importado_em'),'alertas_campos_nao_lidos':AlertaCampoDiario.objects.filter(professor=professor,lida_em__isnull=True).count()})
+    alertas_campos_qs=AlertaCampoDiario.objects.filter(professor=professor).order_by('-importado_em')
+    alertas_campos_nao_lidos=alertas_campos_qs.filter(lida_em__isnull=True).count()
+    alertas_nivel={'URGENTE':0,'ATENCAO':0,'INFO':0}
+    for alerta in alertas_campos_qs:
+        alertas_nivel[alerta.nivel]=alertas_nivel.get(alerta.nivel,0)+1
+    flags_resumo={}
+    for registro,flags in inconsistencias:
+        for flag in flags:
+            flags_resumo[flag]=flags_resumo.get(flag,0)+1
+    total=registros.count()
+    com_lancamento=registros.filter(teve_lancamento=True).count()
+    sem_lancamento=registros.filter(teve_lancamento=False).count()
+    vigentes_count=registros.filter(atribuicao_vigente=True).count()
+    vigentes_sem_lancamento=registros.filter(atribuicao_vigente=True,teve_lancamento=False).count()
+    return render(request,'monitoramento_diario/meu_painel.html',{
+        'professor':professor,'registros':registros,'inconsistencias':inconsistencias,'batch':batch,
+        'total_registros':total,'vigentes':vigentes_count,'sem_lancamento':sem_lancamento,
+        'vigentes_sem_lancamento_count':vigentes_sem_lancamento,'com_lancamento_count':com_lancamento,
+        'percentual_lancamento':round(com_lancamento*100/total) if total else None,
+        'matricula_divergente':matricula_divergente,'matricula_nao_validada':matricula_nao_validada,
+        'matricula_cadastro':matricula_cadastro,'score':score_consistencia(registros),
+        'notas':NotaProfessor.objects.filter(professor=professor).select_related('enviada_por','registro'),
+        'alertas_campos':alertas_campos_qs,'alertas_campos_nao_lidos':alertas_campos_nao_lidos,
+        'alertas_nivel':alertas_nivel,'flags_resumo':sorted(flags_resumo.items(),key=lambda item:(-item[1],item[0])),
+        'total_pontos_atencao':sum(len(flags) for _,flags in inconsistencias),
+    })
 
 @login_required
 def painel(request):
@@ -200,7 +225,59 @@ def painel(request):
     turmas=RegistroAtribuicaoMonitoramento.objects.filter(importacao=batch).values_list('turma',flat=True).distinct().order_by('turma') if batch else []
     turnos=RegistroAtribuicaoMonitoramento.objects.filter(importacao=batch).values_list('turno',flat=True).distinct().order_by('turno') if batch else []
     componentes=RegistroAtribuicaoMonitoramento.objects.filter(importacao=batch).values_list('componente',flat=True).distinct().order_by('componente') if batch else []
-    return render(request,'monitoramento_diario/painel.html',{'batch':batch,'professores':professores_filtrados,'professores_resumo':professores_resumo,'registros':registros_lista,'pagina':pagina,'total_professores':total_professores,'matriculas_pendentes':professores_filtrados.filter(matricula__isnull=True).count(),'total_atribuicoes':total_atribuicoes,'vigente':vigente,'sem_lancamento':sem_lancamento,'vigentes_sem_lancamento':RegistroAtribuicaoMonitoramento.objects.filter(importacao=batch,atribuicao_vigente=True,teve_lancamento=False).count() if batch else 0,'com_lancamento':RegistroAtribuicaoMonitoramento.objects.filter(importacao=batch,teve_lancamento=True).count() if batch else 0,'percentual_com_lancamento':round((RegistroAtribuicaoMonitoramento.objects.filter(importacao=batch,teve_lancamento=True).count()*100/total_atribuicoes)) if total_atribuicoes else 0,'inconsistencias_count':inconsistencias_count,'q':q,'turma_selecionada':turma,'turno_selecionado':turno,'componente_selecionado':componente,'status_selecionado':status,'turmas':turmas,'turnos':turnos,'componentes':componentes})
+    # Classificação de acompanhamento para a coordenação: filtro e ordenação por prioridade.
+    situacao_professor=request.GET.get('situacao_professor','').strip()
+    resumo_filtrado=[]
+    situacao_counts={'critico':0,'atencao':0,'bom':0,'excelente':0,'sem_dados':0}
+    for prof,scorep in professores_resumo:
+        valor=scorep.get('score')
+        categoria='sem_dados' if valor is None else 'critico' if valor<50 else 'atencao' if valor<75 else 'bom' if valor<90 else 'excelente'
+        situacao_counts[categoria]+=1
+        if not situacao_professor or situacao_professor==categoria:
+            resumo_filtrado.append((prof,scorep))
+    if situacao_professor in ('critico','atencao'):
+        resumo_filtrado.sort(key=lambda item:(item[1].get('score') if item[1].get('score') is not None else 101,item[0].nome.lower()))
+    else:
+        resumo_filtrado.sort(key=lambda item:item[0].nome.lower())
+
+    # Fila acionável: cada inconsistência individual recebe o status de acompanhamento
+    # já existente; itens ainda sem registro são tratados como PENDENTE, sem criar
+    # acompanhamento automaticamente durante a visualização.
+    fila=[]
+    status_fila_counts={status:0 for status,_ in AcompanhamentoInconsistencia.STATUS}
+    if batch:
+        registros_fila=RegistroAtribuicaoMonitoramento.objects.filter(importacao=batch).select_related('professor').prefetch_related('acompanhamentos')
+        for reg in registros_fila:
+            acompanhamentos_por_tipo={a.tipo:a for a in reg.acompanhamentos.all()}
+            for flag in reg.inconsistencias:
+                acomp=acompanhamentos_por_tipo.get(flag)
+                status_acomp=acomp.status if acomp else 'PENDENTE'
+                status_fila_counts[status_acomp]=status_fila_counts.get(status_acomp,0)+1
+                fila.append({'registro':reg,'tipo':flag,'acompanhamento':acomp,'status':status_acomp})
+    fila_status=request.GET.get('fila_status','').strip()
+    fila_q=request.GET.get('fila_q','').strip()
+    if fila_status and fila_status in status_fila_counts:
+        fila=[item for item in fila if item['status']==fila_status]
+    if fila_q:
+        fila=[item for item in fila if fila_q.lower() in item['registro'].professor.nome.lower() or fila_q.lower() in item['registro'].turma_completa.lower() or fila_q.lower() in item['registro'].componente.lower()]
+    ordem_status={'PENDENTE':0,'COMUNICADO':1,'EM_CORRECAO':2,'RESOLVIDO':3,'JUSTIFICADO':4}
+    fila.sort(key=lambda item:(ordem_status.get(item['status'],9),item['registro'].professor.nome.lower(),item['registro'].turma_completa,item['registro'].componente))
+    fila_pagina=Paginator(fila,30).get_page(request.GET.get('fila_page'))
+    return render(request,'monitoramento_diario/painel.html',{
+        'batch':batch,'professores':professores_filtrados,'professores_resumo':resumo_filtrado,
+        'registros':registros_lista,'pagina':pagina,'total_professores':total_professores,
+        'matriculas_pendentes':professores_filtrados.filter(matricula__isnull=True).count(),
+        'total_atribuicoes':total_atribuicoes,'vigente':vigente,'sem_lancamento':sem_lancamento,
+        'vigentes_sem_lancamento':RegistroAtribuicaoMonitoramento.objects.filter(importacao=batch,atribuicao_vigente=True,teve_lancamento=False).count() if batch else 0,
+        'com_lancamento':RegistroAtribuicaoMonitoramento.objects.filter(importacao=batch,teve_lancamento=True).count() if batch else 0,
+        'percentual_com_lancamento':round((RegistroAtribuicaoMonitoramento.objects.filter(importacao=batch,teve_lancamento=True).count()*100/total_atribuicoes)) if total_atribuicoes else 0,
+        'inconsistencias_count':inconsistencias_count,'q':q,'turma_selecionada':turma,'turno_selecionado':turno,
+        'componente_selecionado':componente,'status_selecionado':status,'turmas':turmas,'turnos':turnos,'componentes':componentes,
+        'situacao_professor':situacao_professor,'situacao_counts':situacao_counts,
+        'fila_acompanhamento':fila_pagina.object_list,'fila_pagina':fila_pagina,
+        'fila_status':fila_status,'fila_q':fila_q,'status_fila_counts':status_fila_counts,
+        'status_fila_choices':AcompanhamentoInconsistencia.STATUS,
+    })
 
 @login_required
 def professor_detalhe(request, pk):
