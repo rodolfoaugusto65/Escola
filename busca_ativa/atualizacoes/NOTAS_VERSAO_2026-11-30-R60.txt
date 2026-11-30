@@ -1,0 +1,13 @@
+GEREDU R60 — CONSOLIDAÇÃO E ESTABILIZAÇÃO
+
+Esta preparação consolida as alterações da linha R59.3 com a recuperação R59.4.
+
+Correções:
+- Conflito da importação CSV de alertas resolvido.
+- Processamento por lotes de 50 linhas preservado para reduzir risco de timeout.
+- Função utilitária de normalização de nomes sem decorators de view.
+- Upload e processamento protegidos por login_required e require_POST.
+- Logging de exceções na importação e processamento.
+- Melhorias R59.3 na consulta de registros e alertas CSV do professor preservadas.
+
+A versão ainda depende da validação Django, migrations, testes e deploy de homologação.

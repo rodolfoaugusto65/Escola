@@ -1,3 +1,11 @@
+## R60 — 30/11/2026 — Consolidação R59.3/R59.4 e estabilização
+- Resolvido o conflito de `monitoramento_diario/views.py` mantendo a importação CSV em lotes de 50 linhas.
+- Corrigidos decorators: helper de normalização sem decorators; upload e processamento com autenticação e POST.
+- Adicionado logging de falhas no recebimento e processamento CSV.
+- Preservadas melhorias R59.3 na página de detalhes do professor para dados/alertas da importação CSV.
+- Compilação Python aprovada; verificações Django, migrations, testes e deploy pendentes por ausência de Django no ambiente de preparação.
+- Nota TXT: `NOTAS_VERSAO_R60.txt`.
+
 ## R55 — 26/11/2026 — Correção Resend API HTTP 403/1010
 - Requisição Resend inclui User-Agent identificável do GerEdu e Accept application/json.
 - Timeout HTTPS ajustado para 25 segundos.

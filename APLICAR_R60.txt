@@ -1,0 +1,17 @@
+GEREDU R60 — ARQUIVOS DE CORREÇÃO
+
+Este pacote contém a correção consolidada do conflito em monitoramento_diario/views.py e as notas R60.
+
+APLICAÇÃO
+1. Faça backup da pasta atual do projeto.
+2. Substitua monitoramento_diario/views.py pelo arquivo deste pacote.
+3. Copie NOTAS_VERSAO_R60.txt para a raiz do projeto.
+4. Copie busca_ativa/atualizacoes/NOTAS_VERSAO_2026-11-30-R60.txt para o diretório correspondente.
+5. Atualize HISTORICO_VERSOES.md com a entrada R60 (ela já está incluída neste pacote).
+6. No PowerShell, execute: git add monitoramento_diario/views.py HISTORICO_VERSOES.md NOTAS_VERSAO_R60.txt busca_ativa/atualizacoes/NOTAS_VERSAO_2026-11-30-R60.txt
+7. Depois execute: git status
+8. Não faça commit/push/deploy até os checks Django, migrations e testes serem aprovados.
+
+O Django não está instalado no ambiente de preparação. A compilação Python foi aprovada, mas as verificações Django e testes ainda estão pendentes.
+
+ATENÇÃO PARA GITHUB: o projeto contém arquivos de tokens e configurações com defaults de desenvolvimento inseguros. Não publique esses arquivos nem o histórico Git sem uma revisão e saneamento de segredos.

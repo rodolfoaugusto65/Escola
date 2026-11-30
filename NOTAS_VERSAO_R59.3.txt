@@ -1,0 +1,21 @@
+GerEdu R59.3 — Correção de importação CSV e consulta integrada
+Data: 27/11/2026
+
+CORREÇÕES
+- Corrigido erro de importação: a função normalizadora de nomes tinha decorators de login_required e require_POST indevidamente aplicados. Isso fazia a normalização receber uma string como se fosse request e provocava: 'str' object has no attribute 'user'.
+- Os decorators foram movidos para a view de importação CSV.
+- Parsing do CSV SigEduca usa delimitador vírgula, confirmado no arquivo de exemplo enviado.
+- Falhas de importação passam a registrar traceback técnico nos logs do servidor; mensagem de tela informa tipo do erro.
+
+MELHORIAS NA CONSULTA DO PROFESSOR
+- A tela professor_detalhe passa a mostrar também os registros vinculados da última importação CSV SigEduca.
+- Exibe escola, etapa, turno, turma, componente, último lançamento, dias sem lançamento, Pé de Meia, vínculo, status da notificação e nível do alerta.
+- Mostra métricas de registros CSV, alertas internos e data da última importação.
+- Exibe histórico de alertas internos gerados a partir da segunda planilha.
+- A consulta continua mostrando a importação principal de atribuições; as duas fontes são apresentadas em seções separadas.
+
+VALIDAÇÃO
+- compileall: passou.
+- CSV fornecido: 245 linhas, 9 cabeçalhos e campos obrigatórios presentes.
+- Django check/testes/migration: não executados neste ambiente, pois Django não está instalado.
+- Nenhuma migration de banco foi criada nesta atualização.

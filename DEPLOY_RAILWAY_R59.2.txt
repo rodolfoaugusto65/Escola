@@ -1,0 +1,12 @@
+DEPLOY DA R59.2 CORRIGIDA
+
+1. Use o conteúdo deste pacote na raiz do repositório.
+2. Railway > Settings > Root Directory: deixe vazio (raiz).
+3. Não selecione geredu_work, geredu_r11 nem escola como Root Directory.
+4. Faça deploy usando o manage.py da raiz do projeto.
+5. Se o log ainda citar 0003_usuario_perfil_monitoramento, o Railway está
+   executando código de outra estrutura/commit. Verifique Root Directory,
+   branch/commit e arquivos efetivamente enviados antes de tentar merge migration.
+
+Não execute makemigrations --merge para resolver esse conflito sem confirmar
+qual projeto e quais migrations estão sendo carregados.

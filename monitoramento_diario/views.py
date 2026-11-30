@@ -236,6 +236,9 @@ def professor_detalhe(request, pk):
     matricula_nao_validada=bool(cadastro_vinculado and matricula_importacao and not matricula_cadastro)
     itens=[]
     total_alertas=0
+    importacao_csv_atual=ImportacaoAlertaCSV.objects.order_by('-importado_em').first()
+    registros_csv_professor=(LinhaMonitoramentoCSV.objects.filter(professor=professor, importacao=importacao_csv_atual).order_by('turno','turma','componente') if importacao_csv_atual else LinhaMonitoramentoCSV.objects.none())
+    alertas_csv_professor=AlertaCampoDiario.objects.filter(professor=professor).order_by('-importado_em')
     for r in registros:
         detalhes=[]
         for flag in r.inconsistencias:
@@ -243,7 +246,7 @@ def professor_detalhe(request, pk):
             detalhes.append((flag,acompanhamento))
         total_alertas+=len(detalhes)
         itens.append((r,detalhes))
-    return render(request,'monitoramento_diario/professor_detalhe.html',{'professor':professor,'registros':registros,'itens':itens,'batch':batch,'modo_professor':request.user.perfil=='MONITORAMENTO','vigentes_count':registros.filter(atribuicao_vigente=True).count(),'sem_lancamento_count':registros.filter(teve_lancamento=False).count(),'vigentes_sem_lancamento_count':registros.filter(atribuicao_vigente=True,teve_lancamento=False).count(),'com_lancamento_count':registros.filter(teve_lancamento=True).count(),'percentual_lancamento':round(registros.filter(teve_lancamento=True).count()*100/registros.count()) if registros.count() else None,'total_alertas':total_alertas,'matricula_divergente':matricula_divergente,'matricula_nao_validada':matricula_nao_validada,'matricula_cadastro':matricula_cadastro,'score':score_consistencia(registros),'notas':NotaProfessor.objects.filter(professor=professor).select_related('enviada_por')})
+    return render(request,'monitoramento_diario/professor_detalhe.html',{'professor':professor,'registros':registros,'itens':itens,'batch':batch,'modo_professor':request.user.perfil=='MONITORAMENTO','vigentes_count':registros.filter(atribuicao_vigente=True).count(),'sem_lancamento_count':registros.filter(teve_lancamento=False).count(),'vigentes_sem_lancamento_count':registros.filter(atribuicao_vigente=True,teve_lancamento=False).count(),'com_lancamento_count':registros.filter(teve_lancamento=True).count(),'percentual_lancamento':round(registros.filter(teve_lancamento=True).count()*100/registros.count()) if registros.count() else None,'total_alertas':total_alertas,'matricula_divergente':matricula_divergente,'matricula_nao_validada':matricula_nao_validada,'matricula_cadastro':matricula_cadastro,'score':score_consistencia(registros),'notas':NotaProfessor.objects.filter(professor=professor).select_related('enviada_por'),'importacao_csv_atual':importacao_csv_atual,'registros_csv_professor':registros_csv_professor,'alertas_csv_professor':alertas_csv_professor})
 
 @login_required
 def importar(request):
@@ -810,8 +813,6 @@ def chat_enviar(request,user_id):
     msg=ChatMensagem.objects.create(remetente=request.user,destinatario=other,texto=texto)
     return JsonResponse({'ok':True,'id':msg.id})
 
-@login_required
-@require_POST
 def _normalizar_nome_monitoramento(nome):
     import unicodedata
     return ' '.join(unicodedata.normalize('NFKD',str(nome or '')).encode('ascii','ignore').decode().lower().split())
@@ -824,7 +825,8 @@ def importar_alertas_campos_csv(request):
     if not arquivo or not arquivo.name.lower().endswith('.csv'):
         messages.error(request,'Selecione o arquivo CSV de lançamentos do Diário Eletrônico.')
         return redirect('monitoramento_diario:importar')
-    import csv, io
+    import csv, io, logging
+    logger=logging.getLogger(__name__)
     try:
         raw=arquivo.read().decode('utf-8-sig')
         reader=csv.DictReader(io.StringIO(raw))
@@ -837,6 +839,7 @@ def importar_alertas_campos_csv(request):
         messages.success(request,f'Arquivo recebido e validado: {total} linhas. O processamento foi separado em lotes para evitar timeout do servidor.')
         return redirect('monitoramento_diario:monitoramento_csv')
     except Exception as exc:
+        logger.exception('Falha no recebimento do CSV de monitoramento')
         messages.error(request,f'Upload não concluído: {exc}')
         return redirect('monitoramento_diario:importar')
 
@@ -844,7 +847,8 @@ def importar_alertas_campos_csv(request):
 @require_POST
 def processar_lote_monitoramento_csv(request, pk):
     if not coordenacao(request.user): return HttpResponseForbidden('Acesso restrito à coordenação.')
-    import csv, io, hashlib
+    import csv, io, hashlib, logging
+    logger=logging.getLogger(__name__)
     batch=get_object_or_404(ImportacaoAlertaCSV,pk=pk)
     if batch.status=='CONCLUIDA':
         messages.info(request,'Esta importação já foi concluída.')
@@ -898,6 +902,7 @@ def processar_lote_monitoramento_csv(request, pk):
         batch.save(update_fields=['cursor_processamento','total_vinculados','total_nao_vinculados','total_ambiguos','total_alertas_novos','status','processado_em','csv_bruto'])
         messages.success(request,f'Lote processado: {batch.cursor_processamento}/{batch.total_linhas} linhas. '+('Importação concluída.' if batch.status=='CONCLUIDA' else 'Clique em Processar próximo lote para continuar.'))
     except Exception as exc:
+        logger.exception('Falha no processamento do lote CSV %s', pk)
         batch.status='ERRO'; batch.erro_processamento=str(exc); batch.save(update_fields=['status','erro_processamento'])
         messages.error(request,f'Erro no lote de processamento: {exc}')
     return redirect('monitoramento_diario:monitoramento_csv')
