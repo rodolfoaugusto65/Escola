@@ -1,0 +1,3 @@
+GerEdu R54 — envio de e-mails via API HTTPS
+
+Corrige a impossibilidade de SMTP no Railway Hobby ao adicionar Resend API (HTTPS). Selecione o provedor Resend API em Gerenciamento de e-mail, informe chave API e remetente de domínio verificado, salve e teste. A chave é criptografada no banco e não exibida novamente. SMTP continua disponível em ambientes que liberam saída SMTP. Envio API aceito não significa entrega final; consulte eventos/logs do provedor.

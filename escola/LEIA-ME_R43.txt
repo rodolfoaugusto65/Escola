@@ -1,0 +1,12 @@
+GEREDU R43 — CORREÇÃO DO MONITORAMENTO INDIVIDUAL
+
+A R43 corrige erro TemplateSyntaxError ao abrir a tela individual do professor.
+
+Instalação:
+- Faça backup do código e banco.
+- Aplique pacote completo ou patch.
+- Preserve .env e arquivos locais.
+- Execute: python manage.py migrate
+- Reinicie o servidor.
+
+A correção é localizada no template do monitoramento individual. Não altera regras de negócio.

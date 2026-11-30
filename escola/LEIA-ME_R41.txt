@@ -1,0 +1,10 @@
+GerEdu R41 — Atualização de cadastro de professores e monitoramento.
+
+1. Backup de código e banco.
+2. Aplique o pacote completo ou patch.
+3. Preserve .env.
+4. Execute: python manage.py migrate
+5. Confirme configuração de MEDIA/storage para fotos.
+6. Teste pré-cadastro com e sem foto, validação, acesso e painéis em desktop/celular antes do deploy.
+
+Consulte NOTAS_VERSAO_2026-11-26-r41.txt.

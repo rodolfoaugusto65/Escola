@@ -1,0 +1,7 @@
+GerEdu R49
+
+Aplicar sobre R48. Preservar .env e dados. Executar python manage.py migrate.
+
+Correções: isolamento das conversas no chat, atualização incremental e envio otimista; professores aprovados com matrícula permanecem no painel mesmo sem registros importados; indicação sem alertas registrados; redução de consultas repetidas.
+
+Testes estáticos: Python compileall e Node syntax check. Não foram executados testes Django ou navegador no ambiente de preparação.

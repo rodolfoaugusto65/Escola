@@ -1,0 +1,31 @@
+GEREDU — R60.1.4
+Data: 30/11/2026
+
+MELHORIAS — ACOMPANHAMENTO DO PROFESSOR
+- Reorganizado o painel do professor com linguagem mais direta, resumo visual e orientação de próximo passo.
+- Indicadores separados: total de atribuições, vigentes, lançamento indicado, vigentes sem lançamento e pontos de atenção.
+- Índice de consistência explicado com aviso claro de que não é nota de desempenho nem percentual oficial de aulas lançadas.
+- Roteiro simples de conferência em três etapas.
+- Alertas do Diário organizados por nível (urgente, atenção e informativo), com turma/componente/dias sem lançamento quando disponíveis.
+- Filtros rápidos por texto e situação: todos, pontos de atenção, sem lançamento, vigentes e sem alerta.
+- Melhor adaptação para celular: tabela transformada em cartões e filtros em layout compacto.
+- Orientações da coordenação continuam visíveis e associadas ao registro quando houver.
+
+MELHORIAS — ACOMPANHAMENTO DA COORDENAÇÃO
+- Nova aba de fila de acompanhamento das inconsistências.
+- Resumo de status: pendente, comunicado, em correção, resolvido e justificado.
+- Busca da fila por professor, turma ou componente e filtro por status.
+- Atualização de status e observação diretamente na fila, reutilizando o endpoint e o histórico de acompanhamento existentes.
+- Filtro rápido de professores por criticidade do índice de consistência e busca por nome/matrícula.
+- Resumo dos níveis de prioridade no painel da coordenação.
+- Navegação por abas passa a preservar a aba selecionada; links para abrir abas específicas.
+
+VALIDAÇÃO
+- Compilação Python realizada nesta preparação.
+- Não foi possível executar validação Django completa neste ambiente; executar check, makemigrations --check e testes localmente.
+- Não foram criadas migrations nesta versão.
+
+ESCOPO E COMPATIBILIDADE
+- Melhorias aditivas de interface e consulta.
+- Reutiliza modelos, status, permissões e histórico existentes.
+- Nenhuma regra de negócio ou permissão foi intencionalmente alterada.

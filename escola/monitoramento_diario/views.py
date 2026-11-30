@@ -1,0 +1,1215 @@
+import tempfile, os
+from django.contrib import messages
+from django.contrib.auth import get_user_model
+from django.contrib.auth.decorators import login_required
+from django.db import transaction, IntegrityError
+from django.http import HttpResponseForbidden
+from django.shortcuts import render, redirect, get_object_or_404
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+from django.db.models import Count, Q, F, OuterRef, Subquery
+from django.db.models.functions import TruncDate
+from django.core.paginator import Paginator
+from django.core.mail import send_mail
+from django.conf import settings
+from django.http import JsonResponse
+from .models import ImportacaoMonitoramento, ProfessorMonitorado, RegistroAtribuicaoMonitoramento, PreCadastroProfessor, AcompanhamentoInconsistencia, HistoricoAcompanhamento, HistoricoAcessoProfessor, EmailNotificacaoMonitoramento, NotaProfessor, ConferenciaAnoLetivo, ChatPresenca, ChatMensagem, ConfigEmailMonitoramento, AlertaCampoDiario, ImportacaoAlertaCSV, LinhaMonitoramentoCSV
+from .forms import PreCadastroForm, ImportarMonitoramentoForm
+from .importacao import importar_planilha
+
+User=get_user_model()
+
+def email_professor_evento(email, assunto, mensagem, cadastro=None, evento='NOTIFICACAO'):
+    """Envia via provider configurado e registra resultado/diagnóstico."""
+    destinatario=(email or '').strip(); sucesso=False; erro=''; cfg=None
+    try:
+        if not destinatario:
+            erro='Cadastro sem endereço de e-mail.'
+        else:
+            cfg=ConfigEmailMonitoramento.atual()
+            provedor=(cfg.provedor if cfg else 'SMTP')
+            sender=(cfg.email_remetente if cfg and cfg.email_remetente else settings.DEFAULT_FROM_EMAIL)
+            if provedor == 'RESEND_API':
+                api_key=cfg.obter_chave_api() if cfg else ''
+                if not api_key:
+                    erro='Resend API não configurada: informe e salve a chave de API.'
+                elif not sender:
+                    erro='Resend API: remetente não configurado.'
+                else:
+                    import json, urllib.request, urllib.error
+                    payload=json.dumps({'from':sender,'to':[destinatario],'subject':assunto,'text':mensagem}).encode('utf-8')
+                    # User-Agent explícito: requisições Python sem identificação adequada podem
+                    # ser bloqueadas pela camada de proteção da API (HTTP 403 / código 1010).
+                    headers={
+                        'Authorization': f'Bearer {api_key}',
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'User-Agent': 'GerEdu-Mailer/55.0 (Django; HTTPS API)',
+                    }
+                    req=urllib.request.Request('https://api.resend.com/emails',data=payload,headers=headers,method='POST')
+                    try:
+                        with urllib.request.urlopen(req,timeout=25) as resp:
+                            body=resp.read().decode('utf-8','replace')
+                            sucesso=200 <= resp.status < 300
+                            if not sucesso: erro=f'Resend API HTTP {resp.status}: {body[:1200]}'
+                    except urllib.error.HTTPError as exc:
+                        body=exc.read().decode('utf-8','replace')
+                        erro=f'Resend API HTTP {exc.code}: {body[:1200]}'
+                        if exc.code == 403 and ('1010' in body or 'cloudflare' in body.lower()):
+                            erro += ' | Diagnóstico: bloqueio 403/1010 na camada de proteção; User-Agent GerEdu explícito foi enviado. Verifique também origem/IP e política do provedor.'
+                    except Exception as exc:
+                        erro=f'{type(exc).__name__}: {str(exc)[:1200]}'
+            else:
+                host=cfg.host if cfg and cfg.host else settings.EMAIL_HOST
+                port=cfg.porta if cfg and cfg.porta else settings.EMAIL_PORT
+                user=cfg.usuario_smtp if cfg and cfg.usuario_smtp else settings.EMAIL_HOST_USER
+                password=cfg.obter_senha() if cfg and cfg.senha_smtp_criptografada else settings.EMAIL_HOST_PASSWORD
+                sender=sender or user
+                if settings.EMAIL_BACKEND != 'django.core.mail.backends.smtp.EmailBackend' and not cfg:
+                    sucesso=bool(send_mail(assunto,mensagem,sender,[destinatario],fail_silently=False))
+                    if not sucesso: erro='Backend de e-mail retornou 0: envio não confirmado.'
+                elif not host or not port: erro='Configuração SMTP incompleta: servidor ou porta ausente.'
+                elif not user or not password: erro='SMTP não configurado: configure usuário e senha de aplicativo.'
+                else:
+                    from django.core.mail import EmailMessage
+                    from django.core.mail.backends.smtp import EmailBackend
+                    backend=EmailBackend(host=host,port=port,username=user,password=password,use_tls=cfg.usar_tls if cfg else settings.EMAIL_USE_TLS,timeout=20,fail_silently=False)
+                    sucesso=bool(EmailMessage(assunto,mensagem,sender,[destinatario],connection=backend).send())
+                    if not sucesso: erro='SMTP retornou 0: envio não confirmado.'
+    except Exception as exc:
+        erro=f'{type(exc).__name__}: {str(exc)[:1500]}'
+    try:
+        EmailNotificacaoMonitoramento.objects.create(cadastro=cadastro, destinatario=destinatario or '(vazio)', assunto=assunto[:250], evento=evento[:60], enviado=sucesso, erro=erro, mensagem=mensagem)
+    except Exception: pass
+    return sucesso
+
+def coordenacao(user):
+    return user.is_authenticated and user.pode_gerenciar_monitoramento_diario
+
+
+def score_consistencia(registros):
+    """Índice de consistência operacional, não percentual oficial de lançamentos."""
+    registros=list(registros)
+    if not registros: return {'score':None,'nivel':'Sem dados','explicacao':'Ainda não há registros para calcular o indicador.'}
+    scores=[]
+    for r in registros:
+        score_linha=100
+        flags=r.inconsistencias
+        if r.atribuicao_vigente and not r.teve_lancamento: score_linha-=30
+        outras=[f for f in flags if not (r.atribuicao_vigente and not r.teve_lancamento and f=='Atribuição vigente sem lançamento registrado')]
+        score_linha-=10*len(outras)
+        scores.append(max(0,score_linha))
+    pontos=round(sum(scores)/len(scores))
+    nivel='Excelente' if pontos>=90 else 'Bom' if pontos>=75 else 'Atenção' if pontos>=50 else 'Crítico'
+    return {'score':pontos,'nivel':nivel,'explicacao':'Média por atribuição: base 100; -30 por atribuição vigente sem lançamento; -10 por inconsistência adicional. Índice de consistência dos dados, não percentual oficial de aulas lançadas.'}
+
+
+def pre_cadastro(request):
+    if request.method == 'POST':
+        form=PreCadastroForm(request.POST,request.FILES)
+        if form.is_valid():
+            if User.objects.filter(cpf=form.cleaned_data['cpf']).exists():
+                form.add_error('cpf','Já existe um usuário cadastrado com esse CPF. Procure a coordenação.')
+            elif PreCadastroProfessor.objects.filter(cpf=form.cleaned_data['cpf'],status__in=['PENDENTE','EM_ANALISE']).exists():
+                form.add_error('cpf','Já existe um pré-cadastro aguardando análise para este CPF.')
+            else:
+                cadastro=form.save()
+                email_professor_evento(cadastro.email, 'Pré-cadastro recebido — Monitoramento GerEdu', f'''Olá, {cadastro.first_name}.
+
+Recebemos seu cadastro para acesso ao Monitoramento do Diário Eletrônico do GerEdu.
+
+Seu cadastro está pendente de validação pela coordenação. Você receberá outro e-mail quando houver atualização do status.
+
+GerEdu — Monitoramento''')
+                return render(request,'monitoramento_diario/pre_cadastro_sucesso.html')
+    else: form=PreCadastroForm()
+    return render(request,'monitoramento_diario/pre_cadastro.html',{'form':form})
+
+@login_required
+def meu_painel(request):
+    if request.user.perfil != 'MONITORAMENTO':
+        if not coordenacao(request.user):
+            return HttpResponseForbidden('Acesso restrito ao perfil de monitoramento.')
+        return redirect('monitoramento_diario:painel')
+    professor=getattr(request.user,'monitoramento_professor',None)
+    if not professor:
+        return render(request,'monitoramento_diario/sem_vinculo.html')
+    batch=ImportacaoMonitoramento.objects.filter(atual=True).first()
+    registros=RegistroAtribuicaoMonitoramento.objects.filter(importacao=batch,professor=professor) if batch else RegistroAtribuicaoMonitoramento.objects.none()
+    inconsistencias=[(r, r.inconsistencias) for r in registros if r.inconsistencias]
+    cadastro_vinculado=PreCadastroProfessor.objects.filter(professor=professor,status='APROVADO').order_by('-analisado_em','-criado_em').first()
+    matricula_cadastro=(cadastro_vinculado.matricula or '').strip() if cadastro_vinculado else ''
+    matricula_importacao=(professor.matricula or '').strip()
+    matricula_divergente=bool(cadastro_vinculado and matricula_importacao and matricula_cadastro and matricula_cadastro != matricula_importacao)
+    matricula_nao_validada=bool(cadastro_vinculado and matricula_importacao and not matricula_cadastro)
+    NotaProfessor.objects.filter(professor=professor,lida_em__isnull=True).update(lida_em=timezone.now())
+    alertas_campos_qs=AlertaCampoDiario.objects.filter(professor=professor).order_by('-importado_em')
+    alertas_campos_nao_lidos=alertas_campos_qs.filter(lida_em__isnull=True).count()
+    alertas_nivel={'URGENTE':0,'ATENCAO':0,'INFO':0}
+    for alerta in alertas_campos_qs:
+        alertas_nivel[alerta.nivel]=alertas_nivel.get(alerta.nivel,0)+1
+    flags_resumo={}
+    for registro,flags in inconsistencias:
+        for flag in flags:
+            flags_resumo[flag]=flags_resumo.get(flag,0)+1
+    total=registros.count()
+    com_lancamento=registros.filter(teve_lancamento=True).count()
+    sem_lancamento=registros.filter(teve_lancamento=False).count()
+    vigentes_count=registros.filter(atribuicao_vigente=True).count()
+    vigentes_sem_lancamento=registros.filter(atribuicao_vigente=True,teve_lancamento=False).count()
+    importacao_csv_atual=ImportacaoAlertaCSV.objects.order_by('-importado_em').first()
+    linhas_csv_prof= LinhaMonitoramentoCSV.objects.filter(importacao=importacao_csv_atual,professor=professor) if importacao_csv_atual else LinhaMonitoramentoCSV.objects.none()
+    total_alertas_csv=linhas_csv_prof.count()
+    sem_registros_monitoramento=bool(batch and total==0)
+    sem_alertas_csv=bool(importacao_csv_atual and total_alertas_csv==0)
+    return render(request,'monitoramento_diario/meu_painel.html',{
+        'professor':professor,'registros':registros,'inconsistencias':inconsistencias,'batch':batch,
+        'importacao_csv_atual':importacao_csv_atual,'total_alertas_csv':total_alertas_csv,
+        'sem_registros_monitoramento':sem_registros_monitoramento,'sem_alertas_csv':sem_alertas_csv,
+        'total_registros':total,'vigentes':vigentes_count,'sem_lancamento':sem_lancamento,
+        'vigentes_sem_lancamento_count':vigentes_sem_lancamento,'com_lancamento_count':com_lancamento,
+        'percentual_lancamento':round(com_lancamento*100/total) if total else None,
+        'matricula_divergente':matricula_divergente,'matricula_nao_validada':matricula_nao_validada,
+        'matricula_cadastro':matricula_cadastro,'score':score_consistencia(registros),
+        'notas':NotaProfessor.objects.filter(professor=professor).select_related('enviada_por','registro'),
+        'alertas_campos':alertas_campos_qs,'alertas_campos_nao_lidos':alertas_campos_nao_lidos,
+        'alertas_nivel':alertas_nivel,'flags_resumo':sorted(flags_resumo.items(),key=lambda item:(-item[1],item[0])),
+        'total_pontos_atencao':sum(len(flags) for _,flags in inconsistencias),
+    })
+
+@login_required
+def painel(request):
+    if not coordenacao(request.user): return HttpResponseForbidden('Acesso restrito à coordenação.')
+    batch=ImportacaoMonitoramento.objects.filter(atual=True).first()
+    registros=RegistroAtribuicaoMonitoramento.objects.filter(importacao=batch) if batch else RegistroAtribuicaoMonitoramento.objects.none()
+    # Inclui também professores vinculados a pré-cadastros aprovados cuja
+    # matrícula ainda não aparece na importação atual. Esses casos devem ficar
+    # visíveis para a coordenação como monitoramento sem registros/sem alertas,
+    # e não desaparecer da lista por terem recebido uma matrícula válida.
+    vinculados_aprovados=Q(pre_cadastros__status='APROVADO')
+    if batch:
+        professores=ProfessorMonitorado.objects.filter(
+            Q(importacao_atual=batch)|Q(matricula__isnull=True)|vinculados_aprovados
+        ).annotate(total_atribuicoes=Count('atribuicoes',filter=Q(atribuicoes__importacao=batch),distinct=True)).distinct()
+    else:
+        professores=ProfessorMonitorado.objects.filter(
+            Q(matricula__isnull=True)|vinculados_aprovados
+        ).annotate(total_atribuicoes=Count('atribuicoes')).distinct()
+    q=request.GET.get('q','').strip()
+    turma=request.GET.get('turma','').strip()
+    turno=request.GET.get('turno','').strip()
+    componente=request.GET.get('componente','').strip()
+    status=request.GET.get('status','').strip()
+    if q: registros=registros.filter(Q(professor__nome__icontains=q)|Q(professor__matricula__icontains=q))
+    if turma: registros=registros.filter(turma__icontains=turma)
+    if turno: registros=registros.filter(turno__icontains=turno)
+    if componente: registros=registros.filter(componente__icontains=componente)
+    if status=='vigente': registros=registros.filter(atribuicao_vigente=True)
+    elif status=='sem_lancamento': registros=registros.filter(teve_lancamento=False)
+    elif status=='com_alerta':
+        registros=registros.annotate(ultima_data_lancamento=TruncDate('data_ultimo_lancamento')).filter(Q(atribuicao_vigente=True,teve_lancamento=False)|Q(teve_lancamento=True,data_ultimo_lancamento__isnull=True)|Q(teve_lancamento=True,data_ultima_aula__isnull=True)|Q(atribuicao_vigente=True,data_ultima_aula__isnull=True)|Q(teve_lancamento=False,quantidade_aulas__gt=0)|Q(ultima_data_lancamento__lt=F('data_ultima_aula'))|Q(quantidade_aulas__lt=0)|Q(carga_horaria_prevista__lt=0))
+    professores_filtrados=professores
+    if q: professores_filtrados=professores_filtrados.filter(Q(nome__icontains=q)|Q(matricula__icontains=q))
+    total_professores=batch.total_professores if batch else 0
+    # Evita uma consulta por professor (N+1) no painel: carrega os registros
+    # da importação atual em uma consulta e agrupa em memória para calcular scores.
+    registros_por_professor={}
+    if batch:
+        for reg in RegistroAtribuicaoMonitoramento.objects.filter(importacao=batch).select_related('professor'):
+            registros_por_professor.setdefault(reg.professor_id,[]).append(reg)
+    professores_resumo=[]
+    for prof in professores_filtrados:
+        regs_prof=registros_por_professor.get(prof.id,[])
+        professores_resumo.append((prof,score_consistencia(regs_prof)))
+    total_atribuicoes=RegistroAtribuicaoMonitoramento.objects.filter(importacao=batch).count() if batch else 0
+    vigente=RegistroAtribuicaoMonitoramento.objects.filter(importacao=batch,atribuicao_vigente=True).count() if batch else 0
+    sem_lancamento=RegistroAtribuicaoMonitoramento.objects.filter(importacao=batch,teve_lancamento=False).count() if batch else 0
+    registros_filtrados=list(registros.select_related('professor'))
+    inconsistencias_count=sum(len(r.inconsistencias) for r in registros_filtrados)
+    paginator=Paginator(registros_filtrados,25)
+    pagina=paginator.get_page(request.GET.get('page'))
+    registros_lista=list(pagina.object_list)
+    turmas=RegistroAtribuicaoMonitoramento.objects.filter(importacao=batch).values_list('turma',flat=True).distinct().order_by('turma') if batch else []
+    turnos=RegistroAtribuicaoMonitoramento.objects.filter(importacao=batch).values_list('turno',flat=True).distinct().order_by('turno') if batch else []
+    componentes=RegistroAtribuicaoMonitoramento.objects.filter(importacao=batch).values_list('componente',flat=True).distinct().order_by('componente') if batch else []
+    # Classificação de acompanhamento para a coordenação: filtro e ordenação por prioridade.
+    situacao_professor=request.GET.get('situacao_professor','').strip()
+    resumo_filtrado=[]
+    situacao_counts={'critico':0,'atencao':0,'bom':0,'excelente':0,'sem_dados':0}
+    for prof,scorep in professores_resumo:
+        valor=scorep.get('score')
+        categoria='sem_dados' if valor is None else 'critico' if valor<50 else 'atencao' if valor<75 else 'bom' if valor<90 else 'excelente'
+        situacao_counts[categoria]+=1
+        if not situacao_professor or situacao_professor==categoria:
+            resumo_filtrado.append((prof,scorep))
+    if situacao_professor in ('critico','atencao'):
+        resumo_filtrado.sort(key=lambda item:(item[1].get('score') if item[1].get('score') is not None else 101,item[0].nome.lower()))
+    else:
+        resumo_filtrado.sort(key=lambda item:item[0].nome.lower())
+
+    # Fila acionável: cada inconsistência individual recebe o status de acompanhamento
+    # já existente; itens ainda sem registro são tratados como PENDENTE, sem criar
+    # acompanhamento automaticamente durante a visualização.
+    fila=[]
+    status_fila_counts={status:0 for status,_ in AcompanhamentoInconsistencia.STATUS}
+    if batch:
+        registros_fila=RegistroAtribuicaoMonitoramento.objects.filter(importacao=batch).select_related('professor').prefetch_related('acompanhamentos')
+        for reg in registros_fila:
+            acompanhamentos_por_tipo={a.tipo:a for a in reg.acompanhamentos.all()}
+            for flag in reg.inconsistencias:
+                acomp=acompanhamentos_por_tipo.get(flag)
+                status_acomp=acomp.status if acomp else 'PENDENTE'
+                status_fila_counts[status_acomp]=status_fila_counts.get(status_acomp,0)+1
+                fila.append({'registro':reg,'tipo':flag,'acompanhamento':acomp,'status':status_acomp})
+    fila_status=request.GET.get('fila_status','').strip()
+    fila_q=request.GET.get('fila_q','').strip()
+    if fila_status and fila_status in status_fila_counts:
+        fila=[item for item in fila if item['status']==fila_status]
+    if fila_q:
+        fila=[item for item in fila if fila_q.lower() in item['registro'].professor.nome.lower() or fila_q.lower() in item['registro'].turma_completa.lower() or fila_q.lower() in item['registro'].componente.lower()]
+    ordem_status={'PENDENTE':0,'COMUNICADO':1,'EM_CORRECAO':2,'RESOLVIDO':3,'JUSTIFICADO':4}
+    fila.sort(key=lambda item:(ordem_status.get(item['status'],9),item['registro'].professor.nome.lower(),item['registro'].turma_completa,item['registro'].componente))
+    fila_pagina=Paginator(fila,30).get_page(request.GET.get('fila_page'))
+    return render(request,'monitoramento_diario/painel.html',{
+        'batch':batch,'professores':professores_filtrados,'professores_resumo':resumo_filtrado,
+        'registros':registros_lista,'pagina':pagina,'total_professores':total_professores,
+        'matriculas_pendentes':professores_filtrados.filter(matricula__isnull=True).count(),
+        'total_atribuicoes':total_atribuicoes,'vigente':vigente,'sem_lancamento':sem_lancamento,
+        'vigentes_sem_lancamento':RegistroAtribuicaoMonitoramento.objects.filter(importacao=batch,atribuicao_vigente=True,teve_lancamento=False).count() if batch else 0,
+        'com_lancamento':RegistroAtribuicaoMonitoramento.objects.filter(importacao=batch,teve_lancamento=True).count() if batch else 0,
+        'percentual_com_lancamento':round((RegistroAtribuicaoMonitoramento.objects.filter(importacao=batch,teve_lancamento=True).count()*100/total_atribuicoes)) if total_atribuicoes else 0,
+        'inconsistencias_count':inconsistencias_count,'q':q,'turma_selecionada':turma,'turno_selecionado':turno,
+        'componente_selecionado':componente,'status_selecionado':status,'turmas':turmas,'turnos':turnos,'componentes':componentes,
+        'situacao_professor':situacao_professor,'situacao_counts':situacao_counts,
+        'fila_acompanhamento':fila_pagina.object_list,'fila_pagina':fila_pagina,
+        'fila_status':fila_status,'fila_q':fila_q,'status_fila_counts':status_fila_counts,
+        'status_fila_choices':AcompanhamentoInconsistencia.STATUS,
+    })
+
+@login_required
+def relatorios_monitoramento(request):
+    if not coordenacao(request.user): return HttpResponseForbidden('Acesso restrito à coordenação.')
+    batch=ImportacaoMonitoramento.objects.filter(atual=True).first()
+    csv_batch=ImportacaoAlertaCSV.objects.order_by('-importado_em').first()
+    regs=RegistroAtribuicaoMonitoramento.objects.filter(importacao=batch).select_related('professor') if batch else RegistroAtribuicaoMonitoramento.objects.none()
+    csv_rows=LinhaMonitoramentoCSV.objects.filter(importacao=csv_batch).select_related('professor') if csv_batch else LinhaMonitoramentoCSV.objects.none()
+    por_prof={}
+    for r in regs:
+        data=por_prof.setdefault(r.professor_id,{'professor':r.professor,'atribuicoes':0,'vigentes':0,'com_lancamento':0,'sem_lancamento_vigente':0,'inconsistencias':0,'turmas':set(),'componentes':set()})
+        data['atribuicoes']+=1; data['vigentes']+=int(r.atribuicao_vigente); data['com_lancamento']+=int(r.teve_lancamento)
+        data['sem_lancamento_vigente']+=int(r.atribuicao_vigente and not r.teve_lancamento); data['inconsistencias']+=len(r.inconsistencias)
+        data['turmas'].add(r.turma_completa); data['componentes'].add(r.componente)
+    csv_por_prof={}
+    for row in csv_rows:
+        key=row.professor_id or ('nome:'+row.professor_nome.strip().casefold())
+        csv_por_prof.setdefault(key,{'linhas':0,'alertas':0,'urgentes':0,'atencao':0,'nao_vinculados':0,'ambiguos':0})
+        d=csv_por_prof[key]; d['linhas']+=1; d['alertas']+=row.alertas_gerados
+        d['urgentes']+=int(row.nivel_alerta=='URGENTE'); d['atencao']+=int(row.nivel_alerta=='ATENCAO')
+        d['nao_vinculados']+=int(row.status_vinculo=='NAO_VINCULADO'); d['ambiguos']+=int(row.status_vinculo=='AMBIGUO')
+    # União das pessoas que aparecem em qualquer fonte; professores vinculados
+    # apenas ao CSV também aparecem no cruzamento, com atribuições zeradas.
+    for pid,cd in csv_por_prof.items():
+        if isinstance(pid,int) and pid not in por_prof:
+            prof=ProfessorMonitorado.objects.filter(pk=pid).first()
+            if prof:
+                por_prof[pid]={'professor':prof,'atribuicoes':0,'vigentes':0,'com_lancamento':0,'sem_lancamento_vigente':0,'inconsistencias':0,'turmas':set(),'componentes':set()}
+    cruzamento=[]
+    for pid,d in por_prof.items():
+        cd=csv_por_prof.get(pid,{'linhas':0,'alertas':0,'urgentes':0,'atencao':0,'nao_vinculados':0,'ambiguos':0})
+        d.update(cd)
+        d['status_cruzamento']='Com pendências em ambos os relatórios' if d['inconsistencias'] and d['alertas'] else 'Pendências no monitoramento de atribuições' if d['inconsistencias'] else 'Pendências no CSV de alertas' if d['alertas'] else 'Sem pendências listadas nas fontes atuais'
+        cruzamento.append(d)
+    cruzamento.sort(key=lambda x:(-x['inconsistencias']-x['alertas'],x['professor'].nome.lower()))
+    pre_cadastros=PreCadastroProfessor.objects.all()
+    cad_counts={status:pre_cadastros.filter(status=status).count() for status,_ in PreCadastroProfessor.STATUS}
+    context={'batch':batch,'csv_batch':csv_batch,'cruzamento':cruzamento,'cad_counts':cad_counts,
+             'total_professores_cruzados':len(cruzamento),'total_com_pendencias':sum(1 for x in cruzamento if x['inconsistencias'] or x['alertas']),
+             'total_sem_pendencias_listadas':sum(1 for x in cruzamento if not x['inconsistencias'] and not x['alertas']),
+             'total_inconsistencias':sum(x['inconsistencias'] for x in cruzamento),'total_alertas_csv':sum(x.alertas_gerados for x in csv_rows),
+             'total_cadastros':pre_cadastros.count(),'csv_linhas_nao_vinculadas':csv_rows.filter(status_vinculo='NAO_VINCULADO').count(),
+             'csv_linhas_ambiguas':csv_rows.filter(status_vinculo='AMBIGUO').count()}
+    return render(request,'monitoramento_diario/relatorios_monitoramento.html',context)
+
+@login_required
+def exportar_relatorio_monitoramento(request):
+    if not coordenacao(request.user): return HttpResponseForbidden('Acesso restrito à coordenação.')
+    import csv
+    from django.http import HttpResponse
+    tipo=request.GET.get('tipo','cruzamento')
+    response=HttpResponse(content_type='text/csv; charset=utf-8-sig')
+    response['Content-Disposition']=f'attachment; filename="geredu_relatorio_{tipo}.csv"'
+    w=csv.writer(response,delimiter=';')
+    if tipo=='cadastros':
+        w.writerow(['Nome','Matrícula','CPF','E-mail','Telefone','Status','Professor vinculado','Criado em','Analisado em','Observação'])
+        for c in PreCadastroProfessor.objects.select_related('professor','analisado_por'):
+            w.writerow([f'{c.first_name} {c.last_name}',c.matricula,c.cpf,c.email,c.telefone,c.get_status_display(),c.professor.nome if c.professor else '',c.criado_em,c.analisado_em,c.observacao])
+    elif tipo=='pendencias':
+        w.writerow(['Professor','Matrícula','Turma','Turno','Componente','Atribuição vigente','Teve lançamento','Última aula','Último lançamento','Quantidade aulas','Inconsistências'])
+        batch=ImportacaoMonitoramento.objects.filter(atual=True).first()
+        for r in RegistroAtribuicaoMonitoramento.objects.filter(importacao=batch).select_related('professor') if batch else []:
+            if r.inconsistencias:
+                w.writerow([r.professor.nome,r.professor.matricula,r.turma_completa,r.turno,r.componente,r.atribuicao_vigente,r.teve_lancamento,r.data_ultima_aula,r.data_ultimo_lancamento,r.quantidade_aulas,' | '.join(r.inconsistencias)])
+    elif tipo=='atribuicoes':
+        w.writerow(['Professor','Matrícula','Turma','Turno','Componente','Início','Fim','Vigente','Teve lançamento','Última aula','Último lançamento','Quantidade aulas','Inconsistências'])
+        batch=ImportacaoMonitoramento.objects.filter(atual=True).first()
+        for r in RegistroAtribuicaoMonitoramento.objects.filter(importacao=batch).select_related('professor') if batch else []:
+            w.writerow([r.professor.nome,r.professor.matricula,r.turma_completa,r.turno,r.componente,r.inicio_atribuicao,r.final_atribuicao,r.atribuicao_vigente,r.teve_lancamento,r.data_ultima_aula,r.data_ultimo_lancamento,r.quantidade_aulas,' | '.join(r.inconsistencias)])
+    else:
+        w.writerow(['Professor','Matrícula','Atribuições','Vigentes','Com lançamento','Vigentes sem lançamento','Inconsistências monitoramento','Linhas CSV pendência','Alertas CSV','Urgentes CSV','Atenção CSV','Status cruzamento'])
+        batch=ImportacaoMonitoramento.objects.filter(atual=True).first(); csv_batch=ImportacaoAlertaCSV.objects.order_by('-importado_em').first()
+        rows=RegistroAtribuicaoMonitoramento.objects.filter(importacao=batch).select_related('professor') if batch else []
+        agg={}
+        for r in rows:
+            d=agg.setdefault(r.professor_id,{'p':r.professor,'atr':0,'vig':0,'com':0,'semvig':0,'inc':0})
+            d['atr']+=1; d['vig']+=int(r.atribuicao_vigente); d['com']+=int(r.teve_lancamento); d['semvig']+=int(r.atribuicao_vigente and not r.teve_lancamento); d['inc']+=len(r.inconsistencias)
+        csvagg={}
+        if csv_batch:
+            for x in LinhaMonitoramentoCSV.objects.filter(importacao=csv_batch):
+                if not x.professor_id: continue
+                d=csvagg.setdefault(x.professor_id,{'linhas':0,'alertas':0,'urg':0,'aten':0})
+                d['linhas']+=1; d['alertas']+=x.alertas_gerados; d['urg']+=int(x.nivel_alerta=='URGENTE'); d['aten']+=int(x.nivel_alerta=='ATENCAO')
+        for pid,c in csvagg.items():
+            if pid not in agg:
+                p_obj=ProfessorMonitorado.objects.filter(pk=pid).first()
+                if p_obj: agg[pid]={'p':p_obj,'atr':0,'vig':0,'com':0,'semvig':0,'inc':0}
+        for pid,d in agg.items():
+            c=csvagg.get(pid,{'linhas':0,'alertas':0,'urg':0,'aten':0}); inc=d['inc']; al=c['alertas']
+            status='Pendências em ambos' if inc and al else 'Monitoramento de atribuições' if inc else 'CSV de alertas' if al else 'Sem pendências listadas nas fontes atuais'
+            w.writerow([d['p'].nome,d['p'].matricula,d['atr'],d['vig'],d['com'],d['semvig'],inc,c['linhas'],al,c['urg'],c['aten'],status])
+    return response
+
+@login_required
+def professor_detalhe(request, pk):
+    professor=get_object_or_404(ProfessorMonitorado,pk=pk)
+    if request.user.perfil=='MONITORAMENTO':
+        if getattr(request.user,'monitoramento_professor',None)!=professor: return HttpResponseForbidden('Você só pode consultar seus próprios registros.')
+    elif not coordenacao(request.user): return HttpResponseForbidden('Acesso restrito à coordenação.')
+    if request.method=='POST' and coordenacao(request.user):
+        titulo=request.POST.get('titulo','Orientação da coordenação').strip() or 'Orientação da coordenação'
+        mensagem=request.POST.get('mensagem','').strip()
+        if mensagem:
+            nota=NotaProfessor.objects.create(professor=professor,titulo=titulo,mensagem=mensagem,enviada_por=request.user)
+            registro_id=request.POST.get('registro_id')
+            if registro_id:
+                nota.registro=RegistroAtribuicaoMonitoramento.objects.filter(pk=registro_id,professor=professor,importacao__atual=True).first(); nota.save(update_fields=['registro'])
+            if request.POST.get('enviar_email') and professor.usuario and professor.usuario.email:
+                try:
+                    login_url=request.build_absolute_uri('/')
+                    enviado=send_mail(titulo, f'{mensagem}\n\nAcesse o GerEdu: {login_url}\n\nCoordenação — GerEdu', settings.DEFAULT_FROM_EMAIL or None, [professor.usuario.email], fail_silently=False)
+                    nota.email_enviado=bool(enviado); nota.save(update_fields=['email_enviado'])
+                    messages.success(request,'Nota registrada no painel do professor e e-mail enviado.' if enviado else 'Nota registrada. O envio do e-mail não foi confirmado.')
+                except Exception:
+                    messages.warning(request,'Nota registrada no painel do professor, mas o envio de e-mail falhou. Verifique SMTP.')
+            else: messages.success(request,'Nota/orientação enviada ao painel do professor.')
+            return redirect('monitoramento_diario:professor_detalhe',pk=professor.pk)
+        messages.error(request,'Digite a mensagem da orientação.')
+    batch=ImportacaoMonitoramento.objects.filter(atual=True).first()
+    registros=RegistroAtribuicaoMonitoramento.objects.filter(importacao=batch,professor=professor) if batch else RegistroAtribuicaoMonitoramento.objects.none()
+    cadastro_vinculado=PreCadastroProfessor.objects.filter(professor=professor,status='APROVADO').order_by('-analisado_em','-criado_em').first()
+    matricula_cadastro=(cadastro_vinculado.matricula or '').strip() if cadastro_vinculado else ''
+    matricula_importacao=(professor.matricula or '').strip()
+    matricula_divergente=bool(cadastro_vinculado and matricula_importacao and matricula_cadastro != matricula_importacao)
+    matricula_nao_validada=bool(cadastro_vinculado and matricula_importacao and not matricula_cadastro)
+    itens=[]
+    total_alertas=0
+    importacao_csv_atual=ImportacaoAlertaCSV.objects.order_by('-importado_em').first()
+    registros_csv_professor=(LinhaMonitoramentoCSV.objects.filter(professor=professor, importacao=importacao_csv_atual).order_by('turno','turma','componente') if importacao_csv_atual else LinhaMonitoramentoCSV.objects.none())
+    alertas_csv_professor=AlertaCampoDiario.objects.filter(professor=professor).order_by('-importado_em')
+    for r in registros:
+        detalhes=[]
+        for flag in r.inconsistencias:
+            acompanhamento=AcompanhamentoInconsistencia.objects.filter(registro=r,tipo=flag).prefetch_related('historico').first()
+            detalhes.append((flag,acompanhamento))
+        total_alertas+=len(detalhes)
+        itens.append((r,detalhes))
+    return render(request,'monitoramento_diario/professor_detalhe.html',{'professor':professor,'registros':registros,'itens':itens,'batch':batch,'modo_professor':request.user.perfil=='MONITORAMENTO','vigentes_count':registros.filter(atribuicao_vigente=True).count(),'sem_lancamento_count':registros.filter(teve_lancamento=False).count(),'vigentes_sem_lancamento_count':registros.filter(atribuicao_vigente=True,teve_lancamento=False).count(),'com_lancamento_count':registros.filter(teve_lancamento=True).count(),'percentual_lancamento':round(registros.filter(teve_lancamento=True).count()*100/registros.count()) if registros.count() else None,'total_alertas':total_alertas,'matricula_divergente':matricula_divergente,'matricula_nao_validada':matricula_nao_validada,'matricula_cadastro':matricula_cadastro,'score':score_consistencia(registros),'notas':NotaProfessor.objects.filter(professor=professor).select_related('enviada_por'),'importacao_csv_atual':importacao_csv_atual,'registros_csv_professor':registros_csv_professor,'alertas_csv_professor':alertas_csv_professor})
+
+@login_required
+def importar(request):
+    if not coordenacao(request.user): return HttpResponseForbidden('Acesso restrito à coordenação.')
+    if request.method=='POST':
+        form=ImportarMonitoramentoForm(request.POST,request.FILES)
+        if form.is_valid():
+            upload=form.cleaned_data['arquivo']
+            tmp=None
+            try:
+                with tempfile.NamedTemporaryFile(delete=False,suffix='.xlsx') as f:
+                    for chunk in upload.chunks(): f.write(chunk)
+                    tmp=f.name
+                batch=importar_planilha(tmp,upload.name,request.user,form.cleaned_data.get('observacao',''))
+                messages.success(request,f'Importação concluída: {batch.total_registros} registros e {batch.total_professores} professores. A versão anterior foi preservada no histórico.')
+                return redirect('monitoramento_diario:painel')
+            except Exception as exc:
+                messages.error(request,f'Importação não concluída. Nenhum arquivo anterior foi removido. Detalhe: {exc}')
+            finally:
+                if tmp and os.path.exists(tmp): os.unlink(tmp)
+    else: form=ImportarMonitoramentoForm()
+    return render(request,'monitoramento_diario/importar.html',{'form':form,'historico':ImportacaoMonitoramento.objects.all()[:12]})
+
+@login_required
+def pre_cadastros(request):
+    if not coordenacao(request.user): return HttpResponseForbidden('Acesso restrito à coordenação.')
+    # Exibe uma ficha por professor vinculado, mantendo os registros históricos no banco.
+    # Pré-cadastros ainda sem vínculo permanecem individualmente visíveis.
+    todos=list(PreCadastroProfessor.objects.select_related('professor','professor__usuario').all())
+    cadastros=[]; vistos=set()
+    for item in todos:
+        if item.professor_id:
+            if item.professor_id in vistos: continue
+            vistos.add(item.professor_id)
+        cadastros.append(item)
+    batch=ImportacaoMonitoramento.objects.filter(atual=True).first()
+    sem_acesso=ProfessorMonitorado.objects.filter(importacao_atual=batch,usuario__isnull=True).annotate(total_atribuicoes=Count('atribuicoes',filter=Q(atribuicoes__importacao=batch))).order_by('nome') if batch else ProfessorMonitorado.objects.none()
+    return render(request,'monitoramento_diario/pre_cadastros_lista.html',{'cadastros':cadastros,'pendentes':PreCadastroProfessor.objects.filter(status__in=['PENDENTE','EM_ANALISE']).count(),'sem_acesso':sem_acesso})
+
+@login_required
+@require_POST
+def analisar_pre_cadastro(request, pk):
+    if not coordenacao(request.user): return HttpResponseForbidden('Acesso restrito à coordenação.')
+    cadastro=get_object_or_404(PreCadastroProfessor,pk=pk)
+    acao=request.POST.get('acao')
+    status_anterior=cadastro.status
+    with transaction.atomic():
+        cadastro=PreCadastroProfessor.objects.select_for_update().get(pk=pk)
+        status_anterior=cadastro.status
+        cadastro.analisado_por=request.user
+        cadastro.analisado_em=timezone.now()
+        cadastro.observacao=request.POST.get('observacao','').strip()
+        if acao=='editar':
+            first_name=request.POST.get('first_name','').strip()
+            last_name=request.POST.get('last_name','').strip()
+            email=request.POST.get('email','').strip()
+            cpf=''.join(ch for ch in request.POST.get('cpf','') if ch.isdigit())
+            telefone=request.POST.get('telefone','').strip()
+            matricula=''.join(ch for ch in request.POST.get('matricula','').strip() if ch.isalnum())
+            if not first_name or not cpf or len(cpf)!=11 or not email:
+                messages.error(request,'Confira nome, CPF (11 dígitos) e e-mail antes de salvar.')
+                return redirect('monitoramento_diario:pre_cadastros')
+            if PreCadastroProfessor.objects.filter(cpf=cpf,status__in=['PENDENTE','EM_ANALISE']).exclude(pk=cadastro.pk).exists():
+                messages.error(request,'CPF já está em outro pré-cadastro pendente.'); return redirect('monitoramento_diario:pre_cadastros')
+            if cadastro.status=='APROVADO' and cpf!=cadastro.cpf:
+                messages.error(request,'O CPF de uma conta aprovada não pode ser alterado nesta revisão. Procure a coordenação administrativa para o procedimento específico.'); return redirect('monitoramento_diario:pre_cadastros')
+            if User.objects.filter(email__iexact=email).exclude(pk=cadastro.professor.usuario_id if cadastro.professor and cadastro.professor.usuario_id else None).exists():
+                messages.error(request,'Este e-mail já pertence a outro usuário do sistema.'); return redirect('monitoramento_diario:pre_cadastros')
+            if PreCadastroProfessor.objects.filter(email__iexact=email,status__in=['PENDENTE','EM_ANALISE']).exclude(pk=cadastro.pk).exists():
+                messages.error(request,'E-mail já está em outro pré-cadastro pendente.'); return redirect('monitoramento_diario:pre_cadastros')
+            if matricula and PreCadastroProfessor.objects.filter(matricula=matricula,status__in=['PENDENTE','EM_ANALISE']).exclude(pk=cadastro.pk).exists():
+                messages.error(request,'Matrícula já está em outro pré-cadastro pendente.'); return redirect('monitoramento_diario:pre_cadastros')
+            cadastro.first_name=first_name; cadastro.last_name=last_name; cadastro.email=email; cadastro.cpf=cpf; cadastro.telefone=telefone
+            # Matrícula pode ser corrigida na revisão antes da aprovação.
+            # Se o campo aprovado vier vazio, não apaga por acidente um vínculo já consolidado.
+            if not matricula and cadastro.status=='APROVADO' and cadastro.professor and cadastro.professor.matricula:
+                matricula=cadastro.professor.matricula
+            # Matrícula pode ser inserida/corrigida em qualquer momento, inclusive após aprovação.
+            if matricula:
+                destino=ProfessorMonitorado.objects.select_for_update().filter(matricula=matricula).exclude(pk=cadastro.professor_id).first()
+                origem=cadastro.professor
+                if destino and origem:
+                    if origem.usuario_id and destino.usuario_id and origem.usuario_id != destino.usuario_id:
+                        messages.error(request,'A matrícula informada já está vinculada a outra conta. Revise os dois cadastros antes de unificar.')
+                        return redirect('monitoramento_diario:pre_cadastros')
+                    if destino.usuario_id and not origem.usuario_id and destino.usuario.cpf != cpf:
+                        messages.error(request,'A matrícula já está vinculada a uma conta com CPF diferente. A coordenação administrativa deve revisar antes de unificar.')
+                        return redirect('monitoramento_diario:pre_cadastros')
+                    if origem.usuario_id and not destino.usuario_id:
+                        destino.usuario=origem.usuario
+                        destino.save(update_fields=['usuario','atualizado_em'])
+                    origem.atribuicoes.update(professor=destino)
+                    origem.pre_cadastros.update(professor=destino,matricula=matricula)
+                    origem.notas_coord.update(professor=destino)
+                    for conf in origem.conferencias_ano.all():
+                        conf_dest=ConferenciaAnoLetivo.objects.filter(professor=destino,ano=conf.ano,turma=conf.turma,componente=conf.componente).first()
+                        if conf_dest:
+                            for field in ['bimestre_1','bimestre_2','bimestre_3','bimestre_4']:
+                                if getattr(conf_dest,field)=='NAO_CONFERIDO' and getattr(conf,field)!='NAO_CONFERIDO': setattr(conf_dest,field,getattr(conf,field))
+                            if conf.observacao: conf_dest.observacao=(conf_dest.observacao+'\n'+conf.observacao).strip()
+                            conf_dest.save(); conf.delete()
+                        else:
+                            conf.professor=destino; conf.save(update_fields=['professor'])
+                    origem.delete()
+                    cadastro.professor=destino
+                elif origem:
+                    origem.matricula=matricula
+                    origem.save(update_fields=['matricula','atualizado_em'])
+                    cadastro.professor=origem
+                else:
+                    alvo=ProfessorMonitorado.objects.filter(matricula=matricula,importacao_atual__atual=True).first() or ProfessorMonitorado.objects.filter(matricula=matricula).first()
+                    if alvo and alvo.usuario_id and (alvo.usuario.cpf != cpf or alvo.usuario.email.lower() != email.lower()):
+                        messages.error(request,'A matrícula já está vinculada a uma conta com dados diferentes. A coordenação administrativa deve revisar antes de unificar.')
+                        return redirect('monitoramento_diario:pre_cadastros')
+                    cadastro.professor=alvo
+                    if not cadastro.professor and matricula:
+                        cadastro.professor=ProfessorMonitorado.objects.create(matricula=matricula,nome=f'{first_name} {last_name}'.strip(),importacao_atual=ImportacaoMonitoramento.objects.filter(atual=True).first())
+                        messages.info(request,'Professor criado com matrícula funcional fora da importação atual; sem atribuições importadas.')
+                cadastro.matricula=matricula
+            else:
+                cadastro.matricula=''
+                if cadastro.status in ['PENDENTE','EM_ANALISE']:
+                    cadastro.professor=None
+            if request.FILES.get('foto'):
+                cadastro.foto=request.FILES['foto']
+            cadastro.save()
+            if cadastro.professor:
+                cadastro.professor.nome=f'{cadastro.first_name} {cadastro.last_name}'.strip()
+                cadastro.professor.save(update_fields=['nome','atualizado_em'])
+            if cadastro.professor and cadastro.professor.usuario_id:
+                usuario=cadastro.professor.usuario
+                usuario.first_name=cadastro.first_name; usuario.last_name=cadastro.last_name; usuario.email=cadastro.email; usuario.telefone=cadastro.telefone
+                if cadastro.foto: usuario.foto=cadastro.foto
+                usuario.save()
+            HistoricoAcessoProfessor.objects.create(cadastro=cadastro,status_anterior=status_anterior,status_novo=cadastro.status,observacao='Dados corrigidos pela coordenação antes da validação.',registrado_por=request.user)
+            messages.success(request,'Dados do pré-cadastro corrigidos e salvos. Revise novamente antes de aprovar.')
+            return redirect('monitoramento_diario:pre_cadastros')
+        if acao=='aprovar':
+            professor=ProfessorMonitorado.objects.select_for_update().filter(matricula=cadastro.matricula).first() if cadastro.matricula else None
+            if not cadastro.matricula:
+                professor=ProfessorMonitorado.objects.create(matricula=None,nome=f'{cadastro.first_name} {cadastro.last_name}'.strip(),importacao_atual=ImportacaoMonitoramento.objects.filter(atual=True).first())
+                messages.warning(request,'Cadastro aprovado sem matrícula. O alerta permanecerá no monitoramento até a coordenação corrigir o código funcional.')
+            elif not professor:
+                # Matrícula funcional válida pode não constar na importação: cria ficha sem atribuições.
+                professor=ProfessorMonitorado.objects.create(matricula=cadastro.matricula,nome=f'{cadastro.first_name} {cadastro.last_name}'.strip(),importacao_atual=ImportacaoMonitoramento.objects.filter(atual=True).first())
+                messages.info(request,'Matrícula aceita fora da planilha atual. Professor criado sem atribuições importadas; ficará sem alertas de diário até haver registros para análise.')
+            if professor.usuario_id:
+                messages.error(request,'Esta matrícula já está vinculada a uma conta. Confira se o cadastro é duplicado.')
+                return redirect('monitoramento_diario:pre_cadastros')
+            if User.objects.filter(cpf=cadastro.cpf).exists() or User.objects.filter(email__iexact=cadastro.email).exists():
+                messages.error(request,'Já existe um usuário com esse CPF ou e-mail. O pré-cadastro não foi aprovado automaticamente.')
+                return redirect('monitoramento_diario:pre_cadastros')
+            usuario=User(cpf=cadastro.cpf,username=cadastro.cpf,first_name=cadastro.first_name,last_name=cadastro.last_name,email=cadastro.email,telefone=cadastro.telefone,perfil='MONITORAMENTO',is_active=True)
+            if cadastro.foto:
+                usuario.foto=cadastro.foto
+            usuario.password=cadastro.senha_hash
+            usuario.save()
+            professor.usuario=usuario
+            professor.save(update_fields=['usuario'])
+            cadastro.professor=professor
+            cadastro.senha_hash=''
+            cadastro.status='APROVADO'
+            # Envio simples de confirmação; falha de SMTP não desfaz a ativação.
+            login_url=request.build_absolute_uri('/')
+            enviado=email_professor_evento(cadastro.email, 'Cadastro aprovado no Monitoramento GerEdu', f'''Olá, {cadastro.first_name}. Seu acesso ao Monitoramento do Diário Eletrônico foi aprovado e ativado.
+
+Acesse: {login_url}
+Entre com seu CPF e a senha cadastrada.
+
+Coordenação''', cadastro=cadastro, evento='APROVACAO')
+            if enviado: messages.success(request,f'Acesso aprovado e ativado para {professor.nome}. E-mail de confirmação enviado.')
+            else: messages.warning(request,f'Acesso aprovado para {professor.nome}, mas o servidor não confirmou o envio do e-mail. Confira a configuração SMTP.')
+        elif acao=='rejeitar':
+            cadastro.senha_hash=''
+            cadastro.status='REJEITADO'
+            messages.info(request,'Pré-cadastro rejeitado. O registro foi preservado no histórico.')
+        elif acao=='em_analise':
+            cadastro.status='EM_ANALISE'
+            messages.info(request,'Pré-cadastro marcado como em análise.')
+        elif acao=='reenviar_aprovacao':
+            if cadastro.status!='APROVADO' or not (cadastro.professor and cadastro.professor.usuario_id):
+                messages.error(request,'Somente um cadastro aprovado e vinculado pode receber o e-mail de ativação novamente.')
+                return redirect('monitoramento_diario:pre_cadastros')
+            login_url=request.build_absolute_uri('/')
+            enviado=email_professor_evento(cadastro.email, 'Cadastro aprovado no Monitoramento GerEdu — reenvio', f'''Olá, {cadastro.first_name}.
+
+Seu acesso ao Monitoramento do Diário Eletrônico está aprovado e ativo.
+
+Acesse: {login_url}
+Entre com seu CPF e a senha cadastrada.
+
+Coordenação — GerEdu''', cadastro=cadastro, evento='REENVIO_APROVACAO')
+            if enviado: messages.success(request, f'E-mail de ativação reenviado para {cadastro.email}.')
+            else: messages.error(request, f'Não foi possível confirmar o envio para {cadastro.email}. Verifique SMTP e consulte o registro de e-mails.')
+        elif acao=='suspender':
+            if cadastro.professor and cadastro.professor.usuario_id:
+                cadastro.professor.usuario.is_active=False
+                cadastro.professor.usuario.save(update_fields=['is_active'])
+                cadastro.status='SUSPENSO'
+                messages.warning(request,'Acesso do professor suspenso. O histórico foi preservado.')
+            else:
+                messages.error(request,'Este pré-cadastro não possui conta vinculada para suspender.')
+                return redirect('monitoramento_diario:pre_cadastros')
+        elif acao=='reativar':
+            if cadastro.professor and cadastro.professor.usuario_id:
+                cadastro.professor.usuario.is_active=True
+                cadastro.professor.usuario.save(update_fields=['is_active'])
+                cadastro.status='APROVADO'
+                messages.success(request,'Acesso do professor reativado.')
+            else:
+                messages.error(request,'Este pré-cadastro não possui conta vinculada para reativar.')
+                return redirect('monitoramento_diario:pre_cadastros')
+        else:
+            messages.error(request,'Ação inválida.')
+            return redirect('monitoramento_diario:pre_cadastros')
+        cadastro.save()
+        HistoricoAcessoProfessor.objects.create(cadastro=cadastro,status_anterior=status_anterior,status_novo=cadastro.status,observacao=cadastro.observacao,registrado_por=request.user)
+        if cadastro.status != status_anterior and (cadastro.status in ['EM_ANALISE','REJEITADO','SUSPENSO'] or (cadastro.status=='APROVADO' and status_anterior=='SUSPENSO')):
+            status_txt={'EM_ANALISE':'Seu cadastro foi encaminhado para análise pela coordenação.','REJEITADO':'Seu pré-cadastro foi rejeitado pela coordenação. Se precisar de esclarecimentos, procure a escola.','SUSPENSO':'Seu acesso ao Monitoramento GerEdu foi suspenso. Para esclarecimentos, procure a coordenação.','APROVADO':'Seu acesso ao Monitoramento GerEdu foi reativado.'}.get(cadastro.status,cadastro.get_status_display())
+            email_professor_evento(cadastro.email, f'Atualização do pré-cadastro — {cadastro.get_status_display()}', f'''Olá, {cadastro.first_name}.
+
+{status_txt}
+
+Observação da coordenação: {cadastro.observacao or 'Nenhuma observação informada.'}
+
+GerEdu — Monitoramento''', cadastro=cadastro, evento=cadastro.status)
+    return redirect('monitoramento_diario:pre_cadastros')
+
+@login_required
+@require_POST
+def atualizar_inconsistencia(request, registro_id):
+    if not coordenacao(request.user): return HttpResponseForbidden('Acesso restrito à coordenação.')
+    registro=get_object_or_404(RegistroAtribuicaoMonitoramento,pk=registro_id)
+    tipo=request.POST.get('tipo','').strip()
+    if tipo not in registro.inconsistencias:
+        messages.warning(request,'Esta inconsistência não está mais presente nos dados atuais. O acompanhamento não foi alterado.')
+        return redirect('monitoramento_diario:professor_detalhe',pk=registro.professor_id)
+    status=request.POST.get('status','PENDENTE')
+    observacao=request.POST.get('observacao','').strip()
+    if status not in dict(AcompanhamentoInconsistencia.STATUS):
+        status='PENDENTE'
+    acompanhamento,created=AcompanhamentoInconsistencia.objects.get_or_create(registro=registro,tipo=tipo,defaults={'status':status,'observacao':observacao,'atualizado_por':request.user})
+    status_anterior='' if created else acompanhamento.status
+    if not created:
+        acompanhamento.status=status; acompanhamento.observacao=observacao; acompanhamento.atualizado_por=request.user; acompanhamento.save()
+    HistoricoAcompanhamento.objects.create(acompanhamento=acompanhamento,status_anterior=status_anterior,status_novo=status,observacao=observacao,registrado_por=request.user)
+    messages.success(request,'Acompanhamento atualizado.')
+    return redirect('monitoramento_diario:professor_detalhe',pk=registro.professor_id)
+
+
+@login_required
+def conferencia_ano(request):
+    if not coordenacao(request.user): return HttpResponseForbidden('Acesso restrito à coordenação.')
+    batch=ImportacaoMonitoramento.objects.filter(atual=True).first()
+    ano=int(request.GET.get('ano') or (batch.ano if batch else timezone.localdate().year))
+    q=request.GET.get('q','').strip(); turma=request.GET.get('turma','').strip(); componente=request.GET.get('componente','').strip()
+    if batch and ano==batch.ano:
+        # Sincroniza checklists em lote, evitando um get_or_create por atribuição
+        # em cada abertura da página de fechamento anual.
+        atribuicoes=list(RegistroAtribuicaoMonitoramento.objects.filter(importacao=batch).select_related('professor'))
+        existentes=set(ConferenciaAnoLetivo.objects.filter(ano=ano).values_list('professor_id','turma','componente'))
+        novos=[]
+        for r in atribuicoes:
+            chave=(r.professor_id,r.turma,r.componente)
+            if chave not in existentes:
+                novos.append(ConferenciaAnoLetivo(professor_id=r.professor_id,ano=ano,turma=r.turma,componente=r.componente))
+                existentes.add(chave)
+        if novos:
+            ConferenciaAnoLetivo.objects.bulk_create(novos,ignore_conflicts=True,batch_size=500)
+    rows=ConferenciaAnoLetivo.objects.filter(ano=ano).select_related('professor').order_by('professor__nome','turma','componente')
+    if q: rows=rows.filter(Q(professor__nome__icontains=q)|Q(professor__matricula__icontains=q))
+    if turma: rows=rows.filter(turma__icontains=turma)
+    if componente: rows=rows.filter(componente__icontains=componente)
+    counts={'total':rows.count(),'concluido':rows.filter(bimestre_1__in=['OK','NAO_APLICA'],bimestre_2__in=['OK','NAO_APLICA'],bimestre_3__in=['OK','NAO_APLICA'],bimestre_4__in=['OK','NAO_APLICA']).count(),'pendente':rows.filter(Q(bimestre_1='PENDENTE')|Q(bimestre_2='PENDENTE')|Q(bimestre_3='PENDENTE')|Q(bimestre_4='PENDENTE')).count(),'nao_conferido':rows.filter(Q(bimestre_1='NAO_CONFERIDO')|Q(bimestre_2='NAO_CONFERIDO')|Q(bimestre_3='NAO_CONFERIDO')|Q(bimestre_4='NAO_CONFERIDO')).count()}
+    counts['percentual_concluido']=round(counts['concluido']*100/counts['total']) if counts['total'] else 0
+    turmas=ConferenciaAnoLetivo.objects.filter(ano=ano).values_list('turma',flat=True).distinct().order_by('turma')
+    componentes=ConferenciaAnoLetivo.objects.filter(ano=ano).values_list('componente',flat=True).distinct().order_by('componente')
+    pagina=Paginator(rows,40).get_page(request.GET.get('page'))
+    return render(request,'monitoramento_diario/conferencia_ano.html',{'rows':pagina.object_list,'page_obj':pagina,'ano':ano,'q':q,'turma':turma,'componente':componente,'turmas':turmas,'componentes':componentes,'counts':counts,'choices':ConferenciaAnoLetivo.BIMESTRE_CHOICES})
+
+@login_required
+@require_POST
+def salvar_conferencia_ano(request, pk):
+    if not coordenacao(request.user): return HttpResponseForbidden('Acesso restrito à coordenação.')
+    row=get_object_or_404(ConferenciaAnoLetivo,pk=pk)
+    for field in ['bimestre_1','bimestre_2','bimestre_3','bimestre_4']:
+        value=request.POST.get(field,'NAO_CONFERIDO')
+        if value in dict(ConferenciaAnoLetivo.BIMESTRE_CHOICES): setattr(row,field,value)
+    row.observacao=request.POST.get('observacao','').strip(); row.conferido_por=request.user; row.save()
+    messages.success(request,'Conferência atualizada.')
+    return redirect(request.META.get('HTTP_REFERER','monitoramento_diario:conferencia_ano'))
+
+
+@login_required
+@require_POST
+def corrigir_matricula_professor(request, pk):
+    if not coordenacao(request.user): return HttpResponseForbidden('Acesso restrito à coordenação.')
+    with transaction.atomic():
+        professor=get_object_or_404(ProfessorMonitorado.objects.select_for_update(),pk=pk)
+        matricula=''.join(ch for ch in request.POST.get('matricula','').strip() if ch.isalnum())
+        if not matricula:
+            messages.error(request,'Informe a matrícula funcional para concluir a correção.')
+            return redirect('monitoramento_diario:professor_detalhe',pk=pk)
+        if PreCadastroProfessor.objects.filter(matricula=matricula,status__in=['PENDENTE','EM_ANALISE']).exclude(professor=professor).exists():
+            messages.error(request,'Há outro pré-cadastro em análise com esta matrícula. Revise-o antes de concluir a correção.')
+            return redirect('monitoramento_diario:professor_detalhe',pk=pk)
+        existente=ProfessorMonitorado.objects.select_for_update().filter(matricula=matricula).exclude(pk=pk).first()
+        if existente:
+            # Reaproveita o registro importado que já possui a matrícula; preserva vínculo e histórico.
+            if professor.usuario_id and not existente.usuario_id:
+                usuario_transferir=professor.usuario
+                professor.usuario=None; professor.save(update_fields=['usuario','atualizado_em'])
+                existente.usuario=usuario_transferir; existente.save(update_fields=['usuario','atualizado_em'])
+            elif professor.usuario_id and existente.usuario_id:
+                messages.error(request,'A matrícula já pertence a um professor com conta vinculada. A coordenação deve revisar os cadastros antes de mesclar.')
+                return redirect('monitoramento_diario:professor_detalhe',pk=pk)
+            # Preserva atribuições e respectivos acompanhamentos/históricos.
+            professor.atribuicoes.update(professor=existente)
+            professor.pre_cadastros.update(professor=existente,matricula=matricula)
+            professor.notas_coord.update(professor=existente)
+            # Mescla conferências sem sobrescrever validações já feitas no destino.
+            for conf in professor.conferencias_ano.all():
+                destino=ConferenciaAnoLetivo.objects.filter(professor=existente,ano=conf.ano,turma=conf.turma,componente=conf.componente).first()
+                if destino:
+                    for field in ['bimestre_1','bimestre_2','bimestre_3','bimestre_4']:
+                        if getattr(destino,field)=='NAO_CONFERIDO' and getattr(conf,field)!='NAO_CONFERIDO':
+                            setattr(destino,field,getattr(conf,field))
+                    if conf.observacao:
+                        destino.observacao=(destino.observacao+'\n'+conf.observacao).strip()
+                    destino.save()
+                    conf.delete()
+                else:
+                    conf.professor=existente; conf.save(update_fields=['professor'])
+            professor.delete()
+            alvo=existente
+        else:
+            professor.matricula=matricula
+            professor.save(update_fields=['matricula','atualizado_em'])
+            professor.pre_cadastros.update(matricula=matricula)
+            alvo=professor
+    if alvo.usuario and alvo.usuario.email:
+        email_professor_evento(alvo.usuario.email, 'Matrícula funcional atualizada — Monitoramento GerEdu', f'''Olá, {alvo.nome}.
+
+A coordenação atualizou seu vínculo funcional no Monitoramento GerEdu. Matrícula registrada: {alvo.matricula}.
+
+Seus registros e atribuições foram preservados/associados conforme a atualização.
+
+GerEdu''')
+    messages.success(request,'Matrícula corrigida e vínculo atualizado. Reimporte a planilha se ainda houver atribuições a associar.')
+    return redirect('monitoramento_diario:professor_detalhe',pk=alvo.pk)
+
+
+@login_required
+@require_POST
+def disparar_alerta_professores_validados(request):
+    if not coordenacao(request.user): return HttpResponseForbidden('Acesso restrito à coordenação.')
+    assunto=request.POST.get('assunto','').strip() or 'Comunicado da coordenação — Monitoramento GerEdu'
+    mensagem=request.POST.get('mensagem','').strip()
+    if not mensagem:
+        messages.error(request,'Digite a mensagem do alerta antes de disparar.')
+        return redirect('monitoramento_diario:pre_cadastros')
+    cadastros=PreCadastroProfessor.objects.filter(status='APROVADO',professor__usuario__isnull=False).select_related('professor__usuario').order_by('first_name','last_name')
+    destinatarios=[]
+    vistos=set()
+    for c in cadastros:
+        email=(c.email or c.professor.usuario.email or '').strip()
+        if email and email.lower() not in vistos:
+            vistos.add(email.lower()); destinatarios.append((c,email))
+    enviados=0; falhas=0
+    for cadastro,email in destinatarios:
+        if email_professor_evento(email,assunto,mensagem+'\n\nCoordenação — GerEdu',cadastro=cadastro,evento='ALERTA_COORDENACAO'):
+            enviados+=1
+        else:
+            falhas+=1
+    messages.success(request,f'Alerta processado: {enviados} enviado(s), {falhas} falha(s), de {len(destinatarios)} destinatário(s). Consulte o histórico de e-mails para detalhes.')
+    return redirect('monitoramento_diario:pre_cadastros')
+
+@login_required
+def configuracao_email_monitoramento(request):
+    if not (request.user.is_superuser or request.user.pode_gerenciar_usuarios): return HttpResponseForbidden('Acesso restrito à administração.')
+    cfg=ConfigEmailMonitoramento.atual() or ConfigEmailMonitoramento()
+    if request.method=='POST':
+        cfg.provedor=request.POST.get('provedor','SMTP').strip().upper()
+        if cfg.provedor not in ('SMTP','RESEND_API'): cfg.provedor='SMTP'
+        cfg.email_remetente=request.POST.get('email_remetente','').strip()
+        cfg.usuario_smtp=request.POST.get('usuario_smtp','').strip()
+        cfg.host=request.POST.get('host','smtp.gmail.com').strip() or 'smtp.gmail.com'
+        try: cfg.porta=int(request.POST.get('porta','587'))
+        except ValueError: cfg.porta=587
+        cfg.usar_tls=request.POST.get('usar_tls')=='on'
+        senha=request.POST.get('senha_smtp','').strip()
+        api_key=request.POST.get('chave_api','').strip()
+        if senha: cfg.definir_senha(senha)
+        if api_key: cfg.definir_chave_api(api_key)
+        cfg.save()
+        messages.success(request,'Configuração salva. Senhas e chave API são criptografadas; deixe os campos de segredo vazios para manter as credenciais atuais.')
+        return redirect('monitoramento_diario:configuracao_email')
+    return render(request,'monitoramento_diario/configuracao_email.html',{'cfg':cfg,'senha_configurada':bool(cfg.senha_smtp_criptografada),'api_configurada':bool(cfg.chave_api_criptografada)})
+
+@login_required
+def historico_emails_monitoramento(request):
+    if not (request.user.is_superuser or request.user.pode_gerenciar_usuarios or coordenacao(request.user)):
+        return HttpResponseForbidden('Acesso restrito à administração/coordenação.')
+    logs=EmailNotificacaoMonitoramento.objects.select_related('cadastro').all()
+    filtro=request.GET.get('status','')
+    if filtro=='enviado': logs=logs.filter(enviado=True)
+    elif filtro=='falha': logs=logs.filter(enviado=False)
+    busca=request.GET.get('q','').strip()
+    if busca: logs=logs.filter(Q(destinatario__icontains=busca)|Q(assunto__icontains=busca)|Q(erro__icontains=busca)|Q(evento__icontains=busca))
+    page=Paginator(logs,40).get_page(request.GET.get('page'))
+    return render(request,'monitoramento_diario/historico_emails.html',{'logs':page,'status':filtro,'q':busca})
+
+@login_required
+@require_POST
+def reenviar_email_monitoramento(request, pk):
+    if not (request.user.is_superuser or request.user.pode_gerenciar_usuarios or coordenacao(request.user)):
+        return HttpResponseForbidden('Acesso restrito à administração/coordenação.')
+    original=get_object_or_404(EmailNotificacaoMonitoramento,pk=pk)
+    if original.enviado:
+        messages.warning(request,'Este e-mail já está registrado como enviado. Para evitar duplicidade, não é possível reenviá-lo por este histórico.')
+    elif not original.mensagem:
+        messages.error(request,'Este registro não possui conteúdo armazenado para reenvio. Faça um novo envio pelo módulo correspondente.')
+    else:
+        ok=email_professor_evento(original.destinatario, original.assunto, original.mensagem, cadastro=original.cadastro, evento=f'REENVIO_{original.evento}'[:60])
+        if ok: messages.success(request,f'Reenvio confirmado para {original.destinatario}.')
+        else: messages.error(request,f'Reenvio falhou para {original.destinatario}. Consulte o novo registro de falha.')
+    return redirect('monitoramento_diario:historico_emails')
+
+@login_required
+@require_POST
+def testar_configuracao_email(request):
+    if not (request.user.is_superuser or request.user.pode_gerenciar_usuarios): return HttpResponseForbidden('Acesso restrito à administração.')
+    cfg=ConfigEmailMonitoramento.atual()
+    remetente=(cfg.email_remetente if cfg else '') or settings.DEFAULT_FROM_EMAIL
+    if cfg and cfg.provedor=='RESEND_API':
+        if not remetente or not cfg.obter_chave_api(): messages.error(request,'Configure o remetente e a chave API Resend antes de testar.')
+        else:
+            ok=email_professor_evento(remetente,'Teste de configuração Resend API — GerEdu',f'Teste API HTTPS realizado em {timezone.localtime():%d/%m/%Y %H:%M:%S}.',evento='TESTE_RESEND_API')
+            if ok: messages.success(request,'Teste da API Resend aceito. Consulte o histórico de envios.')
+            else: messages.error(request,'Teste Resend falhou. Consulte o histórico para o diagnóstico.')
+    else:
+        tem_usuario=(cfg.usuario_smtp if cfg else '') or settings.EMAIL_HOST_USER
+        tem_senha=(cfg.obter_senha() if cfg and cfg.senha_smtp_criptografada else '') or settings.EMAIL_HOST_PASSWORD
+        if not remetente or not tem_usuario or not tem_senha: messages.error(request,'Preencha remetente, usuário e senha SMTP, ou configure credenciais no ambiente.')
+        else:
+            ok=email_professor_evento(remetente,'Teste de configuração SMTP — GerEdu',f'Teste SMTP realizado em {timezone.localtime():%d/%m/%Y %H:%M:%S}.',evento='TESTE_SMTP')
+            if ok: messages.success(request,f'Teste SMTP enviado para {remetente}. Consulte o histórico.')
+            else: messages.error(request,'Teste SMTP falhou. Consulte o histórico para o diagnóstico técnico.')
+    return redirect('monitoramento_diario:configuracao_email')
+
+@login_required
+def chat(request):
+    if request.user.perfil=='MONITORAMENTO' and not getattr(request.user,'monitoramento_professor',None): return HttpResponseForbidden('Conta sem vínculo monitorado.')
+    ChatPresenca.objects.get_or_create(usuario=request.user)
+    contacts=User.objects.filter(is_active=True).exclude(pk=request.user.pk).order_by('first_name','last_name','username')
+    presence={p.usuario_id:p for p in ChatPresenca.objects.filter(usuario__in=contacts)}
+    contacts_status=[]
+    for u in contacts:
+        p=presence.get(u.id) or ChatPresenca.objects.create(usuario=u,status='OFFLINE')
+        if p.status=='DISPONIVEL' and p.ultima_atividade and (timezone.now()-p.ultima_atividade).total_seconds()>300:
+            p.status='OFFLINE'; p.save(update_fields=['status','atualizado_em'])
+        contacts_status.append((u,p))
+    return render(request,'monitoramento_diario/chat.html',{'contacts':contacts_status,'my_presence':request.user.chat_presenca})
+
+@login_required
+@require_POST
+def chat_status(request):
+    status=request.POST.get('status')
+    if status not in dict(ChatPresenca.STATUS): return JsonResponse({'ok':False,'error':'Status inválido'},status=400)
+    presence,_=ChatPresenca.objects.get_or_create(usuario=request.user)
+    presence.status=status; presence.ultima_atividade=timezone.now() if status!='OFFLINE' else presence.ultima_atividade; presence.save()
+    return JsonResponse({'ok':True,'status':status})
+
+@login_required
+@require_POST
+def chat_heartbeat(request):
+    presence,_=ChatPresenca.objects.get_or_create(usuario=request.user)
+    now=timezone.now()
+    active=request.POST.get('atividade') in ('1','true','True')
+    # Heartbeats passivos não mantêm usuários indefinidamente online.
+    # Interação recente reativa Offline/Ausente para Disponível.
+    if active:
+        presence.status='DISPONIVEL'
+        presence.ultima_atividade=now
+        presence.save(update_fields=['status','ultima_atividade','atualizado_em'])
+    else:
+        presence.save(update_fields=['atualizado_em'])
+    return JsonResponse({'ok':True,'status':presence.status})
+
+@login_required
+def chat_status_lista(request):
+    """Lista contatos com presença e ordenação por atividade/conversa recente."""
+    now=timezone.now()
+    active_users=User.objects.filter(is_active=True).exclude(pk=request.user.pk)
+
+    # Cria presenças ausentes em lote, evitando um get_or_create por usuário.
+    existing_ids=set(ChatPresenca.objects.filter(usuario__in=active_users).values_list('usuario_id',flat=True))
+    missing=[ChatPresenca(usuario_id=u_id,status='OFFLINE') for u_id in active_users.values_list('id',flat=True) if u_id not in existing_ids]
+    if missing:
+        ChatPresenca.objects.bulk_create(missing,ignore_conflicts=True)
+
+    presences={p.usuario_id:p for p in ChatPresenca.objects.select_related('usuario').filter(usuario__in=active_users)}
+    unread_rows=ChatMensagem.objects.filter(destinatario=request.user,lida_em__isnull=True).values('remetente_id').annotate(total=Count('id'))
+    unread_counts={row['remetente_id']:row['total'] for row in unread_rows}
+
+    # Subqueries recuperam a última mensagem de cada contato em uma consulta,
+    # evitando consulta individual por usuário.
+    latest=ChatMensagem.objects.filter(
+        Q(remetente=request.user,destinatario=OuterRef('pk')) |
+        Q(remetente=OuterRef('pk'),destinatario=request.user)
+    ).order_by('-enviada_em')
+    users=active_users.annotate(
+        last_message_at=Subquery(latest.values('enviada_em')[:1]),
+        last_message_from=Subquery(latest.values('remetente_id')[:1]),
+    )
+    result=[]
+    for u in users:
+        p=presences.get(u.id)
+        status=p.status if p else 'OFFLINE'
+        last_activity=p.ultima_atividade if p else None
+        # Qualquer sessão ativa com heartbeat recente aparece como online.
+        if status=='DISPONIVEL' and (not last_activity or (now-last_activity).total_seconds()>90):
+            status='OFFLINE'
+        unread=unread_counts.get(u.id,0)
+        last_at=u.last_message_at
+        result.append({
+            'id':u.id,'status':status,'name':u.get_full_name() or u.username,
+            'unread':unread,'last_message_at':last_at.isoformat() if last_at else None,
+            'last_message_from':u.last_message_from,
+            '_sort_timestamp':last_at.timestamp() if last_at else 0,
+        })
+    # Disponíveis primeiro; dentro do status, mensagens recentes e não lidas.
+    priority={'DISPONIVEL':0,'AUSENTE':1,'OFFLINE':2}
+    result.sort(key=lambda x:(priority.get(x['status'],3),-x['_sort_timestamp'],-x['unread']))
+    for item in result: item.pop('_sort_timestamp',None)
+    mine=ChatPresenca.objects.filter(usuario=request.user).first()
+    return JsonResponse({'contacts':result,'my_status':mine.status if mine else 'OFFLINE'})
+
+@login_required
+def chat_conversa(request, user_id):
+    other=get_object_or_404(User,is_active=True,pk=user_id)
+    if other.pk==request.user.pk: return JsonResponse({'ok':False},status=400)
+    msgs=ChatMensagem.objects.filter(Q(remetente=request.user,destinatario=other)|Q(remetente=other,destinatario=request.user))
+    # Marcar recebidas como lidas antes de construir a resposta.
+    msgs.filter(remetente=other,lida_em__isnull=True).update(lida_em=timezone.now())
+    since_id=request.GET.get('since_id')
+    if since_id and since_id.isdigit():
+        recent=list(msgs.filter(pk__gt=int(since_id)).order_by('pk')[:100])
+    else:
+        recent=list(msgs.order_by('-enviada_em','-pk')[:100]); recent.reverse()
+    data=[{'id':m.id,'from':m.remetente_id,'text':m.texto,'time':m.enviada_em.strftime('%H:%M'),'read':bool(m.lida_em)} for m in recent]
+    # Recibos de leitura atualizados são enviados incrementalmente, sem recarregar
+    # toda a conversa a cada polling.
+    read_updates=list(msgs.filter(remetente=request.user,lida_em__isnull=False).order_by('-pk').values_list('pk',flat=True)[:100])
+    return JsonResponse({'messages':data,'read_updates':read_updates,'other':other.get_full_name() or other.username})
+
+@login_required
+@require_POST
+def chat_enviar(request,user_id):
+    other=get_object_or_404(User,is_active=True,pk=user_id)
+    texto=request.POST.get('texto','').strip()
+    if not texto: return JsonResponse({'ok':False,'error':'Mensagem vazia'},status=400)
+    if len(texto)>4000: return JsonResponse({'ok':False,'error':'Mensagem muito longa'},status=400)
+    msg=ChatMensagem.objects.create(remetente=request.user,destinatario=other,texto=texto)
+    return JsonResponse({'ok':True,'id':msg.id})
+
+def _normalizar_nome_monitoramento(nome):
+    import unicodedata
+    return ' '.join(unicodedata.normalize('NFKD',str(nome or '')).encode('ascii','ignore').decode().lower().split())
+
+@login_required
+@require_POST
+def importar_alertas_campos_csv(request):
+    if not coordenacao(request.user): return HttpResponseForbidden('Acesso restrito à coordenação.')
+    arquivo=request.FILES.get('arquivo_csv')
+    if not arquivo or not arquivo.name.lower().endswith('.csv'):
+        messages.error(request,'Selecione o arquivo CSV de lançamentos do Diário Eletrônico.')
+        return redirect('monitoramento_diario:importar')
+    import csv, io, logging
+    logger=logging.getLogger(__name__)
+    try:
+        raw=arquivo.read().decode('utf-8-sig')
+        reader=csv.DictReader(io.StringIO(raw))
+        required={'Professor atribuído','Turma','Componente','Dias Sem Lançamento'}
+        if not reader.fieldnames or not required.issubset(set(reader.fieldnames)):
+            raise ValueError('CSV não contém as colunas necessárias: Professor atribuído, Turma, Componente e Dias Sem Lançamento.')
+        total=sum(1 for row in reader if any((v or '').strip() for v in row.values()))
+        if total==0: raise ValueError('O arquivo não contém linhas de dados.')
+        batch=ImportacaoAlertaCSV.objects.create(arquivo_nome=arquivo.name,importado_por=request.user,total_linhas=total,status='PENDENTE',csv_bruto=raw)
+        messages.success(request,f'Arquivo recebido e validado: {total} linhas. O processamento foi separado em lotes para evitar timeout do servidor.')
+        return redirect('monitoramento_diario:monitoramento_csv')
+    except Exception as exc:
+        logger.exception('Falha no recebimento do CSV de monitoramento')
+        messages.error(request,f'Upload não concluído: {exc}')
+        return redirect('monitoramento_diario:importar')
+
+@login_required
+@require_POST
+def processar_lote_monitoramento_csv(request, pk):
+    if not coordenacao(request.user):
+        return HttpResponseForbidden('Acesso restrito à coordenação.')
+
+    import csv, io, hashlib, logging
+    from django.db import transaction
+    logger = logging.getLogger(__name__)
+
+    try:
+        # Todo o lote é atômico: se qualquer linha falhar, nenhuma linha/alerta
+        # parcial do lote fica gravada e o cursor permanece no início do lote.
+        with transaction.atomic():
+            batch = get_object_or_404(ImportacaoAlertaCSV.objects.select_for_update(), pk=pk)
+            if batch.status == 'CONCLUIDA':
+                messages.info(request, 'Esta importação já foi concluída.')
+                return redirect('monitoramento_diario:monitoramento_csv')
+
+            reader = csv.DictReader(io.StringIO(batch.csv_bruto or ''))
+            data_rows = [r for r in reader if any((v or '').strip() for v in r.values())]
+            start = max(0, int(batch.cursor_processamento or 0))
+            chunk = data_rows[start:start + 50]
+
+            if not chunk:
+                batch.status = 'CONCLUIDA'
+                batch.processado_em = timezone.now()
+                batch.csv_bruto = ''
+                batch.erro_processamento = ''
+                batch.save(update_fields=['status', 'processado_em', 'csv_bruto', 'erro_processamento'])
+                messages.success(request, 'Importação concluída.')
+                return redirect('monitoramento_diario:monitoramento_csv')
+
+            professores = {}
+            ambiguos = set()
+            for prof in ProfessorMonitorado.objects.all():
+                key = _normalizar_nome_monitoramento(prof.nome)
+                if key in professores:
+                    ambiguos.add(key)
+                else:
+                    professores[key] = prof
+
+            rows_to_create = []
+            new_alerts = 0
+            linked = no_link = ambiguous_count = 0
+            # Recuperação idempotente: linhas já registradas neste lote são ignoradas.
+            origin_numbers = [start + i + 2 for i in range(len(chunk))]
+            already = set(LinhaMonitoramentoCSV.objects.filter(
+                importacao=batch, linha_origem__in=origin_numbers
+            ).values_list('linha_origem', flat=True))
+
+            for offset, row in enumerate(chunk, start=start + 1):
+                if offset + 1 in already:
+                    continue
+                nome = (row.get('Professor atribuído') or '').strip()
+                key = _normalizar_nome_monitoramento(nome)
+                prof = professores.get(key)
+                vinc = 'VINCULADO' if prof and key not in ambiguos else ('AMBIGUO' if key in ambiguos else 'NAO_VINCULADO')
+                linked += vinc == 'VINCULADO'
+                no_link += vinc == 'NAO_VINCULADO'
+                ambiguous_count += vinc == 'AMBIGUO'
+
+                escola = (row.get('Escola') or '').strip()
+                etapa = (row.get('Etapa') or '').strip()
+                turno = (row.get('Turno') or '').strip()
+                turma = (row.get('Turma') or '').strip()
+                comp = (row.get('Componente') or '').strip()
+                last = (row.get('Data do Último Lançamento') or '').strip()
+                days_raw = (row.get('Dias Sem Lançamento') or '').strip()
+                pe = (row.get('Possui estudante elegível Pé de Meia?') or '').strip().upper()
+                try:
+                    days = int(float(days_raw.replace(',', '.')))
+                except (ValueError, TypeError):
+                    days = None
+
+                alerts = []
+                missing = []
+                for label, value in [('Escola', escola), ('Etapa', etapa), ('Turno', turno),
+                                    ('Turma', turma), ('Componente', comp), ('Professor atribuído', nome),
+                                    ('Data do Último Lançamento', last), ('Dias Sem Lançamento', days_raw)]:
+                    if not value:
+                        missing.append(label)
+                if missing:
+                    alerts.append(('ATENCAO', 'Dados do diário precisam de conferência',
+                                  'Campos ausentes: ' + ', '.join(missing) + '. Confira a atribuição no Diário Eletrônico.'))
+                if days is not None:
+                    if days >= 30:
+                        alerts.append(('URGENTE', 'Diário sem lançamento há 30 dias ou mais',
+                                      f'{turma} · {comp}: {days} dias sem lançamento. Último lançamento: {last or "não informado"}. Regularize e confira.'))
+                    elif days >= 15:
+                        alerts.append(('ATENCAO', 'Diário sem lançamento há 15 dias ou mais',
+                                      f'{turma} · {comp}: {days} dias sem lançamento. Verifique os lançamentos.'))
+                    elif days >= 7:
+                        alerts.append(('INFO', 'Acompanhamento de lançamentos',
+                                      f'{turma} · {comp}: {days} dias sem lançamento.'))
+                if pe in ('SIM', 'S', 'TRUE', '1', 'YES'):
+                    alerts.append(('INFO', 'Turma com estudante elegível ao Pé de Meia',
+                                  f'{turma} · {comp}: confira e mantenha atualizados os registros necessários.'))
+
+                created = 0
+                if prof and vinc == 'VINCULADO':
+                    context = f'{escola}|{etapa}|{turno}|{turma}|{comp}|{last}|{pe}'
+                    for level, title, msg in alerts:
+                        sig = hashlib.sha256((_normalizar_nome_monitoramento(context) + '|' + level + '|' + title + '|' + _normalizar_nome_monitoramento(msg)).encode()).hexdigest()
+                        alert, was_created = AlertaCampoDiario.objects.get_or_create(
+                            professor=prof, assinatura=sig,
+                            defaults={'importacao_csv': batch, 'escola': escola, 'etapa': etapa,
+                                     'turno': turno, 'turma': turma, 'componente': comp,
+                                     'ultimo_lancamento': last, 'dias_sem_lancamento': days,
+                                     'pe_de_meia': pe, 'nivel': level, 'titulo': title, 'mensagem': msg}
+                        )
+                        if was_created:
+                            created += 1
+                            new_alerts += 1
+                        elif alert.importacao_csv_id is None:
+                            alert.importacao_csv = batch
+                            alert.save(update_fields=['importacao_csv'])
+
+                notif = 'CRIADA' if created else ('ATUALIZADA' if prof and vinc == 'VINCULADO' and alerts else ('SEM_ALERTA' if prof and vinc == 'VINCULADO' else ('AMBIGUO' if vinc == 'AMBIGUO' else 'SEM_VINCULO')))
+                nivel = 'URGENTE' if days is not None and days >= 30 else ('ATENCAO' if (days is not None and days >= 15) or missing else ('INFO' if (days is not None and days >= 7) or pe in ('SIM', 'S', 'TRUE', '1', 'YES') else ''))
+                detail = 'Correspondência exata pelo nome normalizado' if vinc == 'VINCULADO' else ('Nome duplicado; vínculo automático bloqueado' if vinc == 'AMBIGUO' else 'Professor não localizado no cadastro')
+                rows_to_create.append(LinhaMonitoramentoCSV(
+                    importacao=batch, linha_origem=offset + 1, escola=escola, etapa=etapa,
+                    turno=turno, turma=turma, componente=comp, professor_nome=nome,
+                    professor=prof if vinc == 'VINCULADO' else None,
+                    data_ultimo_lancamento=last, dias_sem_lancamento=days, pe_de_meia=pe,
+                    status_vinculo=vinc, status_notificacao=notif,
+                    alertas_gerados=len(alerts) if vinc == 'VINCULADO' else 0,
+                    nivel_alerta=nivel, detalhe_vinculo=detail
+                ))
+
+            if rows_to_create:
+                LinhaMonitoramentoCSV.objects.bulk_create(rows_to_create, ignore_conflicts=True)
+            batch.cursor_processamento = min(start + len(chunk), len(data_rows))
+            batch.total_vinculados += linked
+            batch.total_nao_vinculados += no_link
+            batch.total_ambiguos += ambiguous_count
+            batch.total_alertas_novos += new_alerts
+            batch.status = 'PROCESSANDO' if batch.cursor_processamento < len(data_rows) else 'CONCLUIDA'
+            batch.erro_processamento = ''
+            if batch.status == 'CONCLUIDA':
+                batch.processado_em = timezone.now()
+                batch.csv_bruto = ''
+            batch.save(update_fields=['cursor_processamento', 'total_vinculados', 'total_nao_vinculados',
+                                    'total_ambiguos', 'total_alertas_novos', 'status',
+                                    'processado_em', 'csv_bruto', 'erro_processamento'])
+            messages.success(request, f'Lote processado: {batch.cursor_processamento}/{batch.total_linhas} linhas. ' + ('Importação concluída.' if batch.status == 'CONCLUIDA' else 'Clique em Processar próximo lote para continuar.'))
+
+    except Exception as exc:
+        logger.exception('Falha no processamento do lote CSV %s', pk)
+        # O bloco atômico já reverteu os registros parciais; cursor não avança.
+        ImportacaoAlertaCSV.objects.filter(pk=pk).update(status='ERRO', erro_processamento=str(exc))
+        messages.error(request, 'Falha ao processar o lote. Nenhuma alteração parcial foi mantida. O lote pode ser tentado novamente; consulte os logs técnicos.')
+    return redirect('monitoramento_diario:monitoramento_csv')
+
+@login_required
+def monitoramento_csv(request):
+    if not coordenacao(request.user): return HttpResponseForbidden('Acesso restrito à coordenação.')
+    batch=ImportacaoAlertaCSV.objects.order_by('-importado_em').first()
+    rows=LinhaMonitoramentoCSV.objects.select_related('professor','importacao')
+    if batch and request.GET.get('historico')!='todos': rows=rows.filter(importacao=batch)
+    q=request.GET.get('q','').strip(); turno=request.GET.get('turno','').strip(); turma=request.GET.get('turma','').strip(); vinculo=request.GET.get('vinculo','').strip(); notif=request.GET.get('notificacao','').strip(); nivel=request.GET.get('nivel','').strip()
+    if q: rows=rows.filter(Q(professor_nome__icontains=q)|Q(professor__nome__icontains=q)|Q(componente__icontains=q)|Q(escola__icontains=q))
+    if turno: rows=rows.filter(turno__icontains=turno)
+    if turma: rows=rows.filter(turma__icontains=turma)
+    if vinculo: rows=rows.filter(status_vinculo=vinculo)
+    if notif: rows=rows.filter(status_notificacao=notif)
+    if nivel: rows=rows.filter(nivel_alerta=nivel)
+    total=rows.count(); linked=rows.filter(status_vinculo='VINCULADO').count(); no_link=rows.filter(status_vinculo='NAO_VINCULADO').count(); ambiguous=rows.filter(status_vinculo='AMBIGUO').count()
+    paginator=Paginator(rows,50); page=paginator.get_page(request.GET.get('page') or 1)
+    opts= LinhaMonitoramentoCSV.objects.filter(importacao=batch) if batch else LinhaMonitoramentoCSV.objects.none()
+    return render(request,'monitoramento_diario/monitoramento_csv.html',{'batch':batch,'rows':page,'page':page,'total':total,'linked':linked,'no_link':no_link,'ambiguous':ambiguous,'new_alerts':rows.aggregate(total=Count('alertas_gerados'))['total'] if False else rows.aggregate(total=Count('id'))['total'],'q':q,'turno':turno,'turma':turma,'vinculo':vinculo,'notif':notif,'nivel':nivel,'turnos':opts.values_list('turno',flat=True).distinct().order_by('turno'),'turmas':opts.values_list('turma',flat=True).distinct().order_by('turma'),'imports':ImportacaoAlertaCSV.objects.all()[:12]})
+
+@login_required
+def exportar_monitoramento_csv(request):
+    if not coordenacao(request.user): return HttpResponseForbidden('Acesso restrito à coordenação.')
+    import csv
+    from django.http import HttpResponse
+    qs=LinhaMonitoramentoCSV.objects.select_related('professor','importacao')
+    for field,param in [('professor_nome','q'),('turno','turno'),('turma','turma'),('status_vinculo','vinculo'),('status_notificacao','notificacao'),('nivel_alerta','nivel')]:
+        val=request.GET.get(param,'').strip()
+        if val:
+            qs=qs.filter(**({f'{field}__icontains':val} if field in ('professor_nome','turno','turma') else {field:val}))
+    if request.GET.get('q'):
+        q=request.GET.get('q').strip(); qs=qs.filter(Q(professor_nome__icontains=q)|Q(professor__nome__icontains=q)|Q(componente__icontains=q)|Q(escola__icontains=q))
+    if request.GET.get('historico')!='todos':
+        latest=ImportacaoAlertaCSV.objects.order_by('-importado_em').first()
+        qs=qs.filter(importacao=latest) if latest else qs.none()
+    response=HttpResponse(content_type='text/csv; charset=utf-8-sig'); response['Content-Disposition']='attachment; filename="geredu_monitoramento_diario_professores.csv"'
+    writer=csv.writer(response,delimiter=';'); writer.writerow(['Importação','Linha','Professor na planilha','Professor vinculado','Escola','Etapa','Turno','Turma','Componente','Último lançamento','Dias sem lançamento','Pé de Meia','Vínculo','Status notificação interna','Alertas','Nível','Diagnóstico'])
+    for r in qs:
+        writer.writerow([r.importacao.arquivo_nome,r.linha_origem,r.professor_nome,r.professor.nome if r.professor else '',r.escola,r.etapa,r.turno,r.turma,r.componente,r.data_ultimo_lancamento,r.dias_sem_lancamento,r.pe_de_meia,r.get_status_vinculo_display(),r.get_status_notificacao_display(),r.alertas_gerados,r.nivel_alerta,r.detalhe_vinculo])
+    return response
+

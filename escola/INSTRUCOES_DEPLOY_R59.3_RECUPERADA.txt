@@ -1,0 +1,7 @@
+R59.3 RECUPERADA — INSTRUÇÕES
+
+Este pacote é baseado na R59.2 integral. Use o ZIP completo para substituir o código implantado.
+
+Foi removida a pasta geredu_work/ (cópia de trabalho com migrations conflitantes), mantendo o projeto Django raiz. Correções CSV e consulta individual do professor foram reaplicadas. Não há migration nova.
+
+Não execute makemigrations --merge no Railway. Se o conflito persistir após deploy, confirme Root Directory/Build configuration do Railway apontando para a raiz do projeto (onde está manage.py), pois este pacote não contém mais geredu_work/.

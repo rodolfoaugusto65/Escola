@@ -1,0 +1,8 @@
+GEREDU R51
+
+- Cadastro e validação aceitam matrícula funcional não presente na planilha/importação atual.
+- Professor é criado sem atribuições importadas, preservando a informação de que não há dados de diário para análise.
+- Configuração de e-mail SMTP no gerenciamento do sistema: remetente, usuário, senha de aplicativo, host, porta e TLS.
+- Senha SMTP armazenada criptografada com chave derivada de SECRET_KEY; não é exibida novamente.
+- Botão de disparo de alerta coletivo para professores validados, com confirmação e auditoria por destinatário.
+- Preservação dos fluxos existentes e do histórico.

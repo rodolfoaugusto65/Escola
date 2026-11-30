@@ -1,0 +1,14 @@
+GerEdu R54 — envio de e-mails via API HTTPS
+
+Causa do Errno 101: Railway Hobby bloqueia saída SMTP. A R54 permite configurar Resend API HTTPS como provedor.
+
+1. Faça backup do código e banco.
+2. Aplique patch R54 sobre R53 ou use pacote completo. Preserve .env.
+3. Execute: python manage.py migrate
+4. Administração > Gerenciamento de e-mail > Provedor: Resend API (HTTPS).
+5. Cadastre remetente de domínio verificado e chave API Resend; salvar.
+6. Use o teste do provedor e consulte o histórico.
+
+IMPORTANTE: domínio de remetente precisa estar verificado no provedor. O endereço institucional edu.mt.gov.br pode requerer autorização e DNS; não se pode enviar de um domínio não verificado. Não coloque credenciais no código/Git. SMTP permanece para ambientes com SMTP liberado.
+
+Testes de integração Django e envio real devem ser feitos em homologação; não há credencial API configurada neste pacote.

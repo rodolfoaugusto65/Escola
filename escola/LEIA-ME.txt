@@ -1,0 +1,18 @@
+HOTFIX URGENTE — GEREDU R29
+
+Corrige o crash:
+AttributeError: module 'busca_ativa.views' has no attribute 'dashboard_busca_ativa'
+
+Extraia na raiz do projeto Django (pasta que contém manage.py), substituindo:
+busca_ativa/views.py
+
+A correção cria uma view de compatibilidade dashboard_busca_ativa(request)
+que encaminha para painel(request). Não altera models, migrations ou banco.
+
+Depois execute:
+python manage.py check
+
+Se passar, commit e push:
+git add busca_ativa/views.py
+git commit -m "Hotfix R29 restaura endpoint dashboard da Busca Ativa"
+git push origin main

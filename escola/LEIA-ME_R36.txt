@@ -1,0 +1,37 @@
+GEREDU — ATUALIZAÇÃO R36
+Data: 26/11/2026
+
+1. Monitoramento do Diário Eletrônico
+   - Módulo integrado ao GerEdu.
+   - Importação da planilha inicial e de novos arquivos XLSX.
+   - Filtros de professor, matrícula, turma, turno, componente e situação.
+   - Painel e detalhamento para coordenação.
+   - Histórico de importações preservado.
+   - Identificação de inconsistências verificáveis e acompanhamento de status.
+
+2. Pré-cadastro e perfil de professor
+   - Pré-cadastro público, sem criação direta de usuário.
+   - Matrícula conferida contra a planilha atual e CPF validado.
+   - Coordenação analisa, aprova, rejeita, suspende ou reativa.
+   - A aprovação cria/ativa conta com perfil MONITORAMENTO.
+   - Perfil restrito ao próprio monitoramento; middleware impede acesso a outros módulos.
+
+3. Carga inicial
+   - Planilha incluída no módulo: monitoramento_diario/data/monitoramento_inicial.xlsx.
+   - 328 registros e 39 professores identificados.
+   - A fonte não traz percentual individual; não é feito cálculo de 75% sem base.
+   - Comando: python manage.py carregar_monitoramento_inicial
+
+4. Duende e animações
+   - Diagnóstico: a regra antiga de movimento reduzido desativava todas as animações enquanto moedas/brilhos ficavam com opacidade zero, tornando-os invisíveis em algumas configurações/navegadores.
+   - Animações de moedas/brilhos acionadas de forma explícita.
+   - Compatibilidade com prefers-reduced-motion: os elementos continuam visíveis de forma estática.
+   - Fallback visual leve caso WebGL ou Three.js não carregue.
+   - ResizeObserver com alternativa de resize tradicional.
+   - Renderização 3D com sombras desativadas para reduzir falhas/carga em GPUs e navegadores limitados.
+
+5. Preservação e cautelas
+   - Alterações aditivas; módulos atuais não foram removidos.
+   - Importações e acompanhamentos possuem histórico.
+   - Antes de deploy, faça backup do banco e teste migrations em ambiente de homologação.
+   - Após migrations, a carga inicial é executada de forma idempotente no comando de deploy configurado.

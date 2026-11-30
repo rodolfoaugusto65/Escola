@@ -1,0 +1,11 @@
+GEREDU R47 — CORREÇÃO DE MATRÍCULA E DESEMPENHO
+
+- Matrícula funcional pode ser inserida/corrigida em cadastro pendente ou aprovado.
+- Unificação de professor quando a matrícula corrigida já existe, preservando atribuições, notas e conferências; bloqueia conflito entre duas contas vinculadas.
+- Campo matrícula visível na revisão de cadastro aprovado.
+- Professores importados sem acesso permanecem visíveis na tela de pré-cadastros, para revisão/correção mesmo quando um pré-cadastro é removido.
+- Chat com envio otimista, busca incremental de mensagens e polling reduzido.
+- Mascote 3D limitado a aproximadamente 15 FPS e pausa quando a aba fica oculta.
+- Preservação de dados e funcionalidades existentes.
+
+Validação: compileall e node --check; testes Django e navegador não disponíveis neste ambiente.

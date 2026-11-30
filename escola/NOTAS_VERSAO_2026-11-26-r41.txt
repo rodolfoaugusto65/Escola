@@ -1,0 +1,11 @@
+GEREDU R41 — 26/11/2026
+
+- Removida a entrada Chat da barra lateral; mantido o acesso de conversas no atalho superior junto ao menu do usuário.
+- Cadastro de professor redesenhado sem navegação lateral específica, com seções de identificação, contato, foto e senha, layout responsivo e pré-visualização de foto.
+- Foto de identificação opcional adicionada ao pré-cadastro (upload de imagem).
+- Painel individual da coordenação e painel do professor refinados com cartões, hierarquia visual, cabeçalho de perfil e tabela adaptada para telas pequenas.
+- Foto do pré-cadastro exibida no cabeçalho do monitoramento individual quando disponível.
+- Preservadas regras de acesso e dados anteriores; alteração aditiva.
+
+Aplicação: backup; atualizar arquivos; executar python manage.py migrate; verificar MEDIA/storage de upload de imagens; testar cadastro e monitoramento em homologação.
+Validação do pacote: compileall e verificações de templates/arquivos. Testes Django e browser real não executados neste ambiente.

@@ -1,0 +1,52 @@
+GEREDU R38 — 26/11/2026
+
+MELHORIAS
+
+1. CHAT INTEGRADO
+- Chat flutuante global, visível durante o uso do GerEdu.
+- Lista de contatos com status Disponível, Ausente e Offline.
+- Indicador de mensagens não lidas.
+- Conversa pode ser minimizada, restaurada, maximizada e fechada.
+- Layout adaptado para celular.
+
+2. MONITORAMENTO DA COORDENAÇÃO
+- Painel individual em cartões para cada professor.
+- Score, atribuições, acesso e alertas mais fáceis de identificar.
+- Alerta persistente para matrícula funcional ausente, mesmo após novas importações.
+- Tela de pré-cadastros mais enxuta: ações principais visíveis; CPF, telefone, observações e histórico ficam em detalhes recolhidos.
+
+3. PORTAL DO PROFESSOR
+- Melhor adaptação ao celular, incluindo cartões no lugar da tabela horizontal.
+- Mostra atribuições, lançamento indicado, percentual das atribuições com lançamento indicado, atribuições vigentes sem lançamento, score, data/arquivo da importação e alertas específicos por turma e componente.
+- O percentual mostrado é calculado apenas sobre as atribuições importadas; não representa percentual oficial de 75%.
+
+4. FECHAMENTO DO ANO
+- Redesenhado em cartões individuais por professor, turma e componente.
+- Quatro controles bimestrais, observação e salvamento por item.
+- Resumo de concluídos, pendências, não conferidos e progresso do filtro.
+- Layout responsivo.
+
+5. MATRÍCULA FUNCIONAL OPCIONAL
+- O pré-cadastro pode ser enviado sem matrícula.
+- Coordenação pode aprovar um cadastro provisório.
+- O sistema gera alerta para matrícula pendente.
+- A coordenação pode corrigir a matrícula posteriormente e, quando possível, mesclar o cadastro provisório com o registro já importado, preservando atribuições, notas e conferências.
+
+6. DUENDE
+- Fallback animado em CSS visível desde o carregamento, mesmo quando WebGL, Three.js ou CDN falham.
+- Quando o 3D é carregado com sucesso, o canvas passa a ser exibido.
+
+INSTALAÇÃO
+
+1. Faça backup do banco e do código atual.
+2. Extraia o pacote completo R38, ou o patch R38 sobre a pasta existente Escola.
+3. Preserve as variáveis de ambiente e o arquivo .env existente.
+4. No diretório do projeto (Escola), execute:
+
+   python manage.py migrate
+
+5. Reinicie o servidor ou faça o deploy.
+
+VALIDAÇÃO
+
+A sintaxe Python foi compilada e os scripts JavaScript passaram na verificação sintática. Os testes Django, execução das migrações em banco real e testes visuais em Chrome/Edge/Firefox/Opera GX e dispositivos móveis não foram executados neste ambiente, pois Django não está instalado. Recomenda-se homologar antes do deploy de produção.

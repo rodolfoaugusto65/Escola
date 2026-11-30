@@ -1,0 +1,26 @@
+GEREDU R45 — 26/11/2026
+
+CHAT
+- Contatos online e ausentes aparecem em primeiro lugar.
+- Usuários que enviaram a mensagem mais recente aparecem em uma seção "Mensagens recentes" no topo.
+- Usuários offline sem mensagem recente ficam ocultos em um grupo recolhido "Offline · quantidade".
+- Ao pesquisar, o grupo Offline é aberto para facilitar encontrar qualquer contato.
+
+CADASTRO E VALIDAÇÃO DE PROFESSORES
+- Coordenação pode abrir detalhes e editar nome, sobrenome, CPF, e-mail, telefone e foto antes de validar.
+- Matrícula funcional pode ser corrigida/inserida no pré-cadastro pendente ou em análise.
+- Correções ficam registradas no histórico.
+- Cadastro aprovado continua usando a rotina própria de correção/mesclagem de matrícula para preservar atribuições e históricos.
+
+FOTOS DE PERFIL
+- Usuário pode enviar/atualizar foto no formulário de seus próprios dados.
+- Coordenação pode adicionar/alterar foto na criação e edição de usuários.
+- Foto aparece no avatar superior quando disponível.
+- Foto do pré-cadastro é transferida para a conta do usuário quando o cadastro é aprovado.
+
+MIGRAÇÕES
+- usuarios: 0005_usuario_foto
+- monitoramento_diario: 0015_publicar_atualizacao_r45
+
+Preservação: alterações aditivas. Não remove dados existentes.
+TXT de atualização publicado no menu de atualizações do sistema após migrate.

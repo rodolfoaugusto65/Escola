@@ -1,0 +1,10 @@
+GEREDU R59.1 — CORREÇÃO DE DEPLOY (27/11/2026)
+
+Corrige o erro Django models.E034 no índice da LinhaMonitoramentoCSV.
+O nome do índice foi reduzido para mon_csv_imp_turn_turma_idx (<=30 caracteres),
+no models.py e na migration 0031. Não altera dados, regras ou funcionalidades.
+
+Aplicar os arquivos atualizados e executar deploy. Como a migration 0031 ainda
+não foi aplicada devido ao SystemCheckError, a correção mantém o nome consistente
+entre modelo e migration. Se ela já tiver sido aplicada em algum ambiente,
+verifique o estado das migrations antes de reaplicar.

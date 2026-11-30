@@ -1,0 +1,20 @@
+GEREDU — R60.1.3
+Data: 30/11/2026
+
+CORREÇÕES
+- Processamento CSV por lotes tornou-se transacional: um erro reverte todo o lote e não deixa linhas/alertas parciais.
+- Cursor só avança após o lote ser gravado com sucesso.
+- Recuperação/idempotência: linhas já registradas no mesmo lote e origem são ignoradas ao tentar novamente.
+- Reprocessamento de lote em status ERRO permitido; status e mensagem de erro são limpos no sucesso.
+- Erros exibidos ao usuário ficam genéricos; detalhes técnicos são registrados no log.
+- Paginação usa get_page com fallback para página 1, inclusive page=0 ou parâmetros inválidos.
+- DEBUG passa a ser False por padrão e é forçado False quando detectado ambiente Railway/produção, evitando páginas de traceback expostas.
+
+VALIDAÇÃO
+- Compileall realizado nesta entrega.
+- Teste automatizado incluído para processar 51 linhas em dois lotes (50 + 1), confirmando cursor e conclusão.
+- Testes Django completos precisam ser executados no ambiente local do usuário, pois Django não está instalado neste ambiente de preparação.
+
+ESCOPO
+- Correções isoladas na rotina de importação CSV, paginação e configuração de DEBUG.
+- Nenhuma alteração intencional em regras de vínculo, critérios de alertas, permissões ou demais funcionalidades.

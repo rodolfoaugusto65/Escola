@@ -1,0 +1,35 @@
+GerEdu R44 — 26/11/2026
+
+MELHORIAS DE DESEMPENHO E CHAT
+
+1. Presença do chat
+- Heartbeat ajustado para 20 segundos.
+- Usuários com atividade recente (interação no sistema nos últimos 90 segundos) passam automaticamente para Disponível.
+- Usuários sem atividade recente deixam de ser considerados Disponíveis após 90 segundos.
+- Status Ausente continua sendo uma opção manual, mas atividade recente reativa Disponível.
+
+2. Lista de conversas
+- Contatos Disponíveis aparecem primeiro, seguidos de Ausentes e Offline.
+- Conversas com mensagens mais recentes aparecem primeiro dentro de cada grupo de presença.
+- Contatos com mensagens não lidas recebem prioridade quando a data da última mensagem empata.
+- A lista do chat flutuante e a página independente usam a ordenação retornada pelo sistema.
+
+3. Menos consultas e polling
+- Consulta de presença: 45 segundos (antes 25 segundos no dock).
+- Atualização de mensagens abertas: 6 segundos (antes 4 segundos no dock).
+- Heartbeat: 20 segundos.
+- Consulta de comunicado pendente: 45 segundos (antes 10 segundos).
+- Presenças faltantes são criadas em lote, evitando um get_or_create por contato.
+- Consulta de última mensagem usa subqueries, evitando consultas individuais por contato.
+- Índice adicional para mensagens recebidas: destinatário, remetente e data.
+
+4. Fechamento do ano letivo
+- Checklist sincronizado por criação em lote, evitando get_or_create individual a cada abertura.
+- Tela paginada com 40 registros por página, mantendo filtros e contadores do filtro completo.
+
+OBSERVAÇÃO
+- As mudanças são aditivas e preservam os dados e recursos anteriores.
+- A migration 0014 cria o índice adicional de mensagens.
+- A migration 0015 publica este comunicado.
+- Faça backup antes de atualizar. Teste em homologação antes de produção.
+- O ambiente de preparação não tem Django instalado; testes de runtime e banco não foram executados.

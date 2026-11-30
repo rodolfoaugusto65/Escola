@@ -1,0 +1,15 @@
+VERSAO: 2026.11.26-r36
+TITULO: Monitoramento do Diário Eletrônico e compatibilidade do duende
+TEXTO:
+- Novo módulo Monitoramento do Diário Eletrônico integrado ao GerEdu, sem substituir funcionalidades existentes.
+- Importação da planilha inicial, filtros por professor, matrícula, turma, turno, componente e situação.
+- Histórico de importações preservado; a importação atual é identificada sem apagar versões anteriores.
+- Painel da coordenação com registros, atribuições vigentes, lançamentos ausentes e alertas de inconsistência.
+- Detalhamento individual de atribuições e registros de acompanhamento de providências.
+- Pré-cadastro de professores com validação de CPF e matrícula na base atual.
+- Aprovação, ativação, rejeição, suspensão e reativação sob controle da coordenação.
+- Novo perfil Professor(a) — Monitoramento: acesso exclusivo ao portal próprio, sem acesso aos módulos gerais ou aos dados de outros professores.
+- Histórico de alterações no acompanhamento de inconsistências.
+- A planilha inicial contém 328 registros e 39 professores; não traz percentual individual explícito. O sistema não calcula ou inventa o indicador de 75% sem fonte suficiente.
+- Duende: diagnóstico da falha — a regra antiga de movimento reduzido desativava todas as animações enquanto moedas/brilhos ficavam com opacidade zero, tornando-os invisíveis em algumas configurações/navegadores. Corrigido com animação explícita e versão estática acessível; fallback visual quando WebGL/Three.js falha e redimensionamento compatível com navegadores sem ResizeObserver.
+- Preservação: mudanças aditivas, importações e histórico mantidos.

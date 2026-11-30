@@ -1,0 +1,23 @@
+GEREDU R50 — NOTIFICAÇÃO E AUDITORIA DE E-MAIL DE ATIVAÇÃO
+Data: 26/11/2026
+
+O fluxo de aprovação do pré-cadastro envia uma confirmação ao endereço informado pelo professor. A R50 registra cada tentativa de envio (destinatário, evento, assunto, sucesso e erro), permitindo à administração verificar falhas no Django Admin em “Registros de envio de e-mail do monitoramento”.
+
+Na lista de pré-cadastros, contas aprovadas possuem botão “Reenviar e-mail de ativação”. O reenvio só é permitido para cadastro aprovado e conta vinculada.
+
+CONFIGURAÇÃO SMTP (Railway e ambiente local):
+- EMAIL_HOST_USER: endereço Gmail remetente
+- EMAIL_HOST_PASSWORD: senha de app Gmail (não a senha normal da conta)
+- EMAIL_PORT: opcional, padrão 587
+- EMAIL_USE_TLS: opcional, padrão true
+- EMAIL_TIMEOUT: opcional, padrão 15 segundos
+
+O sistema só informa “enviado” quando o backend SMTP confirma a operação. Isso não garante que o e-mail foi entregue à caixa de entrada (pode haver filtro/spam). Se SMTP não estiver configurado ou falhar, a aprovação continua, a coordenação recebe aviso e a tentativa/erro fica registrada.
+
+Aplicação:
+1. Backup do código e banco.
+2. Aplicar pacote completo ou patch sobre R49.
+3. Configurar as variáveis SMTP no Railway (ou .env local).
+4. Executar: python manage.py migrate
+5. Reiniciar/redeploy.
+6. Aprovar um cadastro de teste e consultar o registro de e-mail no Django Admin.

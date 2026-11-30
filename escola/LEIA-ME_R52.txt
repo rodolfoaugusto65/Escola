@@ -1,0 +1,7 @@
+GerEdu R52 — correção emergencial do alerta coletivo
+
+Corrige TypeError no botão de disparo de alertas: a função email_professor_evento recebe o argumento evento, e a view agora utiliza evento=ALERTA_COORDENACAO.
+
+Aplicar sobre a R51. Faça backup antes. Preserve .env e demais configurações. Execute python manage.py migrate e reinicie/redeploy.
+
+Não há mudança estrutural de banco. O comunicado de atualização é publicado pela migration 0025. Teste real de SMTP depende das credenciais do ambiente.

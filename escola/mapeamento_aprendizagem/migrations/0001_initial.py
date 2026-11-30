@@ -16,8 +16,8 @@ class Migration(migrations.Migration):
             fields=[
                 ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
                 ("ano_letivo", models.PositiveSmallIntegerField(db_index=True)),
-                ("paede", models.CharField(blank=True, default="", max_length=30)),
-                ("situacao", models.CharField(choices=[("Matriculado", "Matriculado"), ("Transferido", "Transferido"), ("Remanejado", "Remanejado"), ("Outro", "Outro")], default="Matriculado", max_length=40)),
+                ("paede", models.CharField(choices=[("SIM", "SIM"), ("NÃO", "NÃO")], default="NÃO", max_length=3)),
+                ("situacao", models.CharField(choices=[("Matriculado", "Matriculado"), ("Transferido", "Transferido")], default="Matriculado", max_length=20)),
                 ("professor_lp", models.CharField(blank=True, max_length=150)),
                 ("diagnostico_lp", models.CharField(blank=True, choices=[(f"Nível {i:02d}", f"Nível {i:02d}") for i in range(1, 6)], max_length=30)),
                 ("lp_b1", models.CharField(blank=True, choices=[(f"Nível {i:02d}", f"Nível {i:02d}") for i in range(1, 6)], max_length=30)),

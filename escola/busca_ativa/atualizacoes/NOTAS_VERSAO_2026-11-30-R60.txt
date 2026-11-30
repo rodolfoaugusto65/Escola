@@ -1,0 +1,2 @@
+GerEdu R60 — 30/11/2026
+Consolidação de correções: importação CSV de monitoramento em lotes, resolução de conflitos de migrations, alinhamento dos campos Usuario e preservação dos índices de chat. Validação Django e testes locais ainda pendentes.

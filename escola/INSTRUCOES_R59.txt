@@ -1,0 +1,14 @@
+GEREDU R59 — INSTALAÇÃO
+
+1) Faça backup do código atual e do banco de dados.
+2) Para atualização incremental, extraia GerEdu_R59_Patch.zip sobre o projeto atual, mantendo a estrutura de pastas.
+3) Para substituição completa, use GerEdu_R59_Atualizado.zip; confira primeiro arquivos de configuração e variáveis de ambiente, sem sobrescrever segredos.
+4) No ambiente virtual e na pasta do projeto:
+   python manage.py check
+   python manage.py migrate
+5) Reinicie o serviço e abra Monitoramento Diário > Monitoramento segunda planilha.
+6) Importe o CSV SigEduca e confira os totais de vinculados, sem cadastro e ambíguos. Teste filtros e exportação.
+
+A rotina da segunda planilha registra notificações internas no GerEdu, não envia e-mail. Para comprovar e-mails, consulte o histórico de envios existente.
+
+VALIDAÇÃO DESTE PACOTE: arquivos Python compilados com sucesso (compileall). Não foi possível executar manage.py check/migrate neste ambiente, pois Django não está instalado. Antes de publicar em produção, execute os comandos acima e teste no ambiente de homologação.

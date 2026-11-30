@@ -1,0 +1,8 @@
+GEREDU R46 — HOTFIX DE MIGRAÇÕES
+
+Corrige conflito entre as migrações R44 e R45.
+A migração 0016 é uma merge migration sem operações de banco; une os dois ramos.
+A 0017 publica o aviso de atualização R46.
+
+Aplicação: backup -> atualizar arquivos -> python manage.py migrate -> reiniciar.
+Não remova nem marque migrações como aplicadas manualmente.

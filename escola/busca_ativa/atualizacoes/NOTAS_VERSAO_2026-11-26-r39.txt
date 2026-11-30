@@ -1,0 +1,14 @@
+GerEdu R39 — 26/11/2026
+
+Melhorias de interface do monitoramento e chat:
+- Chat agora possui acionador junto à barra superior do sistema, evitando sobreposição com o Duende.
+- Janela de chat pode ser minimizada, maximizada/restaurada, fechada e arrastada pelo cabeçalho em desktop.
+- No celular, o chat usa janela adaptada à tela e fica em posição inferior segura.
+- Monitoramento da coordenação dividido em abas: Dashboard, Professores e Registros/Filtros.
+- Dashboard é a aba inicial e apresenta indicadores resumidos e percentual real calculado de atribuições com lançamento indicado.
+- Todos os painéis individuais por professor ficam agrupados em uma única aba Professores.
+- A aba Registros concentra filtros, tabela e paginação.
+- Alterações aditivas, sem remoção das rotas anteriores.
+
+Aplicação: atualizar arquivos e executar python manage.py migrate (migração publica comunicado R39).
+Validação de runtime e testes visuais devem ser realizados em homologação, pois não foram executados neste ambiente.

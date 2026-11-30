@@ -1,0 +1,13 @@
+GerEdu R55 — Correção e diagnóstico do envio Resend API HTTPS
+
+- Adiciona User-Agent identificável do GerEdu às chamadas HTTPS da API Resend.
+- Adiciona Accept: application/json.
+- Ajusta timeout da chamada para 25 segundos.
+- Melhora o diagnóstico quando a API retorna HTTP 403 e código 1010.
+- Mantém histórico de tentativas e conteúdo para diagnóstico/reenvio.
+- Não implementa repetição automática de envio: isso evita duplicidade quando o resultado de uma requisição é ambíguo.
+- SMTP e demais funcionalidades não foram alterados.
+
+IMPORTANTE: a chave API mostrada anteriormente em captura de tela deve ser revogada no Resend e substituída por uma nova. A nova chave deve ser inserida diretamente no GerEdu, nunca compartilhada no chat ou em arquivos públicos.
+
+Aplicação: atualizar arquivos, executar python manage.py migrate e realizar um teste de envio. O teste real de rede/provedor depende da configuração válida, do domínio/remetente autorizado e da conectividade do ambiente de produção.

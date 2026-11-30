@@ -1,0 +1,19 @@
+GEREDU R60 — PACOTE COMPLETO
+
+1. Faça backup da pasta atual e do banco de dados.
+2. Extraia este pacote para uma pasta NOVA, não sobre a pasta de produção.
+3. Compare os arquivos e confirme que a pasta contém manage.py e escola/settings.py.
+4. Ative seu ambiente virtual e instale dependências: pip install -r requirements.txt.
+5. Execute:
+   python -m compileall -q .
+   python manage.py check
+   python manage.py makemigrations --check --dry-run
+   python manage.py showmigrations
+6. Execute os testes que forem aplicáveis.
+7. Antes de migrate, confirme o plano e faça backup do banco. Não aplique migrations em produção sem validação.
+8. Este ZIP não contém .git. Para publicação, use sua pasta Git atual e confira cuidadosamente git status/diff.
+9. O commit R60 informado pelo usuário foi criado na branch recuperacao-r59.2; git push origin main respondeu Everything up-to-date porque não estava enviando essa branch. Após validar, publique a branch com:
+   git push origin recuperacao-r59.2
+   Depois abra PR/merge para main (não force push).
+
+AVISO: credenciais R2 foram removidas deste pacote; rotacione as credenciais expostas antes de qualquer publicação.

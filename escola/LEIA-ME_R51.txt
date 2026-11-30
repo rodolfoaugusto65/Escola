@@ -1,0 +1,9 @@
+GEREDU R51 — APLICAÇÃO
+1. Backup do projeto e banco.
+2. Aplicar patch sobre R50 ou usar pacote completo.
+3. Preservar .env.
+4. Executar python manage.py migrate.
+5. Em Administração > Monitoramento, abrir Configuração de e-mail e cadastrar remetente, usuário SMTP, senha de aplicativo, host, porta e TLS.
+6. Testar envio de aprovação/reenvio e, para alerta coletivo, usar o botão na tela Pré-cadastros.
+
+Segurança: senha SMTP é criptografada no banco usando chave derivada de SECRET_KEY. Não altere SECRET_KEY após configurar sem planejar reconfiguração da senha.

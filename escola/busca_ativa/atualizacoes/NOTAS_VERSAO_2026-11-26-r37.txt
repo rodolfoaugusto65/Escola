@@ -1,0 +1,18 @@
+VERSAO: 2026.11.26-r37
+TITULO: Monitoramento ampliado, chat, fechamento anual e duende compatível
+TEXTO:
+
+Esta atualização amplia o Monitoramento do Diário Eletrônico no GerEdu:
+
+- Painel da coordenação com índice de consistência por professor e orientações/notas individuais.
+- Notas podem ser vinculadas a turma/componente; opção de enviar também por e-mail, quando o professor possui e-mail cadastrado e SMTP está configurado.
+- Ao aprovar um pré-cadastro, o sistema tenta enviar e-mail simples de confirmação de ativação. Falhas de SMTP não desfazem a ativação e são informadas à coordenação.
+- Portal do professor mais didático: cartões, índice explicável, alertas por turma/componente, ação sugerida e notas da coordenação.
+- Índice de consistência (0 a 100), calculado a partir das atribuições e inconsistências verificáveis. Não é percentual oficial de aulas lançadas.
+- Novo módulo de conferência/fechamento do ano letivo, com checklist de 4 bimestres por professor, turma e componente. Os status são confirmados manualmente pela coordenação; não são presumidos automaticamente.
+- Chat interno para usuários ativos, mensagens diretas, status Disponível/Ausente/Offline e presença com expiração de atividade.
+- Revisão da animação do duende: moedas/brilhos acionados por Web Animations API, camada visual corrigida, efeito de fallback e tratamento de preferência de movimento reduzido. A animação 3D continua dependente da disponibilidade do Three.js/WebGL; se não carregar, o fallback visual permanece.
+
+Preservação: todas as alterações são aditivas. Histórico de importações e acompanhamentos existentes é mantido. Nenhum módulo preexistente é removido.
+
+Validação nesta entrega: compilação sintática Python concluída; validação Django e teste visual em navegadores não executados neste ambiente por ausência da dependência Django e de navegadores de teste instalados.

@@ -1,0 +1,23 @@
+GEREDU R60 — CONSOLIDAÇÃO E ESTABILIZAÇÃO
+Data: 30/11/2026
+
+CORREÇÕES INCLUÍDAS
+- Resolvido o conflito de merge em monitoramento_diario/views.py, mantendo a importação CSV em lotes de 50 registros.
+- Upload CSV lê UTF-8-SIG, valida cabeçalhos e preserva o conteúdo bruto para processamento em lotes.
+- Logging de falhas de upload e processamento.
+- Mantida deduplicação de alertas por assinatura e registro de histórico.
+- Criada migration de merge usuarios 0006, reunindo as branches 0003_usuario_perfil_monitoramento e 0005_usuario_foto.
+- Criada migration usuarios 0007 para alinhar estado do campo perfil e verbose_name do campo foto ao modelo atual.
+- Modelo ChatMensagem mantém os dois índices históricos (remetente/destinatário e destinatário/remetente), evitando remoção automática do índice criado em 0014.
+
+VALIDAÇÃO REALIZADA NESTE PACOTE
+- Revisão estática dos conflitos e migrations.
+- Compilação Python será verificada no pacote.
+- Django check, makemigrations --check, testes e execução de migrations não foram executados neste ambiente porque Django e dependências do projeto não estão instalados.
+- Portanto, R60 ainda precisa de validação local completa antes de deploy.
+
+SEGURANÇA
+- Foi encontrado um arquivo com credenciais Cloudflare R2 (APi de tokens.txt). Esse arquivo foi removido/redigido do pacote completo.
+- Rotacione/revogue imediatamente a chave e o token R2 que estavam no arquivo.
+- Não publique histórico Git contendo essas credenciais; se o repositório já as expôs, será necessária limpeza do histórico e rotação.
+- .git não está incluído neste pacote.

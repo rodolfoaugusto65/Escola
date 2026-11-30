@@ -1,0 +1,16 @@
+GEREDU R43 — 26/11/2026
+
+CORREÇÃO CRÍTICA
+- Corrigida a estrutura/formatacao do template do monitoramento individual de professor para evitar TemplateSyntaxError ao abrir /monitoramento-diario/professor/<id>/.
+- Separadas as tags condicionais de HTML na área de alertas e acompanhamento para reduzir ambiguidades de leitura/manutenção.
+- Mantidas as funcionalidades de resumo, orientações, atribuições, status e histórico.
+
+APLICAÇÃO
+1. Backup do código e banco.
+2. Aplicar pacote completo ou patch.
+3. Executar: python manage.py migrate
+4. Reiniciar o servidor.
+
+VALIDAÇÃO
+- Revisão de sintaxe de template por inspeção e verificação de delimitadores.
+- Django runtime e testes funcionais não executados neste ambiente (Django indisponível e sem acesso de rede para instalar).

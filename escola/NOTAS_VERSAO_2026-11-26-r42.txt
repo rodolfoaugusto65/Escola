@@ -1,0 +1,40 @@
+GEREDU R42 — 26/11/2026
+
+1. MONITORAMENTO — IDENTIFICAÇÃO DE TURMA
+- Exibição da série/etapa junto da letra da turma, como 7ºA.
+- Usa o campo EtapaEducacenso da planilha e mantém a letra/turma original.
+- Painel individual e tabela de monitoramento passam a apresentar o identificador completo.
+
+2. PAINEL INDIVIDUAL
+- Navegação rápida por Resumo, Orientações e Atribuições.
+- Melhor hierarquia visual, hover discreto, cabeçalho, cartões e tabela.
+- Na tela pequena, registros continuam adaptados em cartões com rótulos.
+
+3. CHAT
+- Notificação de novas mensagens via Notification API do navegador, quando o usuário autoriza.
+- O atalho superior solicita permissão apenas após interação do usuário.
+- Mensagens enviadas mostram duas marcas cinzas (entregue) e duas azuis (lida) com base no estado de leitura retornado pelo servidor.
+- Notificações não são garantidas se o navegador/sistema bloquear permissão ou estiver fechado.
+
+4. E-MAILS DE EVENTO DO PRÉ-CADASTRO
+- E-mail ao receber pré-cadastro.
+- E-mail quando encaminhado para análise ou rejeitado.
+- E-mail de aprovação/ativação.
+- E-mail em suspensão e correção de matrícula funcional.
+- O envio depende de SMTP configurado. Falha no e-mail não cancela a operação de cadastro/ativação.
+
+PRESERVAÇÃO
+- Sem alterações no esquema de dados do monitoramento; migration R42 apenas publica comunicado de atualização.
+- Mantidas as regras de acesso e os históricos existentes.
+
+INSTALAÇÃO
+1. Backup de código e banco.
+2. Aplicar arquivos R42.
+3. Preservar .env e configurações de SMTP.
+4. Executar: python manage.py migrate
+5. Testar em homologação: turma completa, painel individual, chat em dois usuários, notificações e e-mails.
+
+VALIDAÇÃO DE PREPARAÇÃO
+- Python compileall: aprovado.
+- JavaScript node --check: aprovado.
+- Testes Django e validação visual de navegador: não executados neste ambiente.

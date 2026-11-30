@@ -1,0 +1,15 @@
+GEREDU R60.1.4 — APLICAÇÃO
+
+1. Faça backup da pasta atual e do banco de dados antes de aplicar.
+2. Esta atualização melhora as telas de acompanhamento do professor e da coordenação.
+3. Não cria migrations.
+4. Valide localmente:
+   python manage.py check
+   python manage.py makemigrations --check --dry-run
+   python manage.py test monitoramento_diario usuarios
+5. Confira o painel do professor: métricas, avisos, filtros e detalhamento por turma/componente.
+6. Confira o painel da coordenação: filtros de professor e nova fila de acompanhamento.
+7. Na fila, teste salvar status/observação de uma inconsistência e confirme que o histórico permanece registrado.
+8. Depois da validação, publique na branch main e faça deploy no Railway.
+
+Preserve a importação atual e os dados já processados. Esta atualização de interface não exige reimportar planilhas.

@@ -1,0 +1,23 @@
+GEREDU R60.1 — CORREÇÕES FINAIS E PACOTE CONSOLIDADO
+Data: 30/11/2026
+
+Correções incluídas:
+- Usuários podem ser criados sem sobrenome informado; o campo recebe string vazia.
+- E-mail de usuário passou a ser opcional (NULL), mantendo unicidade para e-mails preenchidos.
+- Normalização de e-mails vazios/espaços em branco para NULL no save do usuário.
+- Migration 0008 normaliza registros existentes e altera o campo email para blank=True/null=True/unique=True.
+- Migration Busca Ativa 0023 publica o comunicado R60.1 no sistema, com confirmação de leitura.
+- Testes corrigidos para recarregar o objeto da importação após a segunda importação (a instância em memória não reflete atualização no banco).
+- Testes de renderização usam storage estático simples, sem exigir collectstatic/manifest no ambiente de testes.
+- Teste SMTP força backend SMTP e credenciais vazias para testar corretamente o caso sem configuração.
+- Mock do Resend API configurado como contexto HTTP real, para validar status/headers.
+- Mantidas as correções R60 de importação CSV em lotes de 50 linhas, logging e decorators de segurança.
+- Mantidas as migrations R60 de monitoramento_diario e a união das branches de usuarios.
+
+VALIDAÇÃO REALIZADA NESTA PREPARAÇÃO:
+- Compilação sintática dos arquivos Python: será registrada no pacote após validação.
+- Verificação Django, makemigrations e testes automatizados: não executados porque Django não está instalado e o ambiente não possui acesso à internet para instalar dependências.
+- Banco de dados e deploy Railway: não acessados/realizados.
+
+IMPORTANTE:
+Este pacote contém código e migrations completos para upload. Antes de promover a produção, a plataforma deve executar collectstatic e migrate conforme o processo de deploy. Faça backup do banco e confirme o estado das migrations no Railway antes de executar migrations em produção.

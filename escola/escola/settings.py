@@ -14,7 +14,10 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 SECRET_KEY = os.environ.get("SECRET_KEY", "dev-secret-key")
 
-DEBUG = os.environ.get("DEBUG", "True") == "True"
+DEBUG = os.environ.get("DEBUG", "False") == "True"
+# Railway/producao nunca exibe traceback detalhado, mesmo se DEBUG estiver setado indevidamente.
+if os.environ.get("RAILWAY_ENVIRONMENT") or os.environ.get("RAILWAY_PUBLIC_DOMAIN"):
+    DEBUG = False
 
 ALLOWED_HOSTS = [
     os.environ.get("RAILWAY_PUBLIC_DOMAIN", ""),
@@ -64,6 +67,8 @@ INSTALLED_APPS = [
     "conselho",
     "busca_ativa",
     "acompanhamento_avaliacoes",
+    "mapeamento_aprendizagem",
+    "monitoramento_diario",
 ]
 
 
@@ -79,6 +84,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "monitoramento_diario.middleware.RestricaoProfessorMonitoramento",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -206,8 +212,9 @@ FOTO_PADRAO_ALUNO = "img/aluno_sem_foto.png"
 
 EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
 EMAIL_HOST = "smtp.gmail.com"
-EMAIL_PORT = 587
-EMAIL_USE_TLS = True
+EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
+EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "true").lower() == "true"
+EMAIL_TIMEOUT = int(os.environ.get("EMAIL_TIMEOUT", "15"))
 
 EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER")
 EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD")
@@ -219,39 +226,50 @@ DEFAULT_FROM_EMAIL = EMAIL_HOST_USER
 # CLOUDFARE R2 STORAGE
 # ==================================================
 
-AWS_ACCESS_KEY_ID = os.getenv("AWS_ACCESS_KEY_ID")
-AWS_SECRET_ACCESS_KEY = os.getenv("AWS_SECRET_ACCESS_KEY")
-
-AWS_STORAGE_BUCKET_NAME = os.getenv("AWS_STORAGE_BUCKET_NAME")
-
-AWS_S3_ENDPOINT_URL = os.getenv("AWS_S3_ENDPOINT_URL")
-
-AWS_S3_REGION_NAME = os.getenv("AWS_S3_REGION_NAME", "auto")
+# Credenciais do Cloudflare R2. Em desenvolvimento local, quando o R2 não
+# estiver configurado, os uploads usam MEDIA_ROOT (armazenamento local). Em
+# produção, a ausência de qualquer variável obrigatória interrompe a inicialização
+# para evitar que arquivos sejam gravados silenciosamente em disco efêmero.
+AWS_ACCESS_KEY_ID = (os.getenv("AWS_ACCESS_KEY_ID") or "").strip()
+AWS_SECRET_ACCESS_KEY = (os.getenv("AWS_SECRET_ACCESS_KEY") or "").strip()
+AWS_STORAGE_BUCKET_NAME = (os.getenv("AWS_STORAGE_BUCKET_NAME") or "").strip()
+AWS_S3_ENDPOINT_URL = (os.getenv("AWS_S3_ENDPOINT_URL") or "").strip()
+AWS_S3_REGION_NAME = (os.getenv("AWS_S3_REGION_NAME") or "auto").strip()
 
 AWS_S3_SIGNATURE_VERSION = "s3v4"
-
 AWS_DEFAULT_ACL = None
-
 AWS_QUERYSTRING_AUTH = True
 AWS_QUERYSTRING_EXPIRE = 3600
-
 AWS_S3_FILE_OVERWRITE = False
-
-# IMPORTANTE para R2
 AWS_S3_ADDRESSING_STYLE = "path"
-
 AWS_S3_VERIFY = True
 
-DEFAULT_FILE_STORAGE = "storages.backends.s3boto3.S3Boto3Storage"
+R2_CONFIGURADO = all((
+    AWS_ACCESS_KEY_ID,
+    AWS_SECRET_ACCESS_KEY,
+    AWS_STORAGE_BUCKET_NAME,
+    AWS_S3_ENDPOINT_URL,
+))
 
-# ==================================================
-# DJANGO 5+ STORAGE CONFIG
-# ==================================================
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "media"
+
+if R2_CONFIGURADO:
+    ARQUIVOS_BACKEND = "storages.backends.s3boto3.S3Boto3Storage"
+else:
+    if not DEBUG:
+        from django.core.exceptions import ImproperlyConfigured
+        raise ImproperlyConfigured(
+            "Cloudflare R2 não configurado. Defina AWS_ACCESS_KEY_ID, "
+            "AWS_SECRET_ACCESS_KEY, AWS_STORAGE_BUCKET_NAME e AWS_S3_ENDPOINT_URL."
+        )
+    # Fallback intencional apenas para desenvolvimento/testes locais.
+    ARQUIVOS_BACKEND = "django.core.files.storage.FileSystemStorage"
+
+DEFAULT_FILE_STORAGE = ARQUIVOS_BACKEND
 
 STORAGES = {
-    "default": {
-        "BACKEND": "storages.backends.s3boto3.S3Boto3Storage",
-    },
+    "default": {"BACKEND": ARQUIVOS_BACKEND},
     "staticfiles": {
         "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
     },

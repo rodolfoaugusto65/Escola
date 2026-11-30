@@ -1,0 +1,13 @@
+GerEdu — R60.1.2 — Correção da paginação do Monitoramento CSV
+Data: 30/11/2026
+
+Correções:
+- Corrigido o erro EmptyPage ao renderizar a primeira página do Monitoramento CSV.
+- Os controles Anterior/Próxima agora só calculam números de página quando a página correspondente existe; controles indisponíveis são renderizados como elementos desabilitados sem chamada ao paginator.
+- A view passa explicitamente página 1 como padrão e mantém get_page para normalizar valores inválidos, zero e páginas fora do intervalo.
+- Adicionado teste de regressão para page=1, page=0, página fora do intervalo e valor inválido, com 51 registros.
+
+Diagnóstico da produção:
+O processamento do lote POST redireciona para a tela CSV. O erro mostrado na captura ocorreu durante a renderização da tela de retorno, na avaliação de previous_page_number() para a página 1, que lança EmptyPage. Portanto, é provável que o lote tenha sido processado e o cursor avançado antes da página de retorno quebrar. Confirmar cursor/status na tela após deploy antes de reprocessar.
+
+Preservado: regras de vínculo, criação de alertas, tamanho de lote (50), filtros, histórico e permissões.

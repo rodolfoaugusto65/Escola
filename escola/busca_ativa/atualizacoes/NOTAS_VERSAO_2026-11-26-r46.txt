@@ -1,0 +1,22 @@
+GEREDU R46 — CORREÇÃO URGENTE DE MIGRAÇÕES
+Data: 26/11/2026
+
+Problema corrigido:
+As migrações 0015_publicar_atualizacao_r44 e 0015_publicar_atualizacao_r45
+foram criadas como ramos paralelos, causando Conflicting migrations detected
+e impedindo o container de iniciar.
+
+Correção:
+- Adicionada 0016_merge_r44_r45 com dependência de ambos os ramos.
+- A migração de união não altera tabelas nem dados.
+- Adicionada migração 0017 para publicar o comunicado R46.
+- Mantidas as migrações e funcionalidades R44 e R45.
+
+Aplicação:
+1. Faça backup do banco e do código.
+2. Aplique o patch R46 sobre R45 ou utilize o pacote completo.
+3. Execute python manage.py migrate.
+4. Reinicie o serviço.
+
+Observação: esta correção resolve o conflito estrutural da árvore de migrações.
+Testes de execução Django em banco real não foram realizados neste ambiente.

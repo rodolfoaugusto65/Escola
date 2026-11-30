@@ -1,0 +1,10 @@
+GEREDU R59.3 RECUPERADA — 27/11/2026
+
+Base: pacote integral R59.2.
+Correções reaplicadas: helper de normalização sem decorators; logging técnico da importação CSV; leitura CSV com delimiter explícito; dados da segunda planilha integrados à consulta individual do professor (Diário SigEduca).
+
+Correção estrutural de deploy: removida a pasta geredu_work/, que é uma cópia de trabalho/backup contendo migrations de usuarios conflitantes com o projeto raiz. A aplicação de produção é a estrutura raiz (manage.py, escola/, usuarios/, monitoramento_diario/). Nenhuma migration nova foi criada.
+
+Validação: pacote reconstruído a partir da R59.2; Python compilado nos arquivos alterados; estrutura de migrations raiz conferida; ZIP testado. manage.py check não executado em ambiente Django/Railway.
+
+Deploy: substitua o pacote inteiro, não faça merge manual de arquivos. Mantenha backup do ZIP anterior e do banco.

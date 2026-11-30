@@ -1,0 +1,20 @@
+GerEdu R53 — Melhorias de rastreamento de e-mail
+
+Esta atualização sobre a R52 adiciona:
+1. Histórico de envios acessível pelo menu Administração e Monitoramento.
+2. Filtros por sucesso/falha e busca por destinatário, assunto, evento ou erro.
+3. Diagnóstico técnico das falhas SMTP.
+4. Reenvio individual de mensagens que falharam, quando o conteúdo foi armazenado.
+5. Teste SMTP da configuração, enviando para o remetente configurado.
+
+Aplicação:
+- Backup do código e banco.
+- Aplicar o pacote R53 sobre R52 ou usar pacote completo.
+- Preservar .env e credenciais externas.
+- Executar: python manage.py migrate
+- Reiniciar/redeploy.
+- Abrir Administração > Configuração de e-mail, salvar a configuração e usar “Enviar teste SMTP”.
+- Consultar Administração/Monitoramento > Histórico de e-mails para o resultado e diagnóstico.
+
+A senha não é exibida. Se SMTP falhar, o registro contém o diagnóstico técnico retornado.
+Testes funcionais Django e SMTP real precisam ser realizados no ambiente de homologação/Railway.
