@@ -167,7 +167,7 @@ class ResendAPIR54Tests(TestCase):
         from monitoramento_diario.views import email_professor_evento
         cfg=ConfigEmailMonitoramento.objects.create(provedor='RESEND_API',email_remetente='sender@example.test')
         cfg.definir_chave_api('re_test_key'); cfg.save()
-        response=MagicMock(); response.status=200; response.read.return_value=b'{\"id\":\"test-id\"}'
+        response=MagicMock(); response.status=200; response.read.return_value=b'{"id":"test-id"}'; response.__enter__.return_value=response; response.__exit__.return_value=None
         with patch('urllib.request.urlopen',return_value=response) as mocked:
             self.assertTrue(email_professor_evento('recipient@example.test','Assunto','Mensagem',evento='TESTE_R54'))
         mocked.assert_called_once()

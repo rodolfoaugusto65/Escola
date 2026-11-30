@@ -1,0 +1,13 @@
+GEREDU R60.1.1 — AJUSTE DE VALIDAÇÃO
+Data: 30/11/2026
+
+Correção pontual:
+- Ajustado o mock do teste Resend API para simular corretamente a resposta HTTP como context manager, refletindo o uso de urllib.request.urlopen(...).
+- Nenhuma alteração no comportamento de produção da função de envio foi feita neste ajuste.
+
+Validação informada pelo ambiente local do usuário:
+- python manage.py check: aprovado.
+- makemigrations --check --dry-run: aprovado.
+- Testes monitoramento_diario usuarios: 16/17 aprovados; falha restante era na simulação de resposta HTTP do teste Resend.
+
+Após aplicar este ajuste, execute novamente os testes localmente. Django tests e deploy não foram executados nesta preparação.

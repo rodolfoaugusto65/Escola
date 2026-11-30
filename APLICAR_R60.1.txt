@@ -1,4 +1,6 @@
-GEREDU R60.1 — PACOTE COMPLETO
+GEREDU R60.1.1 — PACOTE COMPLETO
+
+Ajuste R60.1.1: corrigido o mock de resposta HTTP no teste Resend, para simular o context manager utilizado pelo urlopen. Nenhuma alteração no comportamento de produção do envio de e-mail.
 
 Este ZIP contém o projeto completo consolidado, com correções R60.1 aplicadas.
 Não é necessário copiar patches separados nem editar arquivos manualmente.
