@@ -1,3 +1,13 @@
+## R60.1 — 30/11/2026 — Correções finais da consolidação
+- E-mail do usuário opcional: string vazia/espaços normalizados para NULL, preservando unicidade de e-mails reais.
+- Manager de usuários permite sobrenome omitido.
+- Migration `usuarios/0008_email_opcional_unico.py` normaliza e altera o campo email.
+- Migration `busca_ativa/0023_publicar_atualizacao_r60_1.py` publica a nota R60.1 com confirmação de leitura no sistema.
+- Testes de importação recarregam o estado do banco; testes de staticfiles não exigem manifest; SMTP/Resend mocks corrigidos.
+- Mantidas as correções R60 de importação CSV, lotes de 50, logging e segurança das views.
+- Compilação Python aprovada; Django check, migrations e testes não executados neste ambiente por ausência de Django e indisponibilidade de rede.
+- Nota TXT: `NOTAS_VERSAO_R60.1.txt`.
+
 ## R60 — 30/11/2026
 - Consolidação de merge R59.3/R59.4 e correção de conflito da importação CSV em lotes.
 - Logging em falhas de upload/processamento.

@@ -1,0 +1,9 @@
+GEREDU R60.1 — CORREÇÕES FINAIS
+
+- E-mail de usuário opcional e normalizado para NULL quando vazio.
+- Sobrenome pode ser omitido no manager de criação de usuário.
+- Migration 0008 normaliza e-mails existentes e atualiza o campo.
+- Correções nos testes de importação, staticfiles, SMTP e Resend.
+- Mantida a consolidação R60 do Monitoramento CSV em lotes de 50 linhas.
+
+Esta nota acompanha a R60.1. A validação Django e os testes completos dependem do ambiente com Django e banco configurados.

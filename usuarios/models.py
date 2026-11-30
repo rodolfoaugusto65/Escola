@@ -27,7 +27,7 @@ class PerfilAcesso(models.Model):
 
 class UsuarioManager(BaseUserManager):
 
-    def create_user(self, cpf, first_name, last_name, perfil, password=None, **extra_fields):
+    def create_user(self, cpf, first_name, last_name='', perfil='PROF', password=None, **extra_fields):
         if not cpf:
             raise ValueError("O CPF é obrigatório.")
 
@@ -46,7 +46,7 @@ class UsuarioManager(BaseUserManager):
         user.save(using=self._db)
         return user
 
-    def create_superuser(self, cpf, first_name, last_name, perfil, password=None, **extra_fields):
+    def create_superuser(self, cpf, first_name, last_name='', perfil='DIRECAO', password=None, **extra_fields):
         extra_fields.setdefault('is_staff', True)
         extra_fields.setdefault('is_superuser', True)
         extra_fields.setdefault('is_active', True)
@@ -125,7 +125,7 @@ class Usuario(AbstractUser):
         verbose_name="Endereço"
     )
 
-    email = models.EmailField(unique=True)
+    email = models.EmailField(blank=True, null=True, unique=True)
 
     USERNAME_FIELD = 'cpf'
     REQUIRED_FIELDS = ['first_name', 'last_name', 'perfil']
@@ -166,6 +166,13 @@ class Usuario(AbstractUser):
 
         if self.cpf:
             self.cpf = ''.join(filter(str.isdigit, self.cpf))
+
+        # PostgreSQL UNIQUE permite múltiplos NULL, mas não múltiplas strings vazias.
+        # Normalize e-mails ausentes para NULL para permitir usuários sem e-mail.
+        if not (self.email or '').strip():
+            self.email = None
+        else:
+            self.email = self.email.strip()
 
         self.username = self.cpf
 

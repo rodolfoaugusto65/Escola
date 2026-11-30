@@ -1,0 +1,22 @@
+GEREDU R60.1 — PACOTE COMPLETO
+
+Este ZIP contém o projeto completo consolidado, com correções R60.1 aplicadas.
+Não é necessário copiar patches separados nem editar arquivos manualmente.
+
+Para publicar:
+1. Faça backup do projeto e banco de dados atual.
+2. Substitua a cópia de trabalho pela pasta Escola deste pacote (ou use os arquivos do pacote como novo snapshot).
+3. Confira as variáveis de ambiente do Railway: SECRET_KEY, DEBUG=False, DATABASE_URL, domínio/hosts, credenciais R2 e e-mail. Nenhum segredo é incluído neste ZIP.
+4. Confirme o estado atual das migrations no Railway e faça backup do banco.
+5. Publique o código na branch de recuperação primeiro; não promova para main sem validar o deploy de homologação.
+6. Execute collectstatic e migrations pelo processo de deploy da plataforma.
+7. Após o deploy, teste login, pré-cadastro/aprovação de monitoramento, importação CSV por lotes, chat, e-mail, R2, frequência, Busca Ativa e módulos pedagógicos.
+
+Migrations incluídas:
+- monitoramento_diario: 0033 e 0034 da linha R59.4/R60.
+- usuarios: 0006 merge e 0007 alinhamento do perfil/foto da R60.
+- usuarios: 0008 e-mail opcional/unicidade da R60.1.
+- busca_ativa: 0023 publica o comunicado R60.1 com confirmação de leitura.
+
+VALIDAÇÃO:
+A compilação sintática será executada no pacote final. Django check, makemigrations e testes não puderam ser executados neste ambiente, pois Django não está instalado e a instalação de dependências falhou por falta de conexão de rede.

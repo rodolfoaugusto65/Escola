@@ -20,12 +20,15 @@ class ImportacaoMonitoramentoTests(TestCase):
     def test_importacao_nova_preserva_historico_e_marca_atual(self):
         first=importar_planilha(str(PLANILHA),'primeira.xlsx')
         second=importar_planilha(str(PLANILHA),'segunda.xlsx')
+        first.refresh_from_db()
+        second.refresh_from_db()
         self.assertFalse(first.atual)
         self.assertTrue(second.atual)
         self.assertEqual(ImportacaoMonitoramento.objects.count(),2)
         self.assertEqual(first.registros.count(),328)
         self.assertEqual(second.registros.count(),328)
 
+@override_settings(STORAGES={'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'}, 'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'}})
 class AcessoMonitoramentoTests(TestCase):
     def setUp(self):
         importar_planilha(str(PLANILHA),'base.xlsx')
@@ -93,6 +96,7 @@ class AcessoMonitoramentoTests(TestCase):
         response=self.client.get(reverse('monitoramento_diario:professor_detalhe',args=[outro.pk]))
         self.assertEqual(response.status_code,403)
 
+@override_settings(STORAGES={'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'}, 'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'}})
 class MonitoramentoR37Tests(TestCase):
     def setUp(self):
         importar_planilha(str(PLANILHA),'base_r37.xlsx')
@@ -136,7 +140,7 @@ class EmailAtivacaoMonitoramentoTests(TestCase):
         self.assertEqual(log.destinatario,'professor@example.com')
         self.assertEqual(log.erro,'')
 
-    @override_settings(EMAIL_HOST_USER='', EMAIL_HOST_PASSWORD='')
+    @override_settings(EMAIL_BACKEND='django.core.mail.backends.smtp.EmailBackend', EMAIL_HOST_USER='', EMAIL_HOST_PASSWORD='', DEFAULT_FROM_EMAIL='')
     def test_smtp_nao_configurado_registra_falha(self):
         from monitoramento_diario.views import email_professor_evento
         from monitoramento_diario.models import EmailNotificacaoMonitoramento
