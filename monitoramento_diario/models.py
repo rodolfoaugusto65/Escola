@@ -470,3 +470,54 @@ class VinculoManualMonitoramentoCSV(models.Model):
         verbose_name_plural = 'Vínculos manuais de nomes CSV'
     def __str__(self):
         return f'{self.nome_origem} → {self.professor.nome}'
+
+# R60.22: modelos de planejamento e fechamento quantitativo de aulas
+class PlanejamentoAulasProfessor(models.Model):
+    professor = models.ForeignKey(ProfessorMonitorado, on_delete=models.CASCADE, related_name='planejamentos_aulas')
+    ano = models.PositiveIntegerField(default=2026)
+    turma = models.CharField(max_length=60)
+    componente = models.CharField(max_length=160)
+    aulas_semanais = models.PositiveSmallIntegerField(choices=[(i, f'{i} aula(s) por semana') for i in range(1,7)])
+    criado_em = models.DateTimeField(auto_now_add=True)
+    atualizado_em = models.DateTimeField(auto_now=True)
+    class Meta:
+        ordering=['professor__nome','turma','componente']
+        constraints=[models.UniqueConstraint(fields=['professor','ano','turma','componente'], name='planej_aula_prof_ano_turma_comp_unico')]
+    def __str__(self): return f'{self.professor.nome} — {self.turma} — {self.componente}'
+    @property
+    def aulas_previstas_bimestre(self): return int(self.aulas_semanais) * 10
+    @property
+    def aulas_previstas_ano(self): return int(self.aulas_semanais) * 40
+    @property
+    def aulas_lancadas_ano(self): return sum(r.aulas_lancadas for r in self.bimestres.all())
+    @property
+    def percentual_ano(self):
+        previsto=self.aulas_previstas_ano
+        return round(self.aulas_lancadas_ano*100/previsto,1) if previsto else 0
+    @property
+    def fechamento_ok(self): return self.percentual_ano >= 85
+
+class RegistroAulasBimestre(models.Model):
+    planejamento = models.ForeignKey(PlanejamentoAulasProfessor, on_delete=models.CASCADE, related_name='bimestres')
+    bimestre = models.PositiveSmallIntegerField(choices=[(1,'1º'),(2,'2º'),(3,'3º'),(4,'4º')])
+    aulas_lancadas = models.PositiveIntegerField(default=0)
+    atualizado_em = models.DateTimeField(auto_now=True)
+    class Meta:
+        ordering=['bimestre']
+        constraints=[models.UniqueConstraint(fields=['planejamento','bimestre'], name='registro_aulas_planej_bim_unico')]
+    @property
+    def aulas_previstas(self): return self.planejamento.aulas_previstas_bimestre
+    @property
+    def percentual(self): return round(self.aulas_lancadas*100/self.aulas_previstas,1) if self.aulas_previstas else 0
+    @property
+    def dentro_variacao(self): return self.percentual >= 85
+
+class PeriodoBimestreMonitoramento(models.Model):
+    ano = models.PositiveIntegerField(default=2026)
+    bimestre = models.PositiveSmallIntegerField(choices=[(1,'1º'),(2,'2º'),(3,'3º'),(4,'4º')])
+    inicio = models.DateField(null=True, blank=True)
+    fim = models.DateField(null=True, blank=True)
+    class Meta:
+        ordering=['ano','bimestre']
+        constraints=[models.UniqueConstraint(fields=['ano','bimestre'], name='periodo_monitoramento_ano_bim_unico')]
+    def __str__(self): return f'{self.bimestre}º bimestre / {self.ano}'

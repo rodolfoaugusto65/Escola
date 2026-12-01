@@ -1,0 +1,22 @@
+APLICAR R60.22.1 — CORREÇÃO DO ERRO DE STARTUP
+
+Este patch corrige ImportError: PlanejamentoAulasProfessor não existe em
+monitoramento_diario.models na estrutura ativa.
+
+Copie os arquivos mantendo caminhos e sobrescrevendo somente os arquivos indicados.
+Não apague migrations e não aplique push force.
+
+Na pasta do manage.py, execute:
+python manage.py check
+python manage.py makemigrations --check --dry-run
+python manage.py migrate --plan
+
+Revise o plano. Se estiver sem operações inesperadas:
+python manage.py migrate
+
+Depois:
+git add .
+git commit -m "R60.22.1 corrigir import planejamento e startup"
+git push origin main
+
+Não faça deploy se check, migration check ou migrate --plan reportar erros.

@@ -1,0 +1,28 @@
+GerEdu R60.22.1 — Correção de inicialização e integração de planejamento
+
+BUG CRÍTICO corrigido:
+O serviço falhava ao iniciar porque monitoramento_diario/views.py importava
+PlanejamentoAulasProfessor, RegistroAulasBimestre e PeriodoBimestreMonitoramento,
+mas os três modelos não existiam no monitoramento_diario/models.py da estrutura
+ativa (/app). Eles existiam apenas em uma cópia duplicada do projeto.
+
+Correções:
+- Inclusão dos três modelos na pasta ativa monitoramento_diario/models.py.
+- Criação da migration 0037_planejamento_aulas_fechamento, dependente da migration
+  ativa 0036_vinculo_manual_monitoramento_csv.
+- Preservação das migrations anteriores; não renomear, apagar nem substituir.
+- Inclusão dos arquivos do app horarios sem arquivos de cache Python.
+- Mantidos views, URLs e Dashboard do patch R60.22.
+
+Aplicação:
+1. Faça backup do banco e do projeto.
+2. Copie os arquivos do patch para a estrutura ativa do projeto (onde está manage.py).
+3. Rode: python manage.py check
+4. Rode: python manage.py makemigrations --check --dry-run
+5. Rode: python manage.py migrate --plan
+6. Se o plano estiver correto, rode: python manage.py migrate
+7. Só então commit/push e deploy.
+
+Validação deste pacote: compilação Python e estrutura ZIP. Não houve execução Django
+runtime neste ambiente (Django indisponível), portanto os comandos acima devem ser
+executados localmente antes do deploy.
