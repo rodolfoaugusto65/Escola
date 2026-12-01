@@ -1,0 +1,15 @@
+APLICAR R60.22
+
+1. Faça backup do banco e do storage antes de aplicar.
+2. Copie/substitua os arquivos do patch mantendo as pastas relativas ao diretório onde está manage.py.
+3. No terminal, dentro da pasta do projeto Django (onde está manage.py), execute:
+   python manage.py check
+   python manage.py makemigrations --check --dry-run
+   python manage.py migrate
+4. Faça o deploy.
+5. Coordenação: acesse /horarios/, envie os PDFs Vespertino e Noturno, vincule cada professor à página correta, confira no preview e publique.
+6. Professor: acesse /horarios/meus/ para ver a grade publicada; /monitoramento-diario/meu-painel/ para acompanhamento dos diários; /monitoramento-diario/meu-painel/aulas/ para planejamento.
+7. Coordenação: Dashboard > Conferência dos Diários e Fechamento de Aulas.
+
+A migration 0001_initial pertence ao app horarios na estrutura ativa. Não apagar migrations já existentes.
+Se check/migrate apresentar conflito, pare e envie o traceback antes de continuar.

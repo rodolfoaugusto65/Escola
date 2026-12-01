@@ -1,4 +1,4 @@
-import tempfile, os, uuid
+import tempfile, os
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
@@ -13,7 +13,7 @@ from django.core.paginator import Paginator
 from django.core.mail import send_mail
 from django.conf import settings
 from django.http import JsonResponse
-from .models import ImportacaoMonitoramento, ProfessorMonitorado, RegistroAtribuicaoMonitoramento, PreCadastroProfessor, AcompanhamentoInconsistencia, HistoricoAcompanhamento, HistoricoAcessoProfessor, EmailNotificacaoMonitoramento, NotaProfessor, ConferenciaAnoLetivo, ChatPresenca, ChatMensagem, ConfigEmailMonitoramento, AlertaCampoDiario, ImportacaoAlertaCSV, LinhaMonitoramentoCSV, RegistroRelatorioMonitoramento, VinculoManualMonitoramentoCSV
+from .models import ImportacaoMonitoramento, ProfessorMonitorado, RegistroAtribuicaoMonitoramento, PreCadastroProfessor, AcompanhamentoInconsistencia, HistoricoAcompanhamento, HistoricoAcessoProfessor, EmailNotificacaoMonitoramento, NotaProfessor, ConferenciaAnoLetivo, ChatPresenca, ChatMensagem, ConfigEmailMonitoramento, AlertaCampoDiario, ImportacaoAlertaCSV, LinhaMonitoramentoCSV, PlanejamentoAulasProfessor, RegistroAulasBimestre, PeriodoBimestreMonitoramento
 from .forms import PreCadastroForm, ImportarMonitoramentoForm
 from .importacao import importar_planilha
 
@@ -87,10 +87,22 @@ def coordenacao(user):
     return user.is_authenticated and user.pode_gerenciar_monitoramento_diario
 
 
+
+def professor_monitorado_usuario(user):
+    """Resolve vínculo por vínculo explícito ou nome exato único, sem ambiguidade."""
+    try:
+        return user.monitoramento_professor
+    except (AttributeError, ProfessorMonitorado.DoesNotExist):
+        pass
+    nome=(user.get_full_name() or '').strip()
+    if not nome: return None
+    candidatos=list(ProfessorMonitorado.objects.filter(nome__iexact=nome)[:2])
+    return candidatos[0] if len(candidatos)==1 else None
+
 def score_consistencia(registros):
     """Índice de consistência operacional, não percentual oficial de lançamentos."""
     registros=list(registros)
-    if not registros: return {'score':100,'nivel':'Excelente','explicacao':'🎉 Parabéns! Nenhum registro de pendência foi encontrado na importação atual. Pontuação máxima de 100/100; a ausência de registros não substitui a conferência de completude da fonte oficial.'}
+    if not registros: return {'score':None,'nivel':'Sem dados','explicacao':'Ainda não há registros para calcular o indicador.'}
     scores=[]
     for r in registros:
         score_linha=100
@@ -127,11 +139,11 @@ GerEdu — Monitoramento''')
 
 @login_required
 def meu_painel(request):
-    if request.user.perfil != 'MONITORAMENTO':
-        if not coordenacao(request.user):
-            return HttpResponseForbidden('Acesso restrito ao perfil de monitoramento.')
+    if coordenacao(request.user):
         return redirect('monitoramento_diario:painel')
-    professor=getattr(request.user,'monitoramento_professor',None)
+    if request.user.perfil not in ('MONITORAMENTO','PROF'):
+        return HttpResponseForbidden('Acesso restrito ao professor.')
+    professor=professor_monitorado_usuario(request.user)
     if not professor:
         return render(request,'monitoramento_diario/sem_vinculo.html')
     batch=ImportacaoMonitoramento.objects.filter(atual=True).first()
@@ -226,12 +238,7 @@ def painel(request):
     sem_lancamento=RegistroAtribuicaoMonitoramento.objects.filter(importacao=batch,teve_lancamento=False).count() if batch else 0
     registros_filtrados=list(registros.select_related('professor'))
     inconsistencias_count=sum(len(r.inconsistencias) for r in registros_filtrados)
-    registros_por_professor={}
-    for reg in registros_filtrados:
-        grp=registros_por_professor.setdefault(reg.professor_id,{'professor':reg.professor,'registros':[],'alertas':0,'vigentes':0,'com_lancamento':0})
-        grp['registros'].append(reg); grp['alertas']+=len(reg.inconsistencias); grp['vigentes']+=int(reg.atribuicao_vigente); grp['com_lancamento']+=int(reg.teve_lancamento)
-    registros_agrupados=sorted(registros_por_professor.values(),key=lambda g:g['professor'].nome.lower())
-    paginator=Paginator(registros_agrupados,20)
+    paginator=Paginator(registros_filtrados,25)
     pagina=paginator.get_page(request.GET.get('page'))
     registros_lista=list(pagina.object_list)
     turmas=RegistroAtribuicaoMonitoramento.objects.filter(importacao=batch).values_list('turma',flat=True).distinct().order_by('turma') if batch else []
@@ -274,13 +281,7 @@ def painel(request):
         fila=[item for item in fila if fila_q.lower() in item['registro'].professor.nome.lower() or fila_q.lower() in item['registro'].turma_completa.lower() or fila_q.lower() in item['registro'].componente.lower()]
     ordem_status={'PENDENTE':0,'COMUNICADO':1,'EM_CORRECAO':2,'RESOLVIDO':3,'JUSTIFICADO':4}
     fila.sort(key=lambda item:(ordem_status.get(item['status'],9),item['registro'].professor.nome.lower(),item['registro'].turma_completa,item['registro'].componente))
-    fila_por_professor={}
-    for item in fila:
-        prof=item['registro'].professor
-        grp=fila_por_professor.setdefault(prof.id,{'professor':prof,'itens':[],'pendentes':0,'total':0})
-        grp['itens'].append(item); grp['total']+=1; grp['pendentes']+=int(item['status']=='PENDENTE')
-    fila_agrupada=sorted(fila_por_professor.values(),key=lambda g:(-g['pendentes'],g['professor'].nome.lower()))
-    fila_pagina=Paginator(fila_agrupada,15).get_page(request.GET.get('fila_page'))
+    fila_pagina=Paginator(fila,30).get_page(request.GET.get('fila_page'))
     return render(request,'monitoramento_diario/painel.html',{
         'batch':batch,'professores':professores_filtrados,'professores_resumo':resumo_filtrado,
         'registros':registros_lista,'pagina':pagina,'total_professores':total_professores,
@@ -292,7 +293,7 @@ def painel(request):
         'inconsistencias_count':inconsistencias_count,'q':q,'turma_selecionada':turma,'turno_selecionado':turno,
         'componente_selecionado':componente,'status_selecionado':status,'turmas':turmas,'turnos':turnos,'componentes':componentes,
         'situacao_professor':situacao_professor,'situacao_counts':situacao_counts,
-        'fila_acompanhamento':fila_pagina.object_list,'fila_pagina':fila_pagina,'fila_total_ocorrencias':len(fila),
+        'fila_acompanhamento':fila_pagina.object_list,'fila_pagina':fila_pagina,
         'fila_status':fila_status,'fila_q':fila_q,'status_fila_counts':status_fila_counts,
         'status_fila_choices':AcompanhamentoInconsistencia.STATUS,
     })
@@ -339,15 +340,6 @@ def relatorios_monitoramento(request):
              'total_inconsistencias':sum(x['inconsistencias'] for x in cruzamento),'total_alertas_csv':sum(x.alertas_gerados for x in csv_rows),
              'total_cadastros':pre_cadastros.count(),'csv_linhas_nao_vinculadas':csv_rows.filter(status_vinculo='NAO_VINCULADO').count(),
              'csv_linhas_ambiguas':csv_rows.filter(status_vinculo='AMBIGUO').count()}
-    alertados_nao_cadastrados=[]
-    if csv_batch:
-        for row in csv_rows:
-            cadastro_aprovado=bool(row.professor and row.professor.pre_cadastros.filter(status='APROVADO').exists())
-            if not cadastro_aprovado and (row.alertas_gerados or row.nivel_alerta in ('URGENTE','ATENCAO')):
-                alertados_nao_cadastrados.append(row)
-    context.update({'alertados_nao_cadastrados':alertados_nao_cadastrados,
-                   'total_alertados_nao_cadastrados':len(alertados_nao_cadastrados),
-                   'relatorios_emitidos':RegistroRelatorioMonitoramento.objects.select_related('gerado_por','importacao_atribuicoes','importacao_alertas')[:25]})
     return render(request,'monitoramento_diario/relatorios_monitoramento.html',context)
 
 @login_required
@@ -397,69 +389,6 @@ def exportar_relatorio_monitoramento(request):
             status='Pendências em ambos' if inc and al else 'Monitoramento de atribuições' if inc else 'CSV de alertas' if al else 'Sem pendências listadas nas fontes atuais'
             w.writerow([d['p'].nome,d['p'].matricula,d['atr'],d['vig'],d['com'],d['semvig'],inc,c['linhas'],al,c['urg'],c['aten'],status])
     return response
-
-@login_required
-def emitir_relatorio_monitoramento_pdf(request):
-    if not coordenacao(request.user): return HttpResponseForbidden('Acesso restrito à coordenação.')
-    from reportlab.lib import colors
-    from reportlab.lib.pagesizes import A4, landscape
-    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-    from reportlab.lib.units import mm
-    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
-    from django.http import HttpResponse
-    from django.utils.timezone import localtime
-    tipo=request.GET.get('tipo','nao_cadastrados_alertados')
-    if tipo not in {'nao_cadastrados_alertados','pendencias','cruzamento','cadastros'}: tipo='nao_cadastrados_alertados'
-    batch=ImportacaoMonitoramento.objects.filter(atual=True).first(); csv_batch=ImportacaoAlertaCSV.objects.order_by('-importado_em').first()
-    codigo='GEREDU-'+uuid.uuid4().hex[:10].upper(); rows=[]
-    if tipo=='nao_cadastrados_alertados':
-        titulo='Professores com alertas e sem cadastro aprovado'; descricao='Alertas da importação CSV para pessoas sem pré-cadastro aprovado vinculado.'
-        if csv_batch:
-            for r in LinhaMonitoramentoCSV.objects.filter(importacao=csv_batch).select_related('professor'):
-                aprovado=bool(r.professor and r.professor.pre_cadastros.filter(status='APROVADO').exists())
-                if not aprovado and (r.alertas_gerados or r.nivel_alerta in ('URGENTE','ATENCAO')):
-                    rows.append([r.professor_nome,r.status_vinculo,r.turma,r.turno,r.componente,r.nivel_alerta or '-',r.dias_sem_lancamento if r.dias_sem_lancamento is not None else '-',r.alertas_gerados,r.detalhe_vinculo or '-'])
-        headers=['Professor','Vínculo','Turma','Turno','Componente','Nível','Dias','Alertas','Detalhe']
-    elif tipo=='pendencias':
-        titulo='Atribuições com pendências'; descricao='Inconsistências identificadas na importação atual de atribuições.'
-        if batch:
-            for r in RegistroAtribuicaoMonitoramento.objects.filter(importacao=batch).select_related('professor'):
-                if r.inconsistencias: rows.append([r.professor.nome,r.professor.matricula or '-',r.turma_completa,r.turno,r.componente,'; '.join(r.inconsistencias)])
-        headers=['Professor','Matrícula','Turma','Turno','Componente','Inconsistências']
-    elif tipo=='cadastros':
-        titulo='Situação dos cadastros'; descricao='Pré-cadastros de professores e situação de análise.'
-        for c in PreCadastroProfessor.objects.select_related('professor'):
-            rows.append([f'{c.first_name} {c.last_name}',c.matricula or '-',c.email,c.telefone or '-',c.get_status_display(),c.professor.nome if c.professor else '-',c.criado_em.strftime('%d/%m/%Y'),c.analisado_em.strftime('%d/%m/%Y') if c.analisado_em else '-'])
-        headers=['Nome','Matrícula','E-mail','Telefone','Status','Vínculo','Criado','Analisado']
-    else:
-        titulo='Cruzamento geral do monitoramento'; descricao='Resumo cruzado de atribuições e alertas CSV. Ausência de pendências listadas não certifica completude dos dados oficiais.'
-        agg={}
-        if batch:
-            for r in RegistroAtribuicaoMonitoramento.objects.filter(importacao=batch).select_related('professor'):
-                d=agg.setdefault(r.professor_id,{'p':r.professor,'atr':0,'vig':0,'com':0,'sem':0,'inc':0,'alert':0})
-                d['atr']+=1; d['vig']+=int(r.atribuicao_vigente); d['com']+=int(r.teve_lancamento); d['sem']+=int(r.atribuicao_vigente and not r.teve_lancamento); d['inc']+=len(r.inconsistencias)
-        if csv_batch:
-            for r in LinhaMonitoramentoCSV.objects.filter(importacao=csv_batch).select_related('professor'):
-                if r.professor_id:
-                    d=agg.setdefault(r.professor_id,{'p':r.professor,'atr':0,'vig':0,'com':0,'sem':0,'inc':0,'alert':0}); d['alert']+=r.alertas_gerados
-        for d in sorted(agg.values(),key=lambda x:x['p'].nome.casefold()): rows.append([d['p'].nome,d['p'].matricula or '-',d['atr'],d['vig'],d['com'],d['sem'],d['inc'],d['alert']])
-        headers=['Professor','Matrícula','Atrib.','Vig.','Com lanç.','Sem lanç.','Incons.','Alertas CSV']
-    audit=RegistroRelatorioMonitoramento.objects.create(codigo=codigo,tipo=tipo,gerado_por=request.user,importacao_atribuicoes=batch,importacao_alertas=csv_batch,total_registros=len(rows),filtros={'tipo':tipo,'titulo':titulo})
-    response=HttpResponse(content_type='application/pdf'); response['Content-Disposition']=f'attachment; filename="GerEdu_{tipo}_{codigo}.pdf"'
-    doc=SimpleDocTemplate(response,pagesize=landscape(A4) if tipo in ('nao_cadastrados_alertados','cruzamento') else A4,rightMargin=12*mm,leftMargin=12*mm,topMargin=12*mm,bottomMargin=12*mm,title=titulo,author='Coordenação GerEdu')
-    st=getSampleStyleSheet(); st.add(ParagraphStyle(name='Mast',parent=st['Title'],fontSize=14,leading=17,alignment=1,textColor=colors.HexColor('#17365d'))); st.add(ParagraphStyle(name='SmallCell',parent=st['Normal'],fontSize=6.5,leading=7.5)); st.add(ParagraphStyle(name='HeadCell',parent=st['Normal'],fontSize=6.5,leading=7.5,textColor=colors.white))
-    story=[Paragraph('EE RODOLFO AUGUSTO TRECHAUD CURVO',st['Mast']),Paragraph('GEREDU · MONITORAMENTO DO DIÁRIO ELETRÔNICO',st['Normal']),Spacer(1,3*mm),Paragraph(titulo,st['Heading1']),Paragraph(descricao,st['Normal']),Spacer(1,3*mm)]
-    info=[['Código de rastreio',codigo,'Emitido por',request.user.get_full_name() or request.user.username],['Emissão',localtime(audit.gerado_em).strftime('%d/%m/%Y %H:%M:%S'),'Total de registros',str(len(rows))],['Importação atribuições',batch.arquivo_nome+' / '+localtime(batch.importado_em).strftime('%d/%m/%Y %H:%M') if batch else 'Não disponível','Importação CSV',csv_batch.arquivo_nome+' / '+localtime(csv_batch.importado_em).strftime('%d/%m/%Y %H:%M') if csv_batch else 'Não disponível']]
-    it=Table(info,colWidths=[30*mm,65*mm,27*mm,65*mm]); it.setStyle(TableStyle([('BACKGROUND',(0,0),(-1,-1),colors.HexColor('#f1f5f9')),('GRID',(0,0),(-1,-1),0.3,colors.HexColor('#cbd5e1')),('FONTSIZE',(0,0),(-1,-1),7),('VALIGN',(0,0),(-1,-1),'TOP'),('PADDING',(0,0),(-1,-1),4)])); story += [it,Spacer(1,3*mm)]
-    data=[[Paragraph(str(h),st['HeadCell']) for h in headers]]
-    for row in rows: data.append([Paragraph(str(v).replace('&','&amp;').replace('<','&lt;').replace('>','&gt;'),st['SmallCell']) for v in row])
-    if not rows: data.append([Paragraph('Nenhum registro encontrado.',st['Normal'])]+['']*(len(headers)-1))
-    widths=([28,18,18,16,30,14,12,13,35] if tipo=='nao_cadastrados_alertados' else [27,20,28,18,30,70] if tipo=='pendencias' else [25,18,35,22,22,25,18,18] if tipo=='cadastros' else [38,22,12,12,18,18,17,17])
-    tab=Table(data,colWidths=[w*mm for w in widths],repeatRows=1); tab.setStyle(TableStyle([('BACKGROUND',(0,0),(-1,0),colors.HexColor('#17365d')),('GRID',(0,0),(-1,-1),0.25,colors.HexColor('#cbd5e1')),('ROWBACKGROUNDS',(0,1),(-1,-1),[colors.white,colors.HexColor('#f8fafc')]),('VALIGN',(0,0),(-1,-1),'TOP'),('PADDING',(0,0),(-1,-1),3)])); story.append(tab)
-    story.append(Spacer(1,3*mm)); story.append(Paragraph('Relatório baseado nas importações identificadas acima. “Sem pendências listadas” não é certificação de que todos os registros oficiais estejam completos.',st['Normal']))
-    def footer(canvas,doc):
-        canvas.saveState(); canvas.setFont('Helvetica',7); canvas.setFillColor(colors.HexColor('#64748b')); canvas.drawString(12*mm,7*mm,f'GerEdu · Rastreio {codigo} · {localtime(audit.gerado_em).strftime("%d/%m/%Y %H:%M")}'); canvas.drawRightString(doc.pagesize[0]-12*mm,7*mm,f'Página {doc.page}'); canvas.restoreState()
-    doc.build(story,onFirstPage=footer,onLaterPages=footer); return response
 
 @login_required
 def professor_detalhe(request, pk):
@@ -1158,9 +1087,8 @@ def processar_lote_monitoramento_csv(request, pk):
                     continue
                 nome = (row.get('Professor atribuído') or '').strip()
                 key = _normalizar_nome_monitoramento(nome)
-                manual = VinculoManualMonitoramentoCSV.objects.filter(nome_origem_normalizado=key).select_related('professor').first()
-                prof = manual.professor if manual else professores.get(key)
-                vinc = 'VINCULADO' if manual or (prof and key not in ambiguos) else ('AMBIGUO' if key in ambiguos else 'NAO_VINCULADO')
+                prof = professores.get(key)
+                vinc = 'VINCULADO' if prof and key not in ambiguos else ('AMBIGUO' if key in ambiguos else 'NAO_VINCULADO')
                 linked += vinc == 'VINCULADO'
                 no_link += vinc == 'NAO_VINCULADO'
                 ambiguous_count += vinc == 'AMBIGUO'
@@ -1223,7 +1151,7 @@ def processar_lote_monitoramento_csv(request, pk):
 
                 notif = 'CRIADA' if created else ('ATUALIZADA' if prof and vinc == 'VINCULADO' and alerts else ('SEM_ALERTA' if prof and vinc == 'VINCULADO' else ('AMBIGUO' if vinc == 'AMBIGUO' else 'SEM_VINCULO')))
                 nivel = 'URGENTE' if days is not None and days >= 30 else ('ATENCAO' if (days is not None and days >= 15) or missing else ('INFO' if (days is not None and days >= 7) or pe in ('SIM', 'S', 'TRUE', '1', 'YES') else ''))
-                detail = ('Vínculo manual confirmado pela coordenação' if manual else 'Correspondência exata pelo nome normalizado') if vinc == 'VINCULADO' else ('Nome duplicado; vínculo automático bloqueado' if vinc == 'AMBIGUO' else 'Professor não localizado no cadastro')
+                detail = 'Correspondência exata pelo nome normalizado' if vinc == 'VINCULADO' else ('Nome duplicado; vínculo automático bloqueado' if vinc == 'AMBIGUO' else 'Professor não localizado no cadastro')
                 rows_to_create.append(LinhaMonitoramentoCSV(
                     importacao=batch, linha_origem=offset + 1, escola=escola, etapa=etapa,
                     turno=turno, turma=turma, componente=comp, professor_nome=nome,
@@ -1259,22 +1187,6 @@ def processar_lote_monitoramento_csv(request, pk):
     return redirect('monitoramento_diario:monitoramento_csv')
 
 @login_required
-@require_POST
-def corrigir_vinculo_csv_manual(request):
-    if not coordenacao(request.user): return HttpResponseForbidden('Acesso restrito à coordenação.')
-    nome=(request.POST.get('nome_origem') or '').strip()
-    professor_id=request.POST.get('professor_id')
-    observacao=(request.POST.get('observacao') or '').strip()
-    if not nome or not professor_id:
-        messages.error(request,'Informe o nome de origem e o professor de destino.')
-        return redirect('monitoramento_diario:monitoramento_csv')
-    key=_normalizar_nome_monitoramento(nome)
-    professor=get_object_or_404(ProfessorMonitorado,pk=professor_id)
-    VinculoManualMonitoramentoCSV.objects.update_or_create(nome_origem_normalizado=key,defaults={'nome_origem':nome,'professor':professor,'observacao':observacao,'atualizado_por':request.user})
-    messages.success(request,f'Vínculo manual salvo: {nome} → {professor.nome}. Será aplicado às próximas linhas/importações com este nome.')
-    return redirect('monitoramento_diario:monitoramento_csv')
-
-@login_required
 def monitoramento_csv(request):
     if not coordenacao(request.user): return HttpResponseForbidden('Acesso restrito à coordenação.')
     batch=ImportacaoAlertaCSV.objects.order_by('-importado_em').first()
@@ -1290,7 +1202,7 @@ def monitoramento_csv(request):
     total=rows.count(); linked=rows.filter(status_vinculo='VINCULADO').count(); no_link=rows.filter(status_vinculo='NAO_VINCULADO').count(); ambiguous=rows.filter(status_vinculo='AMBIGUO').count()
     paginator=Paginator(rows,50); page=paginator.get_page(request.GET.get('page') or 1)
     opts= LinhaMonitoramentoCSV.objects.filter(importacao=batch) if batch else LinhaMonitoramentoCSV.objects.none()
-    return render(request,'monitoramento_diario/monitoramento_csv.html',{'batch':batch,'rows':page,'page':page,'total':total,'linked':linked,'no_link':no_link,'ambiguous':ambiguous,'new_alerts':rows.aggregate(total=Count('alertas_gerados'))['total'] if False else rows.aggregate(total=Count('id'))['total'],'q':q,'turno':turno,'turma':turma,'vinculo':vinculo,'notif':notif,'nivel':nivel,'turnos':opts.values_list('turno',flat=True).distinct().order_by('turno'),'turmas':opts.values_list('turma',flat=True).distinct().order_by('turma'),'imports':ImportacaoAlertaCSV.objects.all()[:12],'professores_opcoes':ProfessorMonitorado.objects.order_by('nome'),'vinculos_manuais':VinculoManualMonitoramentoCSV.objects.select_related('professor')})
+    return render(request,'monitoramento_diario/monitoramento_csv.html',{'batch':batch,'rows':page,'page':page,'total':total,'linked':linked,'no_link':no_link,'ambiguous':ambiguous,'new_alerts':rows.aggregate(total=Count('alertas_gerados'))['total'] if False else rows.aggregate(total=Count('id'))['total'],'q':q,'turno':turno,'turma':turma,'vinculo':vinculo,'notif':notif,'nivel':nivel,'turnos':opts.values_list('turno',flat=True).distinct().order_by('turno'),'turmas':opts.values_list('turma',flat=True).distinct().order_by('turma'),'imports':ImportacaoAlertaCSV.objects.all()[:12]})
 
 @login_required
 def exportar_monitoramento_csv(request):
@@ -1313,3 +1225,65 @@ def exportar_monitoramento_csv(request):
         writer.writerow([r.importacao.arquivo_nome,r.linha_origem,r.professor_nome,r.professor.nome if r.professor else '',r.escola,r.etapa,r.turno,r.turma,r.componente,r.data_ultimo_lancamento,r.dias_sem_lancamento,r.pe_de_meia,r.get_status_vinculo_display(),r.get_status_notificacao_display(),r.alertas_gerados,r.nivel_alerta,r.detalhe_vinculo])
     return response
 
+
+
+@login_required
+def planejamento_aulas_professor(request):
+    if coordenacao(request.user): return redirect('monitoramento_diario:painel_aulas_coord')
+    if request.user.perfil not in ('MONITORAMENTO','PROF'):
+        return HttpResponseForbidden('Acesso restrito ao professor.')
+    professor=professor_monitorado_usuario(request.user)
+    if not professor: return render(request,'monitoramento_diario/sem_vinculo.html')
+    ano=int(request.GET.get('ano') or timezone.now().year)
+    if request.method=='POST':
+        try:
+            turma=(request.POST.get('turma') or '').strip(); componente=(request.POST.get('componente') or '').strip(); semanal=int(request.POST.get('aulas_semanais') or 0)
+            if not turma or not componente or semanal not in range(1,7): raise ValueError('Preencha turma, disciplina e aulas semanais (1 a 6).')
+            plan,created=PlanejamentoAulasProfessor.objects.get_or_create(professor=professor,ano=ano,turma=turma,componente=componente,defaults={'aulas_semanais':semanal})
+            if not created: plan.aulas_semanais=semanal; plan.save(update_fields=['aulas_semanais','atualizado_em'])
+            if any(f'b{b}' in request.POST for b in range(1,5)):
+                for b in range(1,5):
+                    val=int(request.POST.get(f'b{b}',0) or 0)
+                    if val<0: raise ValueError('A quantidade de aulas não pode ser negativa.')
+                    RegistroAulasBimestre.objects.update_or_create(planejamento=plan,bimestre=b,defaults={'aulas_lancadas':val})
+            messages.success(request,'Planejamento e registros bimestrais salvos!')
+        except (ValueError,TypeError) as exc: messages.error(request,str(exc))
+        return redirect(f'{request.path}?ano={ano}')
+    planos=PlanejamentoAulasProfessor.objects.filter(professor=professor,ano=ano).prefetch_related('bimestres')
+    for plan in planos:
+        plan.registros={r.bimestre:r for r in plan.bimestres.all()}
+        plan.bimestre_items=[(b, plan.registros.get(b)) for b in range(1,5)]
+        plan.total_lancado=sum(r.aulas_lancadas for r in plan.bimestres.all())
+        plan.percentual=plan.percentual_ano
+    from busca_ativa.models import CalendarioEscolar
+    calendario=CalendarioEscolar.objects.filter(ativo=True).order_by('-data_fim_letivo').first()
+    return render(request,'monitoramento_diario/planejamento_aulas_professor.html',{'professor':professor,'planos':planos,'ano':ano,'calendario':calendario})
+
+@login_required
+def painel_aulas_coord(request):
+    if not coordenacao(request.user): return HttpResponseForbidden('Acesso restrito à coordenação.')
+    ano=int(request.GET.get('ano') or timezone.now().year)
+    planos=PlanejamentoAulasProfessor.objects.filter(ano=ano).select_related('professor').prefetch_related('bimestres')
+    linhas=[]; total_prev=total_lanc=0
+    for p in planos:
+        lanc=sum(r.aulas_lancadas for r in p.bimestres.all()); prev=p.aulas_previstas_ano; perc=round(lanc*100/prev,1) if prev else 0
+        total_prev+=prev; total_lanc+=lanc
+        linhas.append({'plano':p,'lancadas':lanc,'previstas':prev,'percentual':perc,'fechamento_ok':perc>=85,'bimestre_items':[(b, next((r for r in p.bimestres.all() if r.bimestre==b), None)) for b in range(1,5)]})
+    percentual=round(total_lanc*100/total_prev,1) if total_prev else 0
+    from busca_ativa.models import CalendarioEscolar
+    calendario=CalendarioEscolar.objects.filter(ativo=True).order_by('-data_fim_letivo').first()
+    periodos=PeriodoBimestreMonitoramento.objects.filter(ano=ano)
+    periodos_map={p.bimestre:p for p in periodos}
+    periodo_items=[(b,periodos_map.get(b)) for b in range(1,5)]
+    return render(request,'monitoramento_diario/painel_aulas_coord.html',{'linhas':linhas,'ano':ano,'total_previstas':total_prev,'total_lancadas':total_lanc,'percentual_geral':percentual,'calendario':calendario,'periodos':periodos,'periodo_items':periodo_items})
+
+@login_required
+@require_POST
+def salvar_periodos_bimestre(request):
+    if not coordenacao(request.user): return HttpResponseForbidden('Acesso restrito.')
+    ano=int(request.POST.get('ano') or timezone.now().year)
+    for b in range(1,5):
+        ini=request.POST.get(f'inicio{b}') or None; fim=request.POST.get(f'fim{b}') or None
+        PeriodoBimestreMonitoramento.objects.update_or_create(ano=ano,bimestre=b,defaults={'inicio':ini,'fim':fim})
+    messages.success(request,'Períodos bimestrais atualizados.')
+    return redirect(f'{request.path}?ano={ano}')

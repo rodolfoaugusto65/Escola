@@ -1,53 +1,168 @@
 {% extends base_template %}
-{% block title %}Central de Acompanhamentos | GerEdu{% endblock %}
-{% block page_header %}<i data-lucide="layout-dashboard"></i><h5>Central de Acompanhamentos</h5>{% endblock %}
+
+{% block title %}Início{% endblock %}
+{% block page_header %}
+    <i data-lucide="layout-dashboard"></i>
+    <h5>Painel</h5>
+{% endblock %}
+
 {% block content %}
-<style>
-.g20-wrap{max-width:1700px;margin:auto;padding:8px 4px 35px;color:#20334b}.g20-hero{position:relative;overflow:hidden;border-radius:22px;padding:26px 30px;background:linear-gradient(115deg,#102b45,#1e5d86 68%,#2c78a8);color:#fff;box-shadow:0 14px 35px #173b5c20}.g20-hero:after{content:"";position:absolute;width:270px;height:270px;border:1px solid #ffffff24;border-radius:50%;right:-70px;top:-140px;box-shadow:0 0 0 30px #ffffff0a,0 0 0 60px #ffffff08}.g20-hero h2{color:#fff!important;text-shadow:0 2px 8px #05142670;font-weight:850;font-size:clamp(23px,3vw,31px);margin:0 0 8px}.g20-hero p{color:#e0eefb;margin:0;max-width:850px}.g20-chip{display:inline-flex;padding:6px 10px;border-radius:30px;background:#ffffff1c;font-size:11px;font-weight:800;letter-spacing:.06em;margin-bottom:12px}.g20-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin-top:16px}.g20-stat{background:#fff;border:1px solid #e2eaf2;border-radius:15px;padding:16px;box-shadow:0 5px 18px #173b5c08}.g20-stat .top{display:flex;justify-content:space-between;align-items:center;color:#71839a;font-size:12px;font-weight:750}.g20-stat .value{font-size:28px;font-weight:900;line-height:1.2;margin-top:8px;color:#20334b}.g20-stat .sub{font-size:11px;color:#8392a4;margin-top:4px}.g20-icon{width:35px;height:35px;border-radius:11px;background:#edf4fa;display:grid;place-items:center;color:#17689a}.g20-section{background:#fff;border:1px solid #e2eaf2;border-radius:17px;padding:18px;margin-top:16px;box-shadow:0 5px 18px #173b5c08}.g20-section h5{font-weight:850;margin-bottom:4px}.g20-section .section-sub{font-size:12px;color:#8291a2;margin-bottom:15px}.g20-panels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.g20-panel{display:flex;gap:12px;align-items:flex-start;border:1px solid #e6edf3;border-radius:14px;padding:14px;text-decoration:none;color:#29445e;transition:.18s;min-height:110px}.g20-panel:hover{background:#f6f9fc;border-color:#cbdbe9;transform:translateY(-2px);color:#17689a}.g20-panel .icon{width:40px;height:40px;border-radius:12px;background:#edf4fa;color:#17689a;display:grid;place-items:center;flex-shrink:0}.g20-panel strong{display:block;font-size:13px}.g20-panel small{display:block;color:#8190a2;font-size:11px;line-height:1.45;margin-top:4px}.g20-panel .metric{font-size:11px;font-weight:800;margin-top:7px;color:#17689a}.g20-panel.disabled{opacity:.65;background:#fafbfd;cursor:default}.g20-links{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}.g20-link{display:flex;align-items:center;gap:10px;text-decoration:none;color:#29445e;padding:12px;border:1px solid #e6edf3;border-radius:12px;transition:.18s}.g20-link:hover{background:#f6f9fc;border-color:#cbdbe9;color:#17689a}.g20-link i{width:18px;color:#17689a;flex-shrink:0}.g20-link strong{display:block;font-size:12px}.g20-link small{display:block;color:#8190a2;font-size:10px;margin-top:2px}.g20-alert{border-left:4px solid #f59e0b;background:#fff9ed;border-radius:12px;padding:12px 14px;font-size:12px;color:#76521a;margin-top:12px}@media(max-width:1100px){.g20-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.g20-panels{grid-template-columns:repeat(2,minmax(0,1fr))}.g20-links{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:600px){.g20-stats,.g20-panels,.g20-links{grid-template-columns:1fr}.g20-hero{padding:22px}}
-</style>
-<div class="g20-wrap">
- <section class="g20-hero"><div class="g20-chip">GEREDU · R60.20 · CENTRAL DE GESTÃO</div><h2>Olá, {{ user.first_name|default:user.username }}! 👋</h2><p>Visão central dos sistemas da escola. Acesse os painéis de acompanhamento, confira indicadores e vá diretamente às rotinas que exigem atenção.</p><div class="mt-3 d-flex flex-wrap gap-2"><span class="badge rounded-pill text-bg-light">{{ user.get_perfil_display|default:"Usuário" }}</span><span class="badge rounded-pill" style="background:#ffffff22;color:white">{% if user.is_active %}Conta ativa{% else %}Conta inativa{% endif %}</span></div></section>
- <section class="g20-stats">
-  <article class="g20-stat"><div class="top"><span>Estudantes</span><span class="g20-icon"><i data-lucide="users"></i></span></div><div class="value">{{ total_alunos }}</div><div class="sub">Cadastros na base</div></article>
-  <article class="g20-stat"><div class="top"><span>Turmas</span><span class="g20-icon"><i data-lucide="school"></i></span></div><div class="value">{{ total_turmas }}</div><div class="sub">Turmas cadastradas</div></article>
-  {% if user.is_superuser or user.pode_gerenciar_monitoramento_diario %}
-  <article class="g20-stat"><div class="top"><span>Professores monitorados</span><span class="g20-icon"><i data-lucide="users-round"></i></span></div><div class="value">{{ total_professores_monitorados }}</div><div class="sub">Base de acompanhamento docente</div></article>
-  <article class="g20-stat"><div class="top"><span>Pendências de diário</span><span class="g20-icon"><i data-lucide="alert-circle"></i></span></div><div class="value">{{ total_atribuicoes_pendentes }}</div><div class="sub">Atribuições vigentes sem lançamento na importação atual</div></article>
-  <article class="g20-stat"><div class="top"><span>Horários publicados</span><span class="g20-icon"><i data-lucide="calendar-check"></i></span></div><div class="value">{{ total_horarios_publicados }}</div><div class="sub">Arquivos publicados de {{ total_arquivos_horarios }} cadastrados</div></article>
-  <article class="g20-stat"><div class="top"><span>Professores com horário</span><span class="g20-icon"><i data-lucide="calendar-days"></i></span></div><div class="value">{{ total_professores_com_horario }}</div><div class="sub">Vínculos ativos de página de horário</div></article>
-  {% endif %}
-  <article class="g20-stat"><div class="top"><span>Frequência</span><span class="g20-icon"><i data-lucide="clipboard-check"></i></span></div><div class="value">{{ total_lancamentos_frequencia }}</div><div class="sub">Registros de frequência existentes</div></article>
-  <article class="g20-stat"><div class="top"><span>Ocorrências abertas</span><span class="g20-icon"><i data-lucide="clipboard-list"></i></span></div><div class="value">{{ ocorrencias_abertas }}</div><div class="sub">Aguardando encaminhamento</div></article>
- </section>
- <section class="g20-section"><h5>🎯 Painéis de acompanhamento</h5><div class="section-sub">Acesso direto aos sistemas e conferências principais da coordenação e gestão.</div><div class="g20-panels">
-  {% if user.is_superuser or user.pode_gerenciar_monitoramento_diario %}
-  <a class="g20-panel" href="{% url 'monitoramento_diario:painel' %}"><span class="icon"><i data-lucide="book-open-check"></i></span><span><strong>Monitoramento dos Diários</strong><small>Professores, atribuições, lançamentos, pendências e consistência.</small><span class="metric">{{ total_atribuicoes_pendentes }} pendências de lançamento</span></span></a>
-  <a class="g20-panel" href="{% url 'monitoramento_diario:conferencia_ano' %}"><span class="icon"><i data-lucide="clipboard-check"></i></span><span><strong>Conferência e fechamento anual</strong><small>Conferência por professor, turma, disciplina e bimestre.</small><span class="metric">{{ total_conferencias_ano }} registros de conferência no ano</span></span></a>
-  <a class="g20-panel" href="{% url 'horarios:central' %}"><span class="icon"><i data-lucide="calendar-clock"></i></span><span><strong>Central de Horários</strong><small>Arquivos, publicação, vínculos de professores e turnos.</small><span class="metric">{{ total_horarios_publicados }} horários publicados</span></span></a>
-  <a class="g20-panel" href="{% url 'monitoramento_diario:monitoramento_csv' %}"><span class="icon"><i data-lucide="file-spreadsheet"></i></span><span><strong>Monitoramento complementar</strong><small>Segunda planilha, vínculos e acompanhamento de registros.</small></span></a>
-  {% endif %}
-{% if user.is_superuser or user.pode_gerenciar_usuarios %}
-  <a class="g20-panel" href="{% url 'busca_ativa:dashboard' %}"><span class="icon"><i data-lucide="user-search"></i></span><span><strong>Busca Ativa</strong><small>Indicadores, alunos acompanhados, alertas e providências.</small><span class="metric">{{ total_busca_ativa }} alunos sinalizados</span></span></a>
-{% endif %}
-  <a class="g20-panel" href="{% url 'lista_frequencia' %}"><span class="icon"><i data-lucide="calendar-check"></i></span><span><strong>Frequência</strong><small>Registros, chamadas, consulta e acompanhamento de presença.</small><span class="metric">{{ total_lancamentos_frequencia }} lançamentos</span></span></a>
-  <a class="g20-panel" href="{% url 'conselho:lista' %}"><span class="icon"><i data-lucide="landmark"></i></span><span><strong>Conselho de Classe</strong><small>Conselhos, registros individuais e relatórios pedagógicos.</small></span></a>
-  <a class="g20-panel" href="{% url 'mapeamento_aprendizagem:painel' %}"><span class="icon"><i data-lucide="chart-no-axes-column"></i></span><span><strong>Mapeamento da Aprendizagem</strong><small>Mapeamentos e resultados diagnósticos do ano.</small><span class="metric">{{ mapeamentos_ano }} mapeamentos · {{ diagnosticos_ano }} diagnósticos</span></span></a>
-{% if user.is_superuser or user.pode_gerenciar_usuarios %}
-  <a class="g20-panel" href="{% url 'acompanhamento_avaliacoes:painel' %}"><span class="icon"><i data-lucide="clipboard-pen-line"></i></span><span><strong>Avaliações</strong><small>Aplicações, participação, relatórios e histórico.</small></span></a>
-{% endif %}
-  <a class="g20-panel" href="{% url 'lista_ocorrencias' %}"><span class="icon"><i data-lucide="alert-triangle"></i></span><span><strong>Ocorrências</strong><small>Registros, casos abertos e encaminhamentos.</small><span class="metric">{{ ocorrencias_abertas }} abertas</span></span></a>
-  <a class="g20-panel" href="{% url 'relatorio_alunos' %}"><span class="icon"><i data-lucide="heart-handshake"></i></span><span><strong>Alunos e PAED</strong><small>Cadastro, relatórios e alunos com acompanhamento.</small><span class="metric">{{ total_paed }} alunos PAED</span></span></a>
-  <div class="g20-panel disabled"><span class="icon"><i data-lucide="target"></i></span><span><strong>Planejamento de aulas · Previsto × realizado</strong><small>O módulo de planejamento bimestral/anual não está presente na estrutura ativa desta cópia. A integração será feita em etapa própria, sem reutilizar arquivos duplicados de versões antigas.</small><span class="metric">Integração pendente — não é uma tela funcional nesta versão</span></span></div>
- </div><div class="g20-alert"><strong>Transparência dos indicadores:</strong> os números exibidos são contagens dos registros existentes nos módulos. Eles não substituem conferência pedagógica e não inferem regularidade quando os dados não estão disponíveis.</div></section>
- <section class="g20-section"><h5>⚡ Acesso rápido</h5><div class="section-sub">Rotinas mais utilizadas.</div><div class="g20-links">
-  <a class="g20-link" href="{% url 'lista_alunos' %}"><i data-lucide="users"></i><span><strong>Alunos</strong><small>Consultar cadastros</small></span></a>
-  <a class="g20-link" href="{% url 'lista_turmas' %}"><i data-lucide="network"></i><span><strong>Turmas</strong><small>Gerenciar turmas</small></span></a>
-  {% if user.is_superuser or user.pode_gerenciar_usuarios %}<a class="g20-link" href="{% url 'busca_ativa:acompanhamentos' %}"><i data-lucide="users-round"></i><span><strong>Alunos acompanhados</strong><small>Busca Ativa</small></span></a>
-  <a class="g20-link" href="{% url 'busca_ativa:relatorio' %}"><i data-lucide="list-checks"></i><span><strong>Providências</strong><small>Busca Ativa</small></span></a>{% endif %}
-  {% if user.is_superuser or user.pode_gerenciar_monitoramento_diario %}<a class="g20-link" href="{% url 'monitoramento_diario:relatorios_monitoramento' %}"><i data-lucide="file-chart-column"></i><span><strong>Relatórios docentes</strong><small>Monitoramento</small></span></a>{% endif %}
-  {% if user.is_authenticated %}<a class="g20-link" href="{% url 'horarios:meus' %}"><i data-lucide="calendar-days"></i><span><strong>Meus horários</strong><small>Grade individual</small></span></a>{% endif %}
-  <a class="g20-link" href="{% url 'perfil' %}"><i data-lucide="user-round-cog"></i><span><strong>Meu perfil</strong><small>Dados e segurança</small></span></a>
-  <a class="g20-link" href="{% url 'busca_ativa:atualizacao_txt' %}"><i data-lucide="file-text"></i><span><strong>Atualizações</strong><small>Notas de versão</small></span></a>
- </div></section>
+    <!-- CENTRAL DE ACOMPANHAMENTOS GEREDU -->
+    <div class="card shadow-sm border-0 p-4 rounded-4 mb-4">
+      <div class="d-flex justify-content-between align-items-center flex-wrap mb-3"><div><h4 class="fw-bold mb-1">🎯 Central de Acompanhamentos</h4><p class="text-muted mb-0">Acesso direto aos painéis de professores, diários, horários e fechamento.</p></div></div>
+      <div class="row g-3">
+        <div class="col-md-6 col-xl-3"><a href="{% url 'horarios:central' %}" class="btn btn-outline-primary w-100 h-100 p-3 text-start"><strong>🕒 Central de Horários</strong><div class="small">PDFs, seleção de professor, vínculo editável e publicação.</div></a></div>
+        <div class="col-md-6 col-xl-3"><a href="{% url 'horarios:meus' %}" class="btn btn-outline-success w-100 h-100 p-3 text-start"><strong>📅 Meus Horários</strong><div class="small">Grade individual publicada.</div></a></div>
+        <div class="col-md-6 col-xl-3"><a href="{% url 'monitoramento_diario:meu_painel' %}" class="btn btn-outline-info w-100 h-100 p-3 text-start"><strong>📚 Meus Diários</strong><div class="small">Pendências, registros e orientações.</div></a></div>
+        <div class="col-md-6 col-xl-3"><a href="{% url 'monitoramento_diario:planejamento_aulas_professor' %}" class="btn btn-outline-warning w-100 h-100 p-3 text-start"><strong>📝 Meu Planejamento</strong><div class="small">Aulas semanais, previstas e lançadas.</div></a></div>
+        {% if user.pode_gerenciar_monitoramento_diario %}
+        <div class="col-md-6 col-xl-3"><a href="{% url 'monitoramento_diario:painel' %}" class="btn btn-outline-dark w-100 h-100 p-3 text-start"><strong>👩‍🏫 Monitoramento Docente</strong><div class="small">Acompanhamento agrupado e pendências.</div></a></div>
+        <div class="col-md-6 col-xl-3"><a href="{% url 'monitoramento_diario:conferencia_ano' %}" class="btn btn-outline-dark w-100 h-100 p-3 text-start"><strong>🔎 Conferência dos Diários</strong><div class="small">Checklist de fechamento por professor/turma.</div></a></div>
+        <div class="col-md-6 col-xl-3"><a href="{% url 'monitoramento_diario:painel_aulas_coord' %}" class="btn btn-outline-dark w-100 h-100 p-3 text-start"><strong>📊 Fechamento de Aulas</strong><div class="small">Previstas, informadas e percentuais anuais.</div></a></div>
+        <div class="col-md-6 col-xl-3"><a href="{% url 'monitoramento_diario:monitoramento_csv' %}" class="btn btn-outline-dark w-100 h-100 p-3 text-start"><strong>📥 Monitoramento CSV</strong><div class="small">Importações e alertas de lançamentos.</div></a></div>
+        {% endif %}
+      </div>
+    </div>
+
+<div class="container-fluid fade-in">
+
+    <!-- BOAS VINDAS -->
+    <div class="card shadow-sm border-0 mb-4 p-4 rounded-4">
+        <div class="d-flex justify-content-between align-items-center flex-wrap">
+            <div>
+                <h4 class="fw-bold mb-1">
+                    👋 Bem-vindo, {{ user.first_name }}!
+                </h4>
+                <p class="text-muted mb-0">
+                    Perfil: <strong>{{ user.get_perfil_display }}</strong>
+                </p>
+            </div>
+
+            <div class="text-end">
+                <span class="badge bg-primary-subtle text-primary px-3 py-2">
+                    CPF: {{ user.cpf }}
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <!-- CARDS DE STATUS -->
+    <div class="row g-4 mb-4">
+
+        <div class="col-md-4">
+            <div class="card status-card border-0 shadow-sm p-4 rounded-4">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="icon-box bg-success-soft">
+                        <i data-lucide="shield-check"></i>
+                    </div>
+                    <div>
+                        <small class="text-muted">Usuário Ativo</small>
+                        <h5 class="mb-0 fw-bold">
+                            {% if user.is_active %}
+                                <span class="indicator indicator-true">ATIVO</span>
+                            {% else %}
+                                <span class="indicator indicator-false">INATIVO</span>
+                            {% endif %}
+                        </h5>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="card status-card border-0 shadow-sm p-4 rounded-4">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="icon-box bg-info-soft">
+                        <i data-lucide="settings"></i>
+                    </div>
+                    <div>
+                        <small class="text-muted">Perfil Gerencial</small>
+                        <h5 class="mb-0 fw-bold">
+                            {% if user.perfil_gerencial %}
+                                <span class="indicator indicator-true">SIM</span>
+                            {% else %}
+                                <span class="indicator indicator-false">NÃO</span>
+                            {% endif %}
+                        </h5>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="card status-card border-0 shadow-sm p-4 rounded-4">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="icon-box bg-warning-soft">
+                        <i data-lucide="user-cog"></i>
+                    </div>
+                    <div>
+                        <small class="text-muted">Permissão de Gestão</small>
+                        <h5 class="mb-0 fw-bold">
+                            {% if user.pode_gerenciar_usuarios %}
+                                <span class="indicator indicator-true">LIBERADO</span>
+                            {% else %}
+                                <span class="indicator indicator-false">RESTRITO</span>
+                            {% endif %}
+                        </h5>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- INFORMAÇÕES DETALHADAS -->
+    <div class="card shadow-sm border-0 p-4 rounded-4">
+        <h5 class="fw-bold mb-3">📌 Informações da Conta</h5>
+
+        <div class="row">
+            <div class="col-md-6 mb-3">
+                <strong>Email:</strong><br>
+                <span class="text-muted">{{ user.email }}</span>
+            </div>
+
+            <div class="col-md-6 mb-3">
+                <strong>Telefone:</strong><br>
+                <span class="text-muted">
+                    {{ user.telefone|default:"Não informado" }}
+                </span>
+            </div>
+
+            <div class="col-12">
+                <strong>Endereço:</strong><br>
+                <span class="text-muted">
+                    {{ user.endereco|default:"Não informado" }}
+                </span>
+            </div>
+        </div>
+    </div>
+<div class="card p-4 shadow-sm border-0 modern-card mt-4">
+    <h6 class="fw-semibold mb-3 text-muted">
+        <i data-lucide="settings"></i>
+        Ações da Conta
+    </h6>
+
+    <div class="d-flex gap-3 flex-wrap">
+
+        <a href="{% url 'perfil' %}"
+           class="btn btn-primary d-flex align-items-center gap-2 shadow-sm btn-modern"
+           data-bs-toggle="tooltip"
+           data-bs-placement="top"
+           title="Visualizar e editar seus dados pessoais (não gerenciais)">
+            <i data-lucide="user"></i>
+            Meu Perfil
+        </a>
+
+        <a href="{% url 'password_change' %}"
+           class="btn btn-warning d-flex align-items-center gap-2 shadow-sm btn-modern"
+           data-bs-toggle="tooltip"
+           data-bs-placement="top"
+           title="Alterar sua senha de acesso ao sistema">
+            <i data-lucide="key-round"></i>
+            Alterar Senha
+        </a>
+
+    </div>
+</div>
 </div>
 {% endblock %}

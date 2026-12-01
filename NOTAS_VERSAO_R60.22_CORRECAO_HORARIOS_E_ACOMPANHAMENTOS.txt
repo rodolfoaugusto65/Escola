@@ -1,0 +1,24 @@
+GEREDU R60.22 — CORREÇÃO DA CENTRAL DE HORÁRIOS E ACESSOS DE ACOMPANHAMENTO
+
+Correções:
+- Corrigida a integração do app horarios na estrutura ativa do projeto Django (diretório onde está manage.py).
+- Criada migration inicial para ArquivoHorario e PaginaProfessor na estrutura ativa.
+- Central de horários com upload/atualização por turno, versões e despublicação automática ao substituir PDF.
+- Lista de professores ativos dos perfis PROF e MONITORAMENTO, com seleção direta.
+- Vínculo por professor/PDF editável sem duplicar; filtro de vínculos; desativação preservando histórico.
+- Pré-visualização do PDF com seleção de página antes de salvar.
+- Publicação bloqueada pela view se não houver vínculos ativos.
+- Meus Horários mostra PDF individual publicado e página correta.
+- Dashboard ganhou atalhos conectados para Central de Horários, Meus Horários, Meus Diários, Planejamento, Monitoramento docente, Conferência anual, Fechamento de aulas e Monitoramento CSV.
+- Professor de perfil PROF passa a acessar Meus Diários e Planejamento quando possui vínculo explícito ou correspondência única por nome completo no ProfessorMonitorado. Correspondência ambígua ou inexistente não concede acesso e mostra orientação.
+- Corrigida a duplicação da rota /horarios/ na configuração de URLs.
+
+Preservação:
+- Não exclui PDFs, registros, vínculos ou históricos existentes.
+- Desativação de vínculo é reversível por novo vínculo.
+- A atualização do PDF incrementa versão e requer nova conferência/publicação.
+
+Validação:
+- Compilação estática (compileall) dos Python alterados realizada.
+- Django check, migrations em banco real e teste no Railway não executados neste ambiente porque Django não está instalado e não há conexão com o banco de produção.
+- Após aplicar, executar migrate e check, revisar vínculo dos professores e publicar PDFs.
