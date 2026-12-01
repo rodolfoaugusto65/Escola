@@ -13,7 +13,7 @@ from django.core.paginator import Paginator
 from django.core.mail import send_mail
 from django.conf import settings
 from django.http import JsonResponse
-from .models import ImportacaoMonitoramento, ProfessorMonitorado, RegistroAtribuicaoMonitoramento, PreCadastroProfessor, AcompanhamentoInconsistencia, HistoricoAcompanhamento, HistoricoAcessoProfessor, EmailNotificacaoMonitoramento, NotaProfessor, ConferenciaAnoLetivo, ChatPresenca, ChatMensagem, ConfigEmailMonitoramento, AlertaCampoDiario, ImportacaoAlertaCSV, LinhaMonitoramentoCSV
+from .models import ImportacaoMonitoramento, ProfessorMonitorado, RegistroAtribuicaoMonitoramento, PreCadastroProfessor, AcompanhamentoInconsistencia, HistoricoAcompanhamento, HistoricoAcessoProfessor, EmailNotificacaoMonitoramento, NotaProfessor, ConferenciaAnoLetivo, ChatPresenca, ChatMensagem, ConfigEmailMonitoramento, AlertaCampoDiario, ImportacaoAlertaCSV, LinhaMonitoramentoCSV, PlanejamentoAulasProfessor, RegistroAulasBimestre, PeriodoBimestreMonitoramento
 from .forms import PreCadastroForm, ImportarMonitoramentoForm
 from .importacao import importar_planilha
 
@@ -1213,3 +1213,65 @@ def exportar_monitoramento_csv(request):
         writer.writerow([r.importacao.arquivo_nome,r.linha_origem,r.professor_nome,r.professor.nome if r.professor else '',r.escola,r.etapa,r.turno,r.turma,r.componente,r.data_ultimo_lancamento,r.dias_sem_lancamento,r.pe_de_meia,r.get_status_vinculo_display(),r.get_status_notificacao_display(),r.alertas_gerados,r.nivel_alerta,r.detalhe_vinculo])
     return response
 
+
+
+@login_required
+def planejamento_aulas_professor(request):
+    if request.user.perfil != 'MONITORAMENTO':
+        if coordenacao(request.user): return redirect('monitoramento_diario:painel_aulas_coord')
+        return HttpResponseForbidden('Acesso restrito.')
+    professor=getattr(request.user,'monitoramento_professor',None)
+    if not professor: return render(request,'monitoramento_diario/sem_vinculo.html')
+    ano=int(request.GET.get('ano') or timezone.now().year)
+    if request.method=='POST':
+        try:
+            turma=(request.POST.get('turma') or '').strip(); componente=(request.POST.get('componente') or '').strip(); semanal=int(request.POST.get('aulas_semanais') or 0)
+            if not turma or not componente or semanal not in range(1,7): raise ValueError('Preencha turma, disciplina e aulas semanais (1 a 6).')
+            plan,created=PlanejamentoAulasProfessor.objects.get_or_create(professor=professor,ano=ano,turma=turma,componente=componente,defaults={'aulas_semanais':semanal})
+            if not created: plan.aulas_semanais=semanal; plan.save(update_fields=['aulas_semanais','atualizado_em'])
+            if any(f'b{b}' in request.POST for b in range(1,5)):
+                for b in range(1,5):
+                    val=int(request.POST.get(f'b{b}',0) or 0)
+                    if val<0: raise ValueError('A quantidade de aulas não pode ser negativa.')
+                    RegistroAulasBimestre.objects.update_or_create(planejamento=plan,bimestre=b,defaults={'aulas_lancadas':val})
+            messages.success(request,'Planejamento e registros bimestrais salvos!')
+        except (ValueError,TypeError) as exc: messages.error(request,str(exc))
+        return redirect(f'{request.path}?ano={ano}')
+    planos=PlanejamentoAulasProfessor.objects.filter(professor=professor,ano=ano).prefetch_related('bimestres')
+    for plan in planos:
+        plan.registros={r.bimestre:r for r in plan.bimestres.all()}
+        plan.bimestre_items=[(b, plan.registros.get(b)) for b in range(1,5)]
+        plan.total_lancado=sum(r.aulas_lancadas for r in plan.bimestres.all())
+        plan.percentual=plan.percentual_ano
+    from busca_ativa.models import CalendarioEscolar
+    calendario=CalendarioEscolar.objects.filter(ativo=True).order_by('-data_fim_letivo').first()
+    return render(request,'monitoramento_diario/planejamento_aulas_professor.html',{'professor':professor,'planos':planos,'ano':ano,'calendario':calendario})
+
+@login_required
+def painel_aulas_coord(request):
+    if not coordenacao(request.user): return HttpResponseForbidden('Acesso restrito à coordenação.')
+    ano=int(request.GET.get('ano') or timezone.now().year)
+    planos=PlanejamentoAulasProfessor.objects.filter(ano=ano).select_related('professor').prefetch_related('bimestres')
+    linhas=[]; total_prev=total_lanc=0
+    for p in planos:
+        lanc=sum(r.aulas_lancadas for r in p.bimestres.all()); prev=p.aulas_previstas_ano; perc=round(lanc*100/prev,1) if prev else 0
+        total_prev+=prev; total_lanc+=lanc
+        linhas.append({'plano':p,'lancadas':lanc,'previstas':prev,'percentual':perc,'fechamento_ok':perc>=85,'bimestre_items':[(b, next((r for r in p.bimestres.all() if r.bimestre==b), None)) for b in range(1,5)]})
+    percentual=round(total_lanc*100/total_prev,1) if total_prev else 0
+    from busca_ativa.models import CalendarioEscolar
+    calendario=CalendarioEscolar.objects.filter(ativo=True).order_by('-data_fim_letivo').first()
+    periodos=PeriodoBimestreMonitoramento.objects.filter(ano=ano)
+    periodos_map={p.bimestre:p for p in periodos}
+    periodo_items=[(b,periodos_map.get(b)) for b in range(1,5)]
+    return render(request,'monitoramento_diario/painel_aulas_coord.html',{'linhas':linhas,'ano':ano,'total_previstas':total_prev,'total_lancadas':total_lanc,'percentual_geral':percentual,'calendario':calendario,'periodos':periodos,'periodo_items':periodo_items})
+
+@login_required
+@require_POST
+def salvar_periodos_bimestre(request):
+    if not coordenacao(request.user): return HttpResponseForbidden('Acesso restrito.')
+    ano=int(request.POST.get('ano') or timezone.now().year)
+    for b in range(1,5):
+        ini=request.POST.get(f'inicio{b}') or None; fim=request.POST.get(f'fim{b}') or None
+        PeriodoBimestreMonitoramento.objects.update_or_create(ano=ano,bimestre=b,defaults={'inicio':ini,'fim':fim})
+    messages.success(request,'Períodos bimestrais atualizados.')
+    return redirect(f'{request.path}?ano={ano}')

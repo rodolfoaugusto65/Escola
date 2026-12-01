@@ -79,3 +79,18 @@ class AlertaCampoDiarioAdmin(admin.ModelAdmin):
     list_display=('professor','nivel','titulo','importado_em','lida_em')
     list_filter=('nivel','importado_em','lida_em')
     search_fields=('professor__nome','titulo','mensagem')
+
+from .models import PlanejamentoAulasProfessor, RegistroAulasBimestre, PeriodoBimestreMonitoramento
+@admin.register(PlanejamentoAulasProfessor)
+class PlanejamentoAulasAdmin(admin.ModelAdmin):
+    list_display=('professor','ano','turma','componente','aulas_semanais')
+    list_filter=('ano','aulas_semanais')
+    search_fields=('professor__nome','turma','componente')
+@admin.register(RegistroAulasBimestre)
+class RegistroAulasBimestreAdmin(admin.ModelAdmin):
+    list_display=('planejamento','bimestre','aulas_lancadas','atualizado_em')
+    list_filter=('bimestre','planejamento__ano')
+@admin.register(PeriodoBimestreMonitoramento)
+class PeriodoBimestreAdmin(admin.ModelAdmin):
+    list_display=('ano','bimestre','inicio','fim')
+    list_filter=('ano','bimestre')

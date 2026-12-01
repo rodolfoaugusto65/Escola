@@ -1,0 +1,25 @@
+GerEdu R60.1.9 — PLANEJAMENTO DE AULAS E FECHAMENTO ANUAL
+
+NOVO
+- Professor pode cadastrar turma, disciplina e aulas semanais (1 a 6).
+- Meta automática: 10 aulas por bimestre por aula semanal.
+- Meta anual: 40 aulas por aula semanal.
+- Professor registra quantidade lançada em cada um dos 4 bimestres.
+- Sistema calcula percentual por bimestre e anual.
+- Fechamento anual aceita até 15% de variação para menos (mínimo 85%).
+- Coordenação possui painel consolidado por professor, turma e componente.
+- Coordenação pode configurar períodos dos bimestres.
+- Calendário letivo ativo é exibido com link para o calendário existente.
+
+PRESERVAÇÃO
+- Não altera os módulos de monitoramento existentes.
+- Índice de consistência do professor preservado.
+- Dados anteriores e histórico preservados.
+
+MIGRATION
+- 0035_planejamento_aulas_bimestres.py
+
+VALIDAÇÃO
+- Compilação Python completa (compileall) aprovada.
+- ZIP será validado.
+- Django checks, migrations e testes devem ser executados no ambiente local com configurações reais de R2.

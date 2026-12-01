@@ -1,0 +1,17 @@
+APLICAÇÃO R60.1.9
+1. Faça backup do banco antes de atualizar.
+2. Extraia o pacote em ambiente de teste separado.
+3. Configure as variáveis Cloudflare R2 já usadas pelo GerEdu.
+4. Execute:
+   python manage.py check
+   python manage.py makemigrations --check --dry-run
+   python manage.py migrate
+   python manage.py test monitoramento_diario usuarios
+5. Valide login de professor, cadastro de planejamento, registros bimestrais e painel da coordenação.
+6. Confira o calendário letivo e configure as datas dos bimestres no painel de aulas da coordenação.
+7. Somente após validação, promova para main e deploy Railway.
+
+REGRAS
+- 1 aula semanal = 10 aulas/bimestre e 40/ano.
+- 2 = 20/bimestre e 80/ano; segue proporcional até 6.
+- Fechamento anual mínimo 85%, tolerância de até 15% para menos.
