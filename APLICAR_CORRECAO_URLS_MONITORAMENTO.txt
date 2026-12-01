@@ -1,0 +1,24 @@
+GEREDU - CORREÇÃO R60.22.2
+Data: 01/12/2026
+
+CORREÇÃO APLICADA
+- Removida a rota de PDF que referenciava emitir_relatorio_monitoramento_pdf, função que não existe no monitoramento_diario/views.py.
+- Removida a rota de vínculo manual CSV que referenciava corrigir_vinculo_csv_manual, função que não existe no monitoramento_diario/views.py.
+- Mantidas as demais rotas do monitoramento_diario, inclusive exportar_relatorio_monitoramento (exportação existente).
+
+OBSERVAÇÕES
+- Não foi criada uma função PDF fictícia nem alterada a exportação CSV para PDF.
+- As duas funcionalidades correspondentes às rotas removidas ainda não estão implementadas nesta versão.
+- Esta correção é pontual para evitar falha de importação de URLs e permitir que o Django inicialize, desde que não existam outros erros de configuração/dependências.
+- Não foram alterados dados, modelos, migrações, permissões ou funcionalidades não relacionadas.
+
+VALIDAÇÃO
+- Auditoria estática de URLs x funções/classes das views: somente as duas referências acima estavam ausentes; ambas foram removidas.
+- Compilação Python e check Django dependem do ambiente e das variáveis de configuração do projeto. Não declarar validação de runtime como concluída sem executar esses comandos no ambiente configurado.
+
+APLICAÇÃO
+1. Faça backup do projeto atual.
+2. Extraia este projeto corrigido.
+3. Compare com seu projeto local antes de substituir arquivos, caso haja alterações feitas após o ZIP enviado.
+4. Execute: python manage.py check
+5. Se passar, faça commit e deploy.
