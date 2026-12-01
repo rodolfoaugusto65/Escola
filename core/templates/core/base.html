@@ -381,9 +381,24 @@ transition:left .3s ease;
 
 {% else %}
 <a hx-get="{% url 'home' %}" hx-target="#mainContent" hx-swap="innerHTML" hx-push-url="true" href="{% url 'home' %}">
-    <i data-lucide="home"></i><span>Início</span>
+    <i data-lucide="home"></i><span>Dashboard Geral</span>
 </a>
 
+{% if user.is_superuser or user.pode_gerenciar_monitoramento_diario or user.pode_gerenciar_usuarios %}
+<details class="sidebar-group">
+ <summary><i data-lucide="activity"></i><span>Acompanhamentos</span><i data-lucide="chevron-down" class="group-chevron"></i></summary>
+ <a href="{% url 'monitoramento_diario:painel' %}"><i data-lucide="book-open-check"></i><span>Monitoramento dos diários</span></a>
+ <a href="{% url 'monitoramento_diario:conferencia_ano' %}"><i data-lucide="clipboard-check"></i><span>Conferência e fechamento</span></a>
+ <a href="{% url 'horarios:central' %}"><i data-lucide="calendar-clock"></i><span>Central de horários</span></a>
+ <a href="{% url 'monitoramento_diario:monitoramento_csv' %}"><i data-lucide="file-spreadsheet"></i><span>Monitoramento complementar</span></a>
+ <a href="{% url 'busca_ativa:dashboard' %}"><i data-lucide="user-search"></i><span>Dashboard Busca Ativa</span></a>
+ <a href="{% url 'lista_frequencia' %}"><i data-lucide="calendar-check"></i><span>Frequência</span></a>
+ <a href="{% url 'conselho:lista' %}"><i data-lucide="landmark"></i><span>Conselho de Classe</span></a>
+ <a href="{% url 'mapeamento_aprendizagem:painel' %}"><i data-lucide="chart-no-axes-column"></i><span>Mapeamento da Aprendizagem</span></a>
+ <a href="{% url 'acompanhamento_avaliacoes:painel' %}"><i data-lucide="clipboard-pen-line"></i><span>Avaliações</span></a>
+ <a href="{% url 'lista_ocorrencias' %}"><i data-lucide="alert-triangle"></i><span>Ocorrências</span></a>
+</details>
+{% endif %}
 
 <details class="sidebar-group">
  <summary><i data-lucide="school"></i><span>Cadastros</span><i data-lucide="chevron-down" class="group-chevron"></i></summary>

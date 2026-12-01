@@ -1,0 +1,31 @@
+GEREDU — NOTAS DE VERSÃO R60.20
+Central de Dashboards e Acompanhamentos
+Data: 01/12/2026
+
+OBJETIVO
+Centralizar os principais sistemas e painéis do GerEdu em uma página inicial clara, com acesso direto às rotinas de acompanhamento.
+
+MELHORIAS
+- Dashboard inicial reorganizado como Central de Acompanhamentos.
+- Indicadores de alunos, turmas, frequência e ocorrências.
+- Indicadores do monitoramento docente: professores acompanhados, atribuições da importação atual sem lançamento, conferências do ano.
+- Indicadores de horários: arquivos cadastrados/publicados e professores com vínculo de página ativo.
+- Cards com acesso direto a Monitoramento dos Diários, Conferência/Fechamento Anual, Central de Horários, Monitoramento Complementar, Busca Ativa, Frequência, Conselho de Classe, Mapeamento, Avaliações, Ocorrências e Alunos/PAED.
+- Seção de acesso rápido.
+- Menu lateral com grupo Acompanhamentos para facilitar a localização dos módulos.
+- Indicadores e atalhos de monitoramento exibidos apenas para perfis com permissões existentes de gestão/monitoramento.
+- Nenhuma migration ou alteração de dados foi criada nesta versão.
+
+CORREÇÃO/CONSTATAÇÃO
+O módulo de Planejamento de Aulas (previsto x realizado) da R60.1.9 não foi encontrado na estrutura ativa do projeto analisada. O dashboard identifica essa funcionalidade como integração pendente e não apresenta link falso. A implementação funcional desse módulo deve ser feita em etapa própria, após revisão da estrutura e migrations, evitando cópias antigas ou conflito de migrations.
+
+PRESERVAÇÃO
+- Nenhuma regra de negócio existente foi alterada.
+- Nenhum dado ou histórico foi removido.
+- As telas existentes continuam disponíveis por seus menus e rotas.
+- O dashboard é uma camada de navegação/indicadores sobre os módulos existentes.
+
+VALIDAÇÃO
+- Compilação Python de core/views.py: concluída.
+- Django check: não executado; Django não está instalado no ambiente de análise.
+- Testes de runtime, reversão de URLs e renderização de templates: pendentes de validação no ambiente local do usuário.

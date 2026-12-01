@@ -1,0 +1,28 @@
+APLICAÇÃO — R60.20 CENTRAL DE ACOMPANHAMENTOS
+
+1. Faça backup do projeto atual antes de substituir arquivos.
+2. Extraia o pacote R60.20 sobre uma cópia do projeto (não sobre produção diretamente).
+3. Confirme que os arquivos alterados estão na estrutura principal do GerEdu:
+   - core/views.py
+   - core/templates/core/home.html
+   - core/templates/core/base.html
+4. Não há migrations nesta atualização.
+5. Ative seu ambiente virtual e execute:
+   python manage.py check
+   python manage.py test
+6. Teste com perfil de coordenação/direção:
+   - Dashboard Geral
+   - Monitoramento dos Diários
+   - Conferência e fechamento anual
+   - Central de Horários
+   - Monitoramento complementar
+   - Busca Ativa
+   - Frequência
+   - Conselho de Classe
+   - Mapeamento
+   - Avaliações
+   - Ocorrências
+7. Teste também com perfil de professor e perfil MONITORAMENTO, verificando que os atalhos respeitam os acessos já existentes.
+8. Só depois de validar localmente, faça commit/push e deploy.
+
+ATENÇÃO: O módulo de planejamento de aulas previsto x realizado não foi localizado na estrutura ativa. Está sinalizado como pendente no dashboard; esta versão não implementa esse módulo funcional.
