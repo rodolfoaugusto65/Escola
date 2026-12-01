@@ -1,0 +1,13 @@
+APLICAÇÃO R60.1.8
+
+1. Faça backup do banco de produção e mantenha a versão atual disponível para rollback.
+2. Teste o ZIP em ambiente local/clone, com variáveis R2 configuradas.
+3. Execute:
+   python manage.py check
+   python manage.py makemigrations --check --dry-run
+   python manage.py migrate
+   python manage.py test monitoramento_diario usuarios
+4. Conferir: painel coordenação, agrupamento da fila, agrupamento de registros, ficha individual, importação CSV, correção manual de vínculo e reaplicação do vínculo em nova importação.
+5. Só após validação, promover para main e publicar no Railway.
+
+A migration 0036 cria a tabela de vínculos manuais CSV. Não apague registros existentes nem histórico.

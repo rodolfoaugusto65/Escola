@@ -453,3 +453,20 @@ class RegistroRelatorioMonitoramento(models.Model):
         verbose_name_plural = 'Relatórios de monitoramento emitidos'
     def __str__(self):
         return f'{self.codigo} — {self.tipo} — {self.gerado_em:%d/%m/%Y %H:%M}'
+
+
+class VinculoManualMonitoramentoCSV(models.Model):
+    nome_origem_normalizado = models.CharField(max_length=220, unique=True)
+    nome_origem = models.CharField(max_length=220)
+    professor = models.ForeignKey(ProfessorMonitorado, on_delete=models.CASCADE, related_name='vinculos_csv_manuais')
+    observacao = models.TextField(blank=True)
+    criado_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='vinculos_csv_criados')
+    atualizado_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='vinculos_csv_atualizados')
+    criado_em = models.DateTimeField(auto_now_add=True)
+    atualizado_em = models.DateTimeField(auto_now=True)
+    class Meta:
+        ordering = ['nome_origem']
+        verbose_name = 'Vínculo manual de nome CSV'
+        verbose_name_plural = 'Vínculos manuais de nomes CSV'
+    def __str__(self):
+        return f'{self.nome_origem} → {self.professor.nome}'

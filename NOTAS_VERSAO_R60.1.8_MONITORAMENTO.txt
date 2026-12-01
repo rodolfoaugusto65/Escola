@@ -1,0 +1,14 @@
+GerEdu R60.1.8 — Monitoramento agrupado e vínculos manuais
+
+Melhorias:
+1. Fila de acompanhamento agrupada por professor. Cada professor aparece uma vez, com totais e ocorrências expansíveis.
+2. Registros e filtros agrupados por professor, com resumo e atribuições expansíveis.
+3. Vínculos manuais persistentes de nomes do CSV SigEduca: coordenação pode associar um nome de origem ao cadastro correto.
+4. Vínculos manuais são aplicados durante o processamento de futuras importações com o mesmo nome normalizado.
+5. A correção manual registra observação e usuários de criação/atualização.
+6. Preservadas fichas individuais, histórico de status, relatórios e Índice de consistência do professor.
+
+Migration: 0036_vinculo_manual_monitoramento_csv.py
+
+Validação executada: compilação Python (compileall) concluída.
+Validação pendente no ambiente local: Django check, migrations, testes, conferência visual e validação com banco/R2 configurados.

@@ -19,6 +19,7 @@ urlpatterns=[
     path('importar-alertas-csv/',views.importar_alertas_campos_csv,name='importar_alertas_csv'),
     path('monitoramento-csv/<int:pk>/processar-lote/',views.processar_lote_monitoramento_csv,name='processar_lote_monitoramento_csv'),
     path('monitoramento-csv/',views.monitoramento_csv,name='monitoramento_csv'),
+    path('monitoramento-csv/vinculo-manual/',views.corrigir_vinculo_csv_manual,name='corrigir_vinculo_csv_manual'),
     path('monitoramento-csv/exportar/',views.exportar_monitoramento_csv,name='exportar_monitoramento_csv'),
     path('pre-cadastros/',views.pre_cadastros,name='pre_cadastros'),
     path('pre-cadastros/<int:pk>/analisar/',views.analisar_pre_cadastro,name='analisar_pre_cadastro'),
