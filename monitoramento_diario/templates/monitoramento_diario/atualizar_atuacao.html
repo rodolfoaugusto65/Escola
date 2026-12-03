@@ -2,61 +2,78 @@
 {% block title %}Confirmar atuação docente | GerEdu{% endblock %}
 {% block content %}
 <div class="container-fluid py-4" style="max-width:1100px">
-  <div class="mb-3"><h1 class="h3 fw-bold">Confirme sua atuação docente</h1><p class="text-muted">Olá, {{ professor.nome }}. Para cada disciplina, selecione somente as turmas em que você leciona. Uma disciplina pode estar vinculada a várias turmas, e cada turma pode ter disciplinas diferentes.</p></div>
+  <div class="mb-3"><h1 class="h3 fw-bold">Confirme sua atuação docente</h1><p class="text-muted">Adicione uma disciplina por vez e marque todas as turmas em que leciona. Depois repita para a próxima disciplina.</p></div>
   {{ disciplinas_json|json_script:"disciplinas-data" }}
   {{ turmas_json|json_script:"turmas-data" }}
   {{ atuacoes_salvas_json|json_script:"atuacoes-salvas-data" }}
   <form method="post" class="card border-0 shadow-sm rounded-4"><div class="card-body p-4">
     {% csrf_token %}
-    <div class="alert alert-info">A seleção será enviada à coordenação para conferência. Ela não altera automaticamente a atribuição oficial de aulas.</div>
-    <div id="atuacoes-container" class="d-grid gap-2"></div>
+    <div class="alert alert-info">Você pode marcar várias turmas com caixas de seleção comuns, sem precisar pressionar Ctrl. A declaração será enviada à coordenação para conferência.</div>
+    <div class="row g-3 align-items-end">
+      <div class="col-12 col-md-5"><label for="disciplina-escolhida" class="form-label fw-bold">1. Escolha a disciplina</label><select id="disciplina-escolhida" class="form-select"><option value="">Selecione uma disciplina...</option></select></div>
+      <div class="col-12"><label class="form-label fw-bold">2. Marque as turmas dessa disciplina</label><div id="turmas-checkboxes" class="atuacao-turmas-grid border rounded-3 p-3"><span class="text-muted small">Primeiro escolha uma disciplina.</span></div><div class="form-text">As turmas são filtradas conforme a etapa da disciplina.</div></div>
+      <div class="col-12"><button type="button" id="adicionar-disciplina" class="btn btn-outline-primary"><i data-lucide="plus-circle" class="me-1"></i> Adicionar / atualizar disciplina</button></div>
+    </div>
+    <hr><h2 class="h6 fw-bold">Disciplinas e turmas adicionadas</h2>
+    <div id="atuacoes-adicionadas" class="d-grid gap-2"></div>
     <input type="hidden" name="atuacoes_json" id="atuacoes-json" value="[]">
     <div id="atuacoes-resumo" class="small text-muted mt-3 mb-3"></div>
     <button class="btn btn-primary">Salvar minha atuação</button>
     <a class="btn btn-link" href="{% url 'monitoramento_diario:meu_painel' %}">Voltar ao painel</a>
   </div></form>
 </div>
-<style>
-#atuacoes-container .atuacao-card{border:1px solid #e2e8f0;border-radius:14px;padding:14px;background:#fff}
-#atuacoes-container .atuacao-select{min-width:260px;min-height:90px}
-#atuacoes-container .atuacao-label{min-width:230px}
-@media(max-width:600px){#atuacoes-container .atuacao-select{width:100%;min-width:0}.atuacao-label{width:100%}}
-</style>
 <script>
 (function(){
- const ds=JSON.parse(document.getElementById('disciplinas-data')?.textContent||'[]');
- const ts=JSON.parse(document.getElementById('turmas-data')?.textContent||'[]');
+ const disciplinas=JSON.parse(document.getElementById('disciplinas-data')?.textContent||'[]');
+ const turmas=JSON.parse(document.getElementById('turmas-data')?.textContent||'[]');
  const saved=JSON.parse(document.getElementById('atuacoes-salvas-data')?.textContent||'{}');
- const box=document.getElementById('atuacoes-container'), hidden=document.getElementById('atuacoes-json'), summary=document.getElementById('atuacoes-resumo');
- const turnos={MAT:'Matutino',VES:'Vespertino',NOT:'Noturno',INT:'Integral'};
- const label=t=>`${t.ano_escolar} ${t.nome} · ${turnos[t.turno]||t.turno} · ${t.ano_letivo}`;
- function sync(){
-   const data=[];
-   box.querySelectorAll('input[data-disciplina]:checked').forEach(c=>{
-     const s=box.querySelector(`select[data-turmas="${c.value}"]`);
-     const ids=Array.from(s.selectedOptions).map(o=>Number(o.value));
-     if(ids.length)data.push({disciplina:Number(c.value),turmas:ids});
-   });
-   hidden.value=JSON.stringify(data);
-   const count=data.reduce((n,x)=>n+x.turmas.length,0);
-   summary.textContent=data.length?`${data.length} disciplina(s) · ${count} vínculo(s) disciplina/turma`:'Nenhuma disciplina selecionada.';
+ const select=document.getElementById('disciplina-escolhida'),checks=document.getElementById('turmas-checkboxes'),list=document.getElementById('atuacoes-adicionadas'),hidden=document.getElementById('atuacoes-json'),resumo=document.getElementById('atuacoes-resumo');
+ if(!select||!checks||!list||!hidden)return;
+ const chosen=new Map(),turnos={MAT:'Matutino',VES:'Vespertino',NOT:'Noturno',INT:'Integral'};
+ const dBy=id=>disciplinas.find(d=>String(d.id)===String(id));
+ const tLabel=t=>`${t.ano_escolar} ${t.nome} · ${turnos[t.turno]||t.turno} · ${t.ano_letivo}`;
+ disciplinas.forEach(d=>{const o=document.createElement('option');o.value=d.id;o.textContent=d.nome+' ('+(d.etapas||[]).map(x=>x==='EF'?'Fundamental II':'Ensino Médio').join(' / ')+')';select.append(o);});
+ Object.entries(saved).forEach(([id,ids])=>chosen.set(String(id),new Set((ids||[]).map(String))));
+ function renderTurmas(){
+   checks.innerHTML='';const d=dBy(select.value);
+   if(!d){checks.textContent='Primeiro escolha uma disciplina.';return;}
+   const allowed=turmas.filter(t=>(d.etapas||[]).includes(t.etapa));
+   if(!allowed.length){checks.textContent='Não há turmas cadastradas para esta etapa.';return;}
+   const existing=chosen.get(String(d.id))||new Set();
+   allowed.forEach(t=>{const lab=document.createElement('label');lab.className='atuacao-turma-check';const c=document.createElement('input');c.type='checkbox';c.className='form-check-input';c.value=t.id;c.checked=existing.has(String(t.id));const span=document.createElement('span');span.textContent=tLabel(t);lab.append(c,span);checks.append(lab);});
  }
- ds.forEach(d=>{
-   const card=document.createElement('div');card.className='atuacao-card';
-   const row=document.createElement('div');row.className='d-flex flex-wrap align-items-center gap-3';
-   const lab=document.createElement('label');lab.className='atuacao-label d-flex align-items-center gap-2 fw-bold mb-0';
-   const check=document.createElement('input');check.type='checkbox';check.className='form-check-input m-0';check.value=d.id;check.dataset.disciplina=d.id;
-   const name=document.createElement('span');name.textContent=d.nome;
-   const stage=document.createElement('small');stage.className='text-muted fw-normal';stage.textContent=(d.etapas||[]).map(x=>x==='EF'?'Fundamental II':'Ensino Médio').join(' / ');
-   lab.append(check,name,stage);
-   const sel=document.createElement('select');sel.multiple=true;sel.size=4;sel.className='form-select flex-grow-1 atuacao-select';sel.disabled=true;sel.dataset.turmas=d.id;
-   ts.filter(t=>(d.etapas||[]).includes(t.etapa)).forEach(t=>{const o=document.createElement('option');o.value=t.id;o.textContent=label(t);sel.append(o);});
-   (saved[String(d.id)]||[]).forEach(id=>{const o=Array.from(sel.options).find(x=>Number(x.value)===Number(id));if(o)o.selected=true;});
-   check.checked=sel.selectedOptions.length>0;sel.disabled=!check.checked;
-   check.addEventListener('change',()=>{sel.disabled=!check.checked;sync();});sel.addEventListener('change',sync);
-   row.append(lab,sel);const hint=document.createElement('div');hint.className='small text-muted mt-2';hint.textContent='Use Ctrl (ou Command) para marcar mais de uma turma.';card.append(row,hint);box.append(card);
+ function sync(){
+   const payload=Array.from(chosen.entries()).filter(([id,ids])=>ids.size).map(([id,ids])=>({disciplina:Number(id),turmas:Array.from(ids).map(Number)}));
+   hidden.value=JSON.stringify(payload);const total=payload.reduce((n,x)=>n+x.turmas.length,0);
+   resumo.textContent=payload.length?`${payload.length} disciplina(s), ${total} vínculo(s) disciplina/turma.`:'Nenhuma disciplina adicionada.';
+ }
+ function renderList(){
+   list.innerHTML='';let count=0;
+   chosen.forEach((ids,did)=>{if(!ids.size)return;const d=dBy(did);if(!d)return;count++;
+     const card=document.createElement('div');card.className='border rounded-3 p-3 bg-white';
+     const head=document.createElement('div');head.className='d-flex justify-content-between align-items-center gap-2 mb-2';
+     const title=document.createElement('strong');title.textContent=d.nome;
+     const remove=document.createElement('button');remove.type='button';remove.className='btn btn-sm btn-outline-danger';remove.textContent='Remover disciplina';remove.addEventListener('click',()=>{chosen.delete(String(did));renderList();if(select.value===String(did))renderTurmas();});
+     head.append(title,remove);card.append(head);const chips=document.createElement('div');chips.className='d-flex flex-wrap gap-2';
+     Array.from(ids).forEach(tid=>{const t=turmas.find(x=>String(x.id)===String(tid));if(!t)return;const chip=document.createElement('button');chip.type='button';chip.className='btn btn-sm btn-light border';chip.textContent=tLabel(t)+' ×';chip.title='Remover turma desta disciplina';chip.addEventListener('click',()=>{ids.delete(String(tid));if(!ids.size)chosen.delete(String(did));renderList();if(select.value===String(did))renderTurmas();});chips.append(chip);});
+     card.append(chips);list.append(card);
+   });
+   if(!count)list.innerHTML='<div class="text-muted small">Nenhuma disciplina adicionada.</div>';sync();
+ }
+ select.addEventListener('change',renderTurmas);
+ document.getElementById('adicionar-disciplina')?.addEventListener('click',()=>{
+   const did=String(select.value||'');if(!did){alert('Escolha uma disciplina primeiro.');return;}
+   const selected=Array.from(checks.querySelectorAll('input[type=checkbox]:checked')).map(c=>String(c.value));
+   if(!selected.length){alert('Marque pelo menos uma turma para esta disciplina.');return;}
+   if(!chosen.has(did))chosen.set(did,new Set());selected.forEach(id=>chosen.get(did).add(id));renderList();renderTurmas();
  });
- sync();
+ renderList();renderTurmas();
 })();
 </script>
+<style>
+.atuacao-turmas-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;max-height:300px;overflow:auto;background:#fbfdff}
+.atuacao-turma-check{display:flex;align-items:center;gap:9px;padding:9px 11px;border:1px solid #e2e8f0;border-radius:10px;background:#fff;cursor:pointer;font-size:.9rem}
+.atuacao-turma-check:has(input:checked){border-color:#60a5fa;background:#eff6ff}
+.atuacao-turma-check input{flex:0 0 auto}
+</style>
 {% endblock %}

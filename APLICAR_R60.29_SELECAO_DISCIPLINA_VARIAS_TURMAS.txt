@@ -1,0 +1,42 @@
+GEREDU R60.29 — SELEÇÃO GUIADA DE DISCIPLINA E MÚLTIPLAS TURMAS
+Data: 03/12/2026
+Base: GerEdu R60.28.
+
+AJUSTE SOLICITADO
+O seletor múltiplo nativo exigia Ctrl/Command para escolher várias turmas, o que tornava o procedimento pouco claro e, na prática, impedia muitos professores de registrar mais de uma turma por disciplina.
+
+NOVA EXPERIÊNCIA
+1. O professor escolhe uma disciplina em uma lista suspensa.
+2. O sistema exibe as turmas compatíveis com a etapa da disciplina.
+3. O professor marca várias turmas usando caixas de seleção comuns, sem Ctrl/Command.
+4. Clica em "Adicionar / atualizar disciplina".
+5. A disciplina e suas turmas aparecem em uma lista de vínculos adicionados.
+6. O professor repete o processo para cada disciplina.
+7. É possível remover uma turma individualmente ou remover a disciplina inteira antes de salvar.
+
+APLICADO EM
+- Pré-cadastro público de professor.
+- Tela de conferência/atualização da atuação para professores já cadastrados.
+
+COMPATIBILIDADE
+- O formato enviado ao servidor continua sendo a lista disciplina -> turmas, aceita pelo validador _ler_atuacoes_post.
+- Mantida a filtragem de turmas pela etapa EF/EM.
+- Mantida a preservação das relações já registradas.
+- Não foram alterados os vínculos oficiais de atribuição da coordenação nem o layout geral do GerEdu.
+
+VALIDAÇÃO ESTÁTICA
+- compileall de todo o projeto: OK.
+- JavaScript: node --check nos scripts dos dois formulários: OK.
+- Auditoria das referências de URL dos templates do monitoramento: OK.
+- ZIP íntegro: OK.
+- Não foram executados Django check, migrations ou testes HTTP contra PostgreSQL/Railway neste ambiente.
+
+APLICAÇÃO
+1. Fazer backup do código e do PostgreSQL.
+2. Substituir o projeto pelo pacote R60.29.
+3. Executar:
+   python manage.py check
+   python manage.py makemigrations --check --dry-run
+   python manage.py migrate
+4. Testar pré-cadastro com duas disciplinas e várias turmas por disciplina.
+5. Testar atualização de atuação com professor já cadastrado e verificar se os vínculos existentes são carregados.

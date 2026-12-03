@@ -15,13 +15,35 @@
 <div class="signup-section"><h2><i data-lucide="contact" class="me-1"></i> Contato</h2><div class="row g-3"><div class="col-12 col-md-6 signup-field"><label for="id_email">E-mail</label>{{ form.email }}{% if form.email.errors %}<div class="text-danger small">{{ form.email.errors|striptags }}</div>{% endif %}</div><div class="col-12 col-md-6 signup-field"><label for="id_telefone">Telefone</label>{{ form.telefone }}{% if form.telefone.errors %}<div class="text-danger small">{{ form.telefone.errors|striptags }}</div>{% endif %}</div></div></div>
 <div class="signup-section">
 <h2><i data-lucide="book-open" class="me-1"></i> Atuação docente</h2>
-<p class="text-muted small mb-3">Associe cada disciplina somente às turmas em que você leciona. Você pode selecionar turmas diferentes para cada disciplina.</p>
+<p class="text-muted small mb-3">Adicione uma disciplina por vez e marque todas as turmas em que leciona essa disciplina. Depois repita para a próxima disciplina.</p>
 {{ disciplinas_json|json_script:"disciplinas-data" }}
 {{ turmas_json|json_script:"turmas-data" }}
-<div id="atuacoes-container" class="d-grid gap-2"></div>
+
+<div class="row g-3 align-items-end">
+  <div class="col-12 col-md-5">
+    <label for="disciplina-escolhida" class="form-label fw-bold">1. Escolha a disciplina</label>
+    <select id="disciplina-escolhida" class="form-select"><option value="">Selecione uma disciplina...</option></select>
+  </div>
+  <div class="col-12">
+    <label class="form-label fw-bold">2. Marque as turmas dessa disciplina</label>
+    <div id="turmas-checkboxes" class="atuacao-turmas-grid border rounded-3 p-3">
+      <span class="text-muted small">Primeiro escolha uma disciplina.</span>
+    </div>
+    <div class="form-text">Você pode marcar várias turmas sem usar Ctrl. Cada disciplina mantém sua própria lista de turmas.</div>
+  </div>
+  <div class="col-12">
+    <button type="button" id="adicionar-disciplina" class="btn btn-outline-primary">
+      <i data-lucide="plus-circle" class="me-1"></i> Adicionar / atualizar disciplina
+    </button>
+  </div>
+</div>
+<hr>
+<h3 class="h6 fw-bold">Disciplinas e turmas adicionadas</h3>
+<div id="atuacoes-adicionadas" class="d-grid gap-2">
+  <div class="text-muted small">Nenhuma disciplina adicionada.</div>
+</div>
 <input type="hidden" name="atuacoes_json" id="atuacoes-json" value="[]">
-<div class="small text-muted mt-3" id="atuacoes-resumo">Nenhuma disciplina selecionada.</div>
-{% if form.non_field_errors %}<div class="alert alert-danger mt-2">{{ form.non_field_errors }}</div>{% endif %}
+<div class="small text-muted mt-3" id="atuacoes-resumo">Nenhum vínculo selecionado.</div>
 </div>
 <div class="signup-section"><h2><i data-lucide="camera" class="me-1"></i> Foto de identificação</h2><div class="photo-upload"><div class="photo-preview" id="photoPreview"><img id="photoPreviewImg" alt="Prévia da foto"><div class="photo-placeholder text-center"><i data-lucide="user-round" style="width:32px;height:32px"></i><div class="small">Prévia</div></div></div><div class="signup-field flex-grow-1"><label for="id_foto">Enviar foto (opcional)</label>{{ form.foto }}<div class="photo-help mt-1">Selecione uma foto de rosto nítida. JPG, PNG ou formatos de imagem aceitos pelo navegador.</div>{% if form.foto.errors %}<div class="text-danger small">{{ form.foto.errors|striptags }}</div>{% endif %}</div></div></div>
 <div class="signup-section"><h2><i data-lucide="lock-keyhole" class="me-1"></i> Segurança do acesso</h2><div class="row g-3"><div class="col-12 col-md-6 signup-field"><label for="id_senha">Criar senha</label>{{ form.senha }}{% if form.senha.errors %}<div class="text-danger small">{{ form.senha.errors|striptags }}</div>{% endif %}</div><div class="col-12 col-md-6 signup-field"><label for="id_confirmar_senha">Confirmar senha</label>{{ form.confirmar_senha }}{% if form.confirmar_senha.errors %}<div class="text-danger small">{{ form.confirmar_senha.errors|striptags }}</div>{% endif %}</div></div></div>
@@ -30,48 +52,89 @@
 </form></div>
 <script>(()=>{const input=document.getElementById('id_foto'),preview=document.getElementById('photoPreview'),img=document.getElementById('photoPreviewImg');input?.addEventListener('change',()=>{const file=input.files?.[0];if(!file){preview.classList.remove('has-image');img.src='';return;}if(!file.type.startsWith('image/')){input.value='';alert('Selecione um arquivo de imagem.');return;}img.src=URL.createObjectURL(file);preview.classList.add('has-image');});})();</script>
 
+
 <script>
 (function(){
  const disciplinas=JSON.parse(document.getElementById('disciplinas-data')?.textContent||'[]');
  const turmas=JSON.parse(document.getElementById('turmas-data')?.textContent||'[]');
- const container=document.getElementById('atuacoes-container');
+ const saved=JSON.parse(document.getElementById('atuacoes-salvas-data')?.textContent||'{}');
+ const select=document.getElementById('disciplina-escolhida');
+ const checks=document.getElementById('turmas-checkboxes');
+ const list=document.getElementById('atuacoes-adicionadas');
  const hidden=document.getElementById('atuacoes-json');
  const resumo=document.getElementById('atuacoes-resumo');
- if(!container||!hidden)return;
- const turno={MAT:'Matutino',VES:'Vespertino',NOT:'Noturno',INT:'Integral'};
- function turmaLabel(t){return `${t.ano_escolar} ${t.nome} · ${turno[t.turno]||t.turno} · ${t.ano_letivo}`;}
- function render(){
-   container.innerHTML='';
-   disciplinas.forEach(d=>{
-     const card=document.createElement('div'); card.className='border rounded-3 p-3 bg-white';
-     const row=document.createElement('div'); row.className='d-flex flex-wrap align-items-center gap-3';
-     const label=document.createElement('label'); label.className='d-flex align-items-center gap-2 fw-bold mb-0'; label.style.minWidth='220px';
-     const check=document.createElement('input'); check.type='checkbox'; check.className='form-check-input m-0'; check.value=d.id; check.dataset.disciplina=d.id;
-     const title=document.createElement('span'); title.textContent=d.nome;
-     const etapa=document.createElement('small'); etapa.className='text-muted fw-normal'; etapa.textContent=(d.etapas||[]).map(x=>x==='EF'?'Fundamental II':'Ensino Médio').join(' / ');
-     label.append(check,title,etapa);
-     const select=document.createElement('select'); select.multiple=true; select.size=3; select.className='form-select flex-grow-1'; select.style.minWidth='260px'; select.disabled=true; select.dataset.turmas=d.id;
-     const permitidas=turmas.filter(t=>!t.etapa||!(d.etapas||[]).length||(d.etapas||[]).includes(t.etapa));
-     permitidas.forEach(t=>{const opt=document.createElement('option');opt.value=t.id;opt.textContent=turmaLabel(t);select.appendChild(opt);});
-     const hint=document.createElement('div'); hint.className='small text-muted mt-2'; hint.textContent='Marque a disciplina e selecione uma ou mais turmas correspondentes.';
-     check.addEventListener('change',()=>{select.disabled=!check.checked;sync();});
-     select.addEventListener('change',sync);
-     row.append(label,select); card.append(row,hint); container.append(card);
+ if(!select||!checks||!list||!hidden)return;
+ const chosen=new Map();
+ const turnos={MAT:'Matutino',VES:'Vespertino',NOT:'Noturno',INT:'Integral'};
+ const turmaLabel=t=>`${t.ano_escolar} ${t.nome} · ${turnos[t.turno]||t.turno} · ${t.ano_letivo}`;
+ const disciplinaById=id=>disciplinas.find(d=>String(d.id)===String(id));
+ disciplinas.forEach(d=>{
+   const o=document.createElement('option');o.value=d.id;
+   o.textContent=d.nome+' ('+(d.etapas||[]).map(x=>x==='EF'?'Fundamental II':'Ensino Médio').join(' / ')+')';
+   select.append(o);
+ });
+ Object.entries(saved).forEach(([did,ids])=>{chosen.set(String(did),new Set((ids||[]).map(String)));});
+ function renderTurmas(){
+   checks.innerHTML='';
+   const d=disciplinaById(select.value);
+   if(!d){checks.innerHTML='<span class="text-muted small">Primeiro escolha uma disciplina.</span>';return;}
+   const permitidas=turmas.filter(t=>(d.etapas||[]).includes(t.etapa));
+   if(!permitidas.length){checks.innerHTML='<span class="text-warning small">Não há turmas cadastradas para a etapa desta disciplina.</span>';return;}
+   const previous=chosen.get(String(d.id))||new Set();
+   permitidas.forEach(t=>{
+     const label=document.createElement('label');label.className='atuacao-turma-check';
+     const input=document.createElement('input');input.type='checkbox';input.className='form-check-input';input.value=t.id;input.checked=previous.has(String(t.id));
+     const span=document.createElement('span');span.textContent=turmaLabel(t);
+     label.append(input,span);checks.append(label);
    });
-   sync();
  }
- function sync(){
-   const payload=[];
-   container.querySelectorAll('input[data-disciplina]:checked').forEach(ch=>{
-     const sel=container.querySelector(`select[data-turmas="${ch.value}"]`);
-     const ids=Array.from(sel.selectedOptions).map(o=>Number(o.value));
-     if(ids.length)payload.push({disciplina:Number(ch.value),turmas:ids});
-   });
+ function syncHidden(){
+   const payload=Array.from(chosen.entries()).filter(([id,ids])=>ids.size).map(([id,ids])=>({disciplina:Number(id),turmas:Array.from(ids).map(Number)}));
    hidden.value=JSON.stringify(payload);
-   const n=payload.reduce((s,x)=>s+x.turmas.length,0);
-   resumo.textContent=payload.length?`${payload.length} disciplina(s) e ${n} vínculo(s) disciplina/turma selecionado(s).`:'Nenhuma disciplina selecionada.';
+   const total=payload.reduce((n,x)=>n+x.turmas.length,0);
+   resumo.textContent=payload.length?`${payload.length} disciplina(s) adicionada(s), com ${total} vínculo(s) disciplina/turma.`:'Nenhuma disciplina adicionada.';
  }
- render();
+ function renderList(){
+   list.innerHTML='';
+   if(!chosen.size){list.innerHTML='<div class="text-muted small">Nenhuma disciplina adicionada.</div>';syncHidden();return;}
+   chosen.forEach((ids,did)=>{
+     if(!ids.size)return;
+     const d=disciplinaById(did);if(!d)return;
+     const card=document.createElement('div');card.className='border rounded-3 p-3 bg-white';
+     const head=document.createElement('div');head.className='d-flex justify-content-between align-items-center gap-2 mb-2';
+     const title=document.createElement('strong');title.textContent=d.nome;
+     const removeAll=document.createElement('button');removeAll.type='button';removeAll.className='btn btn-sm btn-outline-danger';removeAll.textContent='Remover disciplina';
+     removeAll.addEventListener('click',()=>{chosen.delete(String(did));renderList();if(select.value===String(did))renderTurmas();});
+     head.append(title,removeAll);card.append(head);
+     const chips=document.createElement('div');chips.className='d-flex flex-wrap gap-2';
+     Array.from(ids).forEach(tid=>{
+       const t=turmas.find(x=>String(x.id)===String(tid));if(!t)return;
+       const chip=document.createElement('span');chip.className='badge text-bg-light border p-2';
+       chip.textContent=turmaLabel(t)+'  ×';
+       chip.style.cursor='pointer';chip.title='Clique para remover esta turma';
+       chip.addEventListener('click',()=>{ids.delete(String(tid));if(!ids.size)chosen.delete(String(did));renderList();if(select.value===String(did))renderTurmas();});
+       chips.append(chip);
+     });
+     card.append(chips);list.append(card);
+   });
+   syncHidden();
+ }
+ select.addEventListener('change',renderTurmas);
+ document.getElementById('adicionar-disciplina')?.addEventListener('click',()=>{
+   const did=String(select.value||'');if(!did){alert('Escolha uma disciplina primeiro.');return;}
+   const selected=Array.from(checks.querySelectorAll('input[type="checkbox"]:checked')).map(x=>String(x.value));
+   if(!selected.length){alert('Marque pelo menos uma turma para esta disciplina.');return;}
+   if(!chosen.has(did))chosen.set(did,new Set());
+   const ids=chosen.get(did);selected.forEach(id=>ids.add(id));
+   renderList();renderTurmas();
+ });
+ renderList();renderTurmas();
 })();
 </script>
+<style>
+.atuacao-turmas-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;max-height:300px;overflow:auto;background:#fbfdff}
+.atuacao-turma-check{display:flex;align-items:center;gap:9px;padding:9px 11px;border:1px solid #e2e8f0;border-radius:10px;background:#fff;cursor:pointer;font-size:.9rem}
+.atuacao-turma-check:has(input:checked){border-color:#60a5fa;background:#eff6ff}
+.atuacao-turma-check input{flex:0 0 auto}
+</style>
 </body></html>
