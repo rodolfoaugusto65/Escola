@@ -376,6 +376,7 @@ transition:left .3s ease;
 <div class="sidebar-scroll">
 {% if user.perfil == 'MONITORAMENTO' %}
 <a href="{% url 'monitoramento_diario:meu_painel' %}"><i data-lucide="layout-dashboard"></i><span>Meu monitoramento</span></a>
+<a href="{% url 'monitoramento_diario:planejamento_aulas_professor' %}"><i data-lucide="notebook-pen"></i><span>Lançamento de aulas</span></a>
 <a href="{% url 'horarios:meus' %}"><i data-lucide="calendar-days"></i><span>Meus horários</span></a>
 {% if user.is_superuser or user.perfil in 'DIRECAO COORD SECRETARIA' %}<a href="{% url 'horarios:central' %}"><i data-lucide="calendar-check"></i><span>Central de horários</span></a>{% endif %}
 
@@ -389,6 +390,8 @@ transition:left .3s ease;
  <summary><i data-lucide="activity"></i><span>Acompanhamentos</span><i data-lucide="chevron-down" class="group-chevron"></i></summary>
  <a href="{% url 'monitoramento_diario:painel' %}"><i data-lucide="book-open-check"></i><span>Monitoramento dos diários</span></a>
  <a href="{% url 'monitoramento_diario:conferencia_ano' %}"><i data-lucide="clipboard-check"></i><span>Conferência e fechamento</span></a>
+ <a href="{% url 'monitoramento_diario:atribuicoes_disciplinas' %}"><i data-lucide="book-open"></i><span>Disciplinas e atribuições</span></a>
+ <a href="{% url 'monitoramento_diario:painel_aulas_coord' %}"><i data-lucide="clipboard-list"></i><span>Conferência de lançamentos</span></a>
  <a href="{% url 'horarios:central' %}"><i data-lucide="calendar-clock"></i><span>Central de horários</span></a>
  <a href="{% url 'monitoramento_diario:monitoramento_csv' %}"><i data-lucide="file-spreadsheet"></i><span>Monitoramento complementar</span></a>
  <a href="{% url 'busca_ativa:dashboard' %}"><i data-lucide="user-search"></i><span>Dashboard Busca Ativa</span></a>

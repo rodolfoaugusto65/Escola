@@ -1,0 +1,37 @@
+GEREDU R60.24 — LANÇAMENTO E CONFERÊNCIA BIMESTRAL
+Base: Escola(8).zip enviado em 03/12/2026.
+
+OBJETIVO
+Preservar o dashboard e a identidade visual existentes, acrescentando o fluxo de atribuição de disciplinas por turma e o lançamento/conferência bimestral de aulas.
+
+ALTERAÇÕES
+- Mantido o HTML/CSS original do dashboard principal; não foi redesenhado.
+- Registradas as rotas planejamento_aulas_professor e painel_aulas_coord que já eram referenciadas pelo projeto.
+- Criada tela de cadastro de disciplinas por turma/série, vinculando turma existente, ProfessorMonitorado e aulas semanais.
+- Criada tela do professor para informar aulas realizadas nos quatro bimestres, salvar rascunho, justificar e enviar para conferência.
+- Criada tela da coordenação para conferir cada bimestre, aprovar ou devolver para ajuste, com observação e histórico básico de conferência (usuário/data).
+- Criada migration monitoramento_diario.0038_atribuicoes_e_conferencia_bimestral.
+- Adicionados atalhos de navegação para os novos fluxos.
+
+REGRAS
+- O professor só visualiza atribuições ativas vinculadas ao seu ProfessorMonitorado.
+- Turmas são selecionadas do cadastro já existente em turmas.Turma; não é criado cadastro duplicado.
+- Aulas previstas por bimestre = aulas semanais x 10; previsão anual = aulas semanais x 40, conforme regra já adotada pelo planejamento anterior.
+- Registros aprovados ficam bloqueados para edição pelo professor; reabertura ainda depende de ação administrativa futura.
+
+APLICAÇÃO
+1. Faça backup do código e do PostgreSQL.
+2. Extraia o projeto e preserve .env/segredos e configurações do Railway.
+3. No ambiente virtual, execute:
+   python manage.py check
+   python manage.py makemigrations --check --dry-run
+   python manage.py migrate
+4. Teste com usuário de coordenação: cadastrar turma/disciplina/professor.
+5. Teste com usuário professor vinculado: preencher quatro bimestres e enviar.
+6. Retorne à coordenação e aprove/devolva os bimestres.
+
+VALIDAÇÃO E LIMITAÇÕES
+- Compilação sintática dos arquivos Python alterados: concluída.
+- Django check, validação da árvore de migrações, testes com banco e execução no Railway: não executados neste ambiente, pois Django/dependências e credenciais de banco/R2 não estão disponíveis.
+- O erro 500 do monitoramento complementar não pode ser atribuído com segurança sem o traceback do Railway. A tela CSV foi mantida; a causa específica do HTTP 500 ainda requer o log da exceção.
+- Nenhum dado de produção foi alterado. A migration cria estrutura nova e deve ser aplicada após backup.

@@ -29,9 +29,6 @@ def is_admin_ou_coord(user):
 # ======================================================
 
 def login_view(request):
-    # Usuários autenticados não devem retornar à tela pública de acesso.
-    if request.user.is_authenticated:
-        return redirect('home')
     if request.method == 'POST':
         cpf = request.POST.get('username')
         senha = request.POST.get('password')

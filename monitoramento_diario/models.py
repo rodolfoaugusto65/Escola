@@ -498,9 +498,15 @@ class PlanejamentoAulasProfessor(models.Model):
     def fechamento_ok(self): return self.percentual_ano >= 85
 
 class RegistroAulasBimestre(models.Model):
+    STATUS_CONFERENCIA = [('RASCUNHO','Rascunho'),('ENVIADO','Enviado para conferência'),('AJUSTE','Devolvido para ajuste'),('APROVADO','Conferido/aprovado')]
     planejamento = models.ForeignKey(PlanejamentoAulasProfessor, on_delete=models.CASCADE, related_name='bimestres')
     bimestre = models.PositiveSmallIntegerField(choices=[(1,'1º'),(2,'2º'),(3,'3º'),(4,'4º')])
     aulas_lancadas = models.PositiveIntegerField(default=0)
+    status_conferencia = models.CharField(max_length=12, choices=STATUS_CONFERENCIA, default='RASCUNHO')
+    justificativa = models.TextField(blank=True)
+    observacao_coordenacao = models.TextField(blank=True)
+    conferido_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='registros_aulas_conferidos')
+    conferido_em = models.DateTimeField(null=True, blank=True)
     atualizado_em = models.DateTimeField(auto_now=True)
     class Meta:
         ordering=['bimestre']
@@ -521,3 +527,20 @@ class PeriodoBimestreMonitoramento(models.Model):
         ordering=['ano','bimestre']
         constraints=[models.UniqueConstraint(fields=['ano','bimestre'], name='periodo_monitoramento_ano_bim_unico')]
     def __str__(self): return f'{self.bimestre}º bimestre / {self.ano}'
+
+
+class AtribuicaoDisciplinaTurma(models.Model):
+    """Vínculo oficial entre turma, componente curricular e professor."""
+    turma = models.ForeignKey('turmas.Turma', on_delete=models.PROTECT, related_name='atribuicoes_componentes')
+    professor = models.ForeignKey(ProfessorMonitorado, on_delete=models.PROTECT, related_name='atribuicoes_componentes')
+    componente = models.CharField(max_length=160)
+    aulas_semanais = models.PositiveSmallIntegerField(choices=[(i, f'{i} aula(s) por semana') for i in range(1, 7)])
+    ativa = models.BooleanField(default=True)
+    criado_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='atribuicoes_componentes_criadas')
+    criado_em = models.DateTimeField(auto_now_add=True)
+    atualizado_em = models.DateTimeField(auto_now=True)
+    class Meta:
+        ordering = ['turma__ano_letivo', 'turma__ano_escolar', 'turma__nome', 'componente']
+        constraints = [models.UniqueConstraint(fields=['turma', 'professor', 'componente'], name='atrib_disc_turma_prof_comp_unq')]
+    def __str__(self):
+        return f'{self.turma} — {self.componente} — {self.professor.nome}'
