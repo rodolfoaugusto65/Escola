@@ -13,11 +13,65 @@
 <div class="col-12 col-md-6 signup-field"><label for="id_last_name">Sobrenome</label>{{ form.last_name }}{% if form.last_name.errors %}<div class="text-danger small">{{ form.last_name.errors|striptags }}</div>{% endif %}</div>
 </div></div>
 <div class="signup-section"><h2><i data-lucide="contact" class="me-1"></i> Contato</h2><div class="row g-3"><div class="col-12 col-md-6 signup-field"><label for="id_email">E-mail</label>{{ form.email }}{% if form.email.errors %}<div class="text-danger small">{{ form.email.errors|striptags }}</div>{% endif %}</div><div class="col-12 col-md-6 signup-field"><label for="id_telefone">Telefone</label>{{ form.telefone }}{% if form.telefone.errors %}<div class="text-danger small">{{ form.telefone.errors|striptags }}</div>{% endif %}</div></div></div>
-<div class="signup-section"><h2><i data-lucide="book-open" class="me-1"></i> Atuação docente</h2><div class="row g-3"><div class="col-12 signup-field"><label for="id_disciplinas_solicitadas">Disciplinas que leciona</label><div class="d-flex flex-wrap gap-1">{% for choice in form.disciplinas_solicitadas %}<label class="form-check">{{ choice.tag }} <span>{{ choice.choice_label }}</span></label>{% empty %}<div class="alert alert-warning">Ainda não há disciplinas cadastradas. Solicite à coordenação o cadastro antes de concluir o pré-cadastro.</div>{% endfor %}</div><div class="photo-help mt-1">Selecione as disciplinas já cadastradas: Fundamental II (6º ao 9º ano) e Ensino Médio. A coordenação poderá revisar as informações.</div>{% if form.disciplinas_solicitadas.errors %}<div class="text-danger small">{{ form.disciplinas_solicitadas.errors|striptags }}</div>{% endif %}</div><div class="col-12 signup-field"><label for="id_turmas_solicitadas">Turmas em que leciona</label>{{ form.turmas_solicitadas }}<div class="photo-help mt-1">Selecione uma ou mais turmas cadastradas no GerEdu. A seleção é uma informação inicial e não substitui a atribuição oficial pela coordenação.</div>{% if form.turmas_solicitadas.errors %}<div class="text-danger small">{{ form.turmas_solicitadas.errors|striptags }}</div>{% endif %}</div></div></div>
+<div class="signup-section">
+<h2><i data-lucide="book-open" class="me-1"></i> Atuação docente</h2>
+<p class="text-muted small mb-3">Associe cada disciplina somente às turmas em que você leciona. Você pode selecionar turmas diferentes para cada disciplina.</p>
+{{ disciplinas_json|json_script:"disciplinas-data" }}
+{{ turmas_json|json_script:"turmas-data" }}
+<div id="atuacoes-container" class="d-grid gap-2"></div>
+<input type="hidden" name="atuacoes_json" id="atuacoes-json" value="[]">
+<div class="small text-muted mt-3" id="atuacoes-resumo">Nenhuma disciplina selecionada.</div>
+{% if form.non_field_errors %}<div class="alert alert-danger mt-2">{{ form.non_field_errors }}</div>{% endif %}
+</div>
 <div class="signup-section"><h2><i data-lucide="camera" class="me-1"></i> Foto de identificação</h2><div class="photo-upload"><div class="photo-preview" id="photoPreview"><img id="photoPreviewImg" alt="Prévia da foto"><div class="photo-placeholder text-center"><i data-lucide="user-round" style="width:32px;height:32px"></i><div class="small">Prévia</div></div></div><div class="signup-field flex-grow-1"><label for="id_foto">Enviar foto (opcional)</label>{{ form.foto }}<div class="photo-help mt-1">Selecione uma foto de rosto nítida. JPG, PNG ou formatos de imagem aceitos pelo navegador.</div>{% if form.foto.errors %}<div class="text-danger small">{{ form.foto.errors|striptags }}</div>{% endif %}</div></div></div>
 <div class="signup-section"><h2><i data-lucide="lock-keyhole" class="me-1"></i> Segurança do acesso</h2><div class="row g-3"><div class="col-12 col-md-6 signup-field"><label for="id_senha">Criar senha</label>{{ form.senha }}{% if form.senha.errors %}<div class="text-danger small">{{ form.senha.errors|striptags }}</div>{% endif %}</div><div class="col-12 col-md-6 signup-field"><label for="id_confirmar_senha">Confirmar senha</label>{{ form.confirmar_senha }}{% if form.confirmar_senha.errors %}<div class="text-danger small">{{ form.confirmar_senha.errors|striptags }}</div>{% endif %}</div></div></div>
 <div class="signup-actions"><button class="btn btn-primary px-4"><i data-lucide="send" class="me-1"></i> Enviar cadastro</button><a class="btn btn-outline-secondary px-4" href="{% url 'login' %}">Voltar</a></div>
 <div class="signup-note mt-3"><i data-lucide="shield-check" class="me-1"></i> O cadastro fica pendente até a coordenação validar. O perfil aprovado acessa somente o monitoramento de seus próprios registros.</div>
 </form></div>
 <script>(()=>{const input=document.getElementById('id_foto'),preview=document.getElementById('photoPreview'),img=document.getElementById('photoPreviewImg');input?.addEventListener('change',()=>{const file=input.files?.[0];if(!file){preview.classList.remove('has-image');img.src='';return;}if(!file.type.startsWith('image/')){input.value='';alert('Selecione um arquivo de imagem.');return;}img.src=URL.createObjectURL(file);preview.classList.add('has-image');});})();</script>
+
+<script>
+(function(){
+ const disciplinas=JSON.parse(document.getElementById('disciplinas-data')?.textContent||'[]');
+ const turmas=JSON.parse(document.getElementById('turmas-data')?.textContent||'[]');
+ const container=document.getElementById('atuacoes-container');
+ const hidden=document.getElementById('atuacoes-json');
+ const resumo=document.getElementById('atuacoes-resumo');
+ if(!container||!hidden)return;
+ const turno={MAT:'Matutino',VES:'Vespertino',NOT:'Noturno',INT:'Integral'};
+ function turmaLabel(t){return `${t.ano_escolar} ${t.nome} · ${turno[t.turno]||t.turno} · ${t.ano_letivo}`;}
+ function render(){
+   container.innerHTML='';
+   disciplinas.forEach(d=>{
+     const card=document.createElement('div'); card.className='border rounded-3 p-3 bg-white';
+     const row=document.createElement('div'); row.className='d-flex flex-wrap align-items-center gap-3';
+     const label=document.createElement('label'); label.className='d-flex align-items-center gap-2 fw-bold mb-0'; label.style.minWidth='220px';
+     const check=document.createElement('input'); check.type='checkbox'; check.className='form-check-input m-0'; check.value=d.id; check.dataset.disciplina=d.id;
+     const title=document.createElement('span'); title.textContent=d.nome;
+     const etapa=document.createElement('small'); etapa.className='text-muted fw-normal'; etapa.textContent=(d.etapas||[]).map(x=>x==='EF'?'Fundamental II':'Ensino Médio').join(' / ');
+     label.append(check,title,etapa);
+     const select=document.createElement('select'); select.multiple=true; select.size=3; select.className='form-select flex-grow-1'; select.style.minWidth='260px'; select.disabled=true; select.dataset.turmas=d.id;
+     const permitidas=turmas.filter(t=>!t.etapa||!(d.etapas||[]).length||(d.etapas||[]).includes(t.etapa));
+     permitidas.forEach(t=>{const opt=document.createElement('option');opt.value=t.id;opt.textContent=turmaLabel(t);select.appendChild(opt);});
+     const hint=document.createElement('div'); hint.className='small text-muted mt-2'; hint.textContent='Marque a disciplina e selecione uma ou mais turmas correspondentes.';
+     check.addEventListener('change',()=>{select.disabled=!check.checked;sync();});
+     select.addEventListener('change',sync);
+     row.append(label,select); card.append(row,hint); container.append(card);
+   });
+   sync();
+ }
+ function sync(){
+   const payload=[];
+   container.querySelectorAll('input[data-disciplina]:checked').forEach(ch=>{
+     const sel=container.querySelector(`select[data-turmas="${ch.value}"]`);
+     const ids=Array.from(sel.selectedOptions).map(o=>Number(o.value));
+     if(ids.length)payload.push({disciplina:Number(ch.value),turmas:ids});
+   });
+   hidden.value=JSON.stringify(payload);
+   const n=payload.reduce((s,x)=>s+x.turmas.length,0);
+   resumo.textContent=payload.length?`${payload.length} disciplina(s) e ${n} vínculo(s) disciplina/turma selecionado(s).`:'Nenhuma disciplina selecionada.';
+ }
+ render();
+})();
+</script>
 </body></html>

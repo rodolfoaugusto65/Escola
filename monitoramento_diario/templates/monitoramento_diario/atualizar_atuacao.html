@@ -1,3 +1,62 @@
-{% extends 'core/base.html' %}{% block title %}Confirmar atuação docente | GerEdu{% endblock %}{% block content %}
-<div class="container-fluid py-4" style="max-width:1100px"><div class="mb-3"><h1 class="h3 fw-bold">Confirme sua atuação docente</h1><p class="text-muted">Olá, {{ professor.nome }}. Confira e selecione uma a uma as disciplinas e turmas em que atua. A coordenação fará a validação oficial.</p></div>
-<form method="post" class="card border-0 shadow-sm rounded-4"><div class="card-body p-4">{% csrf_token %}<h2 class="h5 fw-bold">Disciplinas</h2><div class="d-flex flex-wrap gap-2 mb-4">{% for d in disciplinas %}<label class="form-check border rounded-3 p-2 ps-5"><input class="form-check-input" type="checkbox" name="disciplinas" value="{{ d.pk }}" {% if d in atuacao.disciplinas.all %}checked{% endif %}><span class="form-check-label">{{ d.nome }}</span></label>{% empty %}<p class="text-warning">A coordenação ainda não cadastrou disciplinas.</p>{% endfor %}</div><h2 class="h5 fw-bold">Turmas</h2><div class="border rounded-3 p-3 mb-3" style="max-height:360px;overflow:auto"><div class="row g-2">{% for t in turmas %}<div class="col-md-4"><label class="form-check border rounded-3 p-2 ps-5"><input class="form-check-input" type="checkbox" name="turmas" value="{{ t.pk }}" {% if t in atuacao.turmas.all %}checked{% endif %}><span class="form-check-label">{{ t.ano_letivo }} · {{ t.get_etapa_display }} · {{ t.ano_escolar }} {{ t.nome }} · {{ t.get_turno_display }}</span></label></div>{% endfor %}</div></div><div class="alert alert-info">Esta declaração não substitui a atribuição oficial de disciplinas pela coordenação.</div><button class="btn btn-primary">Salvar minha atuação</button></div></form></div>{% endblock %}
+{% extends 'core/base.html' %}
+{% block title %}Confirmar atuação docente | GerEdu{% endblock %}
+{% block content %}
+<div class="container-fluid py-4" style="max-width:1100px">
+  <div class="mb-3"><h1 class="h3 fw-bold">Confirme sua atuação docente</h1><p class="text-muted">Olá, {{ professor.nome }}. Para cada disciplina, selecione somente as turmas em que você leciona. Uma disciplina pode estar vinculada a várias turmas, e cada turma pode ter disciplinas diferentes.</p></div>
+  {{ disciplinas_json|json_script:"disciplinas-data" }}
+  {{ turmas_json|json_script:"turmas-data" }}
+  {{ atuacoes_salvas_json|json_script:"atuacoes-salvas-data" }}
+  <form method="post" class="card border-0 shadow-sm rounded-4"><div class="card-body p-4">
+    {% csrf_token %}
+    <div class="alert alert-info">A seleção será enviada à coordenação para conferência. Ela não altera automaticamente a atribuição oficial de aulas.</div>
+    <div id="atuacoes-container" class="d-grid gap-2"></div>
+    <input type="hidden" name="atuacoes_json" id="atuacoes-json" value="[]">
+    <div id="atuacoes-resumo" class="small text-muted mt-3 mb-3"></div>
+    <button class="btn btn-primary">Salvar minha atuação</button>
+    <a class="btn btn-link" href="{% url 'monitoramento_diario:meu_painel' %}">Voltar ao painel</a>
+  </div></form>
+</div>
+<style>
+#atuacoes-container .atuacao-card{border:1px solid #e2e8f0;border-radius:14px;padding:14px;background:#fff}
+#atuacoes-container .atuacao-select{min-width:260px;min-height:90px}
+#atuacoes-container .atuacao-label{min-width:230px}
+@media(max-width:600px){#atuacoes-container .atuacao-select{width:100%;min-width:0}.atuacao-label{width:100%}}
+</style>
+<script>
+(function(){
+ const ds=JSON.parse(document.getElementById('disciplinas-data')?.textContent||'[]');
+ const ts=JSON.parse(document.getElementById('turmas-data')?.textContent||'[]');
+ const saved=JSON.parse(document.getElementById('atuacoes-salvas-data')?.textContent||'{}');
+ const box=document.getElementById('atuacoes-container'), hidden=document.getElementById('atuacoes-json'), summary=document.getElementById('atuacoes-resumo');
+ const turnos={MAT:'Matutino',VES:'Vespertino',NOT:'Noturno',INT:'Integral'};
+ const label=t=>`${t.ano_escolar} ${t.nome} · ${turnos[t.turno]||t.turno} · ${t.ano_letivo}`;
+ function sync(){
+   const data=[];
+   box.querySelectorAll('input[data-disciplina]:checked').forEach(c=>{
+     const s=box.querySelector(`select[data-turmas="${c.value}"]`);
+     const ids=Array.from(s.selectedOptions).map(o=>Number(o.value));
+     if(ids.length)data.push({disciplina:Number(c.value),turmas:ids});
+   });
+   hidden.value=JSON.stringify(data);
+   const count=data.reduce((n,x)=>n+x.turmas.length,0);
+   summary.textContent=data.length?`${data.length} disciplina(s) · ${count} vínculo(s) disciplina/turma`:'Nenhuma disciplina selecionada.';
+ }
+ ds.forEach(d=>{
+   const card=document.createElement('div');card.className='atuacao-card';
+   const row=document.createElement('div');row.className='d-flex flex-wrap align-items-center gap-3';
+   const lab=document.createElement('label');lab.className='atuacao-label d-flex align-items-center gap-2 fw-bold mb-0';
+   const check=document.createElement('input');check.type='checkbox';check.className='form-check-input m-0';check.value=d.id;check.dataset.disciplina=d.id;
+   const name=document.createElement('span');name.textContent=d.nome;
+   const stage=document.createElement('small');stage.className='text-muted fw-normal';stage.textContent=(d.etapas||[]).map(x=>x==='EF'?'Fundamental II':'Ensino Médio').join(' / ');
+   lab.append(check,name,stage);
+   const sel=document.createElement('select');sel.multiple=true;sel.size=4;sel.className='form-select flex-grow-1 atuacao-select';sel.disabled=true;sel.dataset.turmas=d.id;
+   ts.filter(t=>(d.etapas||[]).includes(t.etapa)).forEach(t=>{const o=document.createElement('option');o.value=t.id;o.textContent=label(t);sel.append(o);});
+   (saved[String(d.id)]||[]).forEach(id=>{const o=Array.from(sel.options).find(x=>Number(x.value)===Number(id));if(o)o.selected=true;});
+   check.checked=sel.selectedOptions.length>0;sel.disabled=!check.checked;
+   check.addEventListener('change',()=>{sel.disabled=!check.checked;sync();});sel.addEventListener('change',sync);
+   row.append(lab,sel);const hint=document.createElement('div');hint.className='small text-muted mt-2';hint.textContent='Use Ctrl (ou Command) para marcar mais de uma turma.';card.append(row,hint);box.append(card);
+ });
+ sync();
+})();
+</script>
+{% endblock %}

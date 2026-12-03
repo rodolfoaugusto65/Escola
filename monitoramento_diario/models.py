@@ -113,6 +113,7 @@ class PreCadastroProfessor(models.Model):
     # As turmas guardam IDs do cadastro oficial de turmas, sem duplicá-las.
     disciplinas_solicitadas = models.TextField(blank=True, help_text='Disciplinas que o professor informa lecionar.')
     turmas_solicitadas = models.JSONField(default=list, blank=True, help_text='IDs das turmas selecionadas no pré-cadastro.')
+    atuacao_solicitada = models.JSONField(default=list, blank=True, help_text='Relação individual entre cada disciplina e as turmas em que o professor atua.')
     foto = models.ImageField(upload_to='monitoramento_professores/%Y/%m/', null=True, blank=True)
     senha_hash = models.CharField(max_length=256)
     status = models.CharField(max_length=20, choices=STATUS, default='PENDENTE', db_index=True)
@@ -567,6 +568,23 @@ class AtuacaoProfessor(models.Model):
         verbose_name_plural = 'Atuações declaradas dos professores'
     def __str__(self):
         return f'Atuação declarada — {self.professor.nome}'
+
+
+class AtuacaoDisciplinaTurma(models.Model):
+    """Declaração individual: uma disciplina associada somente às turmas correspondentes."""
+    professor = models.ForeignKey(ProfessorMonitorado, on_delete=models.CASCADE, related_name='atuacoes_disciplina_turma')
+    disciplina = models.ForeignKey(DisciplinaCatalogo, on_delete=models.PROTECT, related_name='atuacoes_docentes')
+    turma = models.ForeignKey('turmas.Turma', on_delete=models.PROTECT, related_name='atuacoes_docentes')
+    ativa = models.BooleanField(default=True)
+    origem = models.CharField(max_length=20, default='PROFESSOR')
+    atualizada_em = models.DateTimeField(auto_now=True)
+    class Meta:
+        ordering = ['disciplina__nome', 'turma__ano_letivo', 'turma__ano_escolar', 'turma__nome']
+        constraints = [models.UniqueConstraint(fields=['professor', 'disciplina', 'turma'], name='atuacao_prof_disc_turma_unq')]
+        verbose_name = 'Atuação docente por disciplina e turma'
+        verbose_name_plural = 'Atuações docentes por disciplina e turma'
+    def __str__(self):
+        return f'{self.professor.nome} — {self.disciplina.nome} — {self.turma}'
 
 
 class AtribuicaoDisciplinaTurma(models.Model):

@@ -13,7 +13,7 @@ from django.core.paginator import Paginator
 from django.core.mail import send_mail
 from django.conf import settings
 from django.http import JsonResponse
-from .models import ImportacaoMonitoramento, ProfessorMonitorado, RegistroAtribuicaoMonitoramento, PreCadastroProfessor, AcompanhamentoInconsistencia, HistoricoAcompanhamento, HistoricoAcessoProfessor, EmailNotificacaoMonitoramento, NotaProfessor, ConferenciaAnoLetivo, ChatPresenca, ChatMensagem, ConfigEmailMonitoramento, AlertaCampoDiario, ImportacaoAlertaCSV, LinhaMonitoramentoCSV, PlanejamentoAulasProfessor, RegistroAulasBimestre, PeriodoBimestreMonitoramento, AtribuicaoDisciplinaTurma, DisciplinaCatalogo, AtuacaoProfessor, VinculoManualMonitoramentoCSV
+from .models import ImportacaoMonitoramento, ProfessorMonitorado, RegistroAtribuicaoMonitoramento, PreCadastroProfessor, AcompanhamentoInconsistencia, HistoricoAcompanhamento, HistoricoAcessoProfessor, EmailNotificacaoMonitoramento, NotaProfessor, ConferenciaAnoLetivo, ChatPresenca, ChatMensagem, ConfigEmailMonitoramento, AlertaCampoDiario, ImportacaoAlertaCSV, LinhaMonitoramentoCSV, PlanejamentoAulasProfessor, RegistroAulasBimestre, PeriodoBimestreMonitoramento, AtribuicaoDisciplinaTurma, DisciplinaCatalogo, AtuacaoProfessor, AtuacaoDisciplinaTurma, VinculoManualMonitoramentoCSV
 from .forms import PreCadastroForm, ImportarMonitoramentoForm
 from .importacao import importar_planilha
 
@@ -116,16 +116,95 @@ def score_consistencia(registros):
     return {'score':pontos,'nivel':nivel,'explicacao':'Média por atribuição: base 100; -30 por atribuição vigente sem lançamento; -10 por inconsistência adicional. Índice de consistência dos dados, não percentual oficial de aulas lançadas.'}
 
 
+def _ler_atuacoes_post(request):
+    """Valida payload disciplina -> turmas sem criar combinações cruzadas."""
+    import json
+    from turmas.models import Turma
+    try:
+        payload = json.loads(request.POST.get('atuacoes_json', '[]') or '[]')
+    except (TypeError, ValueError):
+        return None, 'Não foi possível ler a seleção de disciplinas e turmas.'
+    if not isinstance(payload, list):
+        return None, 'Formato da seleção de atuação inválido.'
+    resultado = []
+    vistos = set()
+    for item in payload:
+        if not isinstance(item, dict):
+            continue
+        try:
+            disciplina_id = int(item.get('disciplina'))
+        except (TypeError, ValueError):
+            continue
+        disciplina = DisciplinaCatalogo.objects.filter(pk=disciplina_id, ativa=True).first()
+        if not disciplina:
+            return None, 'Uma das disciplinas selecionadas não está mais disponível. Atualize a página.'
+        turma_ids = item.get('turmas') or []
+        if not isinstance(turma_ids, list):
+            return None, 'A seleção de turmas está inválida.'
+        turmas_ids_validos = []
+        for raw_id in turma_ids:
+            try:
+                turma_id = int(raw_id)
+            except (TypeError, ValueError):
+                continue
+            turma = Turma.objects.filter(pk=turma_id).first()
+            if not turma:
+                return None, 'Uma das turmas selecionadas não foi encontrada.'
+            if turma.etapa in ('EF', 'EM') and turma.etapa not in (disciplina.etapas or []):
+                return None, f'A disciplina {disciplina.nome} não está habilitada para a etapa da turma {turma}.'
+            if turma_id not in turmas_ids_validos:
+                turmas_ids_validos.append(turma_id)
+        if turmas_ids_validos:
+            chave = (disciplina_id, tuple(sorted(turmas_ids_validos)))
+            if chave not in vistos:
+                vistos.add(chave)
+                resultado.append({'disciplina': disciplina_id, 'turmas': turmas_ids_validos})
+    if not resultado:
+        return None, 'Selecione pelo menos uma disciplina e as respectivas turmas.'
+    return resultado, ''
+
+
+def _salvar_atuacoes_disciplina_turma(professor, atuacoes, origem='PROFESSOR'):
+    """Atualiza relações específicas e desativa as removidas, preservando histórico."""
+    from turmas.models import Turma
+    selecionadas = set()
+    for item in atuacoes:
+        disciplina_id = int(item['disciplina'])
+        for turma_id in item['turmas']:
+            selecionadas.add((disciplina_id, int(turma_id)))
+    existentes = AtuacaoDisciplinaTurma.objects.filter(professor=professor)
+    for existente in existentes:
+        if (existente.disciplina_id, existente.turma_id) not in selecionadas and existente.ativa:
+            existente.ativa = False
+            existente.save(update_fields=['ativa', 'atualizada_em'])
+    for disciplina_id, turma_id in selecionadas:
+        AtuacaoDisciplinaTurma.objects.update_or_create(
+            professor=professor, disciplina_id=disciplina_id, turma_id=turma_id,
+            defaults={'ativa': True, 'origem': origem},
+        )
+
+
 def pre_cadastro(request):
+    from turmas.models import Turma
     if request.method == 'POST':
         form=PreCadastroForm(request.POST,request.FILES)
-        if form.is_valid():
+        atuacoes, erro_atuacao = _ler_atuacoes_post(request)
+        form_valido = form.is_valid()
+        if erro_atuacao:
+            form.add_error(None, erro_atuacao)
+        if form_valido and not erro_atuacao:
             if User.objects.filter(cpf=form.cleaned_data['cpf']).exists():
                 form.add_error('cpf','Já existe um usuário cadastrado com esse CPF. Procure a coordenação.')
             elif PreCadastroProfessor.objects.filter(cpf=form.cleaned_data['cpf'],status__in=['PENDENTE','EM_ANALISE']).exists():
                 form.add_error('cpf','Já existe um pré-cadastro aguardando análise para este CPF.')
             else:
                 cadastro=form.save()
+                cadastro.atuacao_solicitada=atuacoes
+                cadastro.disciplinas_solicitadas=', '.join(
+                    DisciplinaCatalogo.objects.filter(pk__in=[x['disciplina'] for x in atuacoes]).values_list('nome',flat=True)
+                )
+                cadastro.turmas_solicitadas=sorted({tid for x in atuacoes for tid in x['turmas']})
+                cadastro.save(update_fields=['atuacao_solicitada','disciplinas_solicitadas','turmas_solicitadas'])
                 email_professor_evento(cadastro.email, 'Pré-cadastro recebido — Monitoramento GerEdu', f'''Olá, {cadastro.first_name}.
 
 Recebemos seu cadastro para acesso ao Monitoramento do Diário Eletrônico do GerEdu.
@@ -134,8 +213,11 @@ Seu cadastro está pendente de validação pela coordenação. Você receberá o
 
 GerEdu — Monitoramento''')
                 return render(request,'monitoramento_diario/pre_cadastro_sucesso.html')
-    else: form=PreCadastroForm()
-    return render(request,'monitoramento_diario/pre_cadastro.html',{'form':form})
+    else:
+        form=PreCadastroForm()
+    disciplinas = list(DisciplinaCatalogo.objects.filter(ativa=True).order_by('nome').values('id','nome','etapas'))
+    turmas = list(Turma.objects.order_by('-ano_letivo','etapa','ano_escolar','nome').values('id','etapa','ano_escolar','nome','turno','ano_letivo'))
+    return render(request,'monitoramento_diario/pre_cadastro.html',{'form':form,'disciplinas_json':disciplinas,'turmas_json':turmas})
 
 @login_required
 def meu_painel(request):
@@ -560,6 +642,21 @@ def pre_cadastros(request):
             if item.professor_id in vistos: continue
             vistos.add(item.professor_id)
         cadastros.append(item)
+    from turmas.models import Turma
+    disciplinas_map={d.pk:d.nome for d in DisciplinaCatalogo.objects.all()}
+    turmas_map={t.pk:str(t) for t in Turma.objects.all()}
+    for item in cadastros:
+        resumo=[]
+        for rel in (item.atuacao_solicitada or []):
+            try:
+                nome=disciplinas_map.get(int(rel.get('disciplina')))
+            except (TypeError,ValueError):
+                nome=None
+            nomes_turmas=[turmas_map.get(int(tid)) for tid in rel.get('turmas',[]) if str(tid).isdigit()]
+            nomes_turmas=[x for x in nomes_turmas if x]
+            if nome and nomes_turmas:
+                resumo.append({'disciplina':nome,'turmas':nomes_turmas})
+        item.atuacao_resumo=resumo
     batch=ImportacaoMonitoramento.objects.filter(atual=True).first()
     sem_acesso=ProfessorMonitorado.objects.filter(importacao_atual=batch,usuario__isnull=True).annotate(total_atribuicoes=Count('atribuicoes',filter=Q(atribuicoes__importacao=batch))).order_by('nome') if batch else ProfessorMonitorado.objects.none()
     return render(request,'monitoramento_diario/pre_cadastros_lista.html',{'cadastros':cadastros,'pendentes':PreCadastroProfessor.objects.filter(status__in=['PENDENTE','EM_ANALISE']).count(),'sem_acesso':sem_acesso})
@@ -687,6 +784,8 @@ def analisar_pre_cadastro(request, pk):
             cadastro.professor=professor
             cadastro.senha_hash=''
             cadastro.status='APROVADO'
+            if cadastro.atuacao_solicitada:
+                _salvar_atuacoes_disciplina_turma(professor, cadastro.atuacao_solicitada, origem='PRE_CADASTRO')
             # Envio simples de confirmação; falha de SMTP não desfaz a ativação.
             login_url=request.build_absolute_uri('/')
             enviado=email_professor_evento(cadastro.email, 'Cadastro aprovado no Monitoramento GerEdu', f'''Olá, {cadastro.first_name}. Seu acesso ao Monitoramento do Diário Eletrônico foi aprovado e ativado.
@@ -1441,20 +1540,29 @@ def atualizar_atuacao(request):
     if not professor:
         return render(request, 'monitoramento_diario/sem_vinculo.html')
     from turmas.models import Turma
-    atuacao = AtuacaoProfessor.objects.filter(professor=professor).first()
     if request.method == 'POST':
-        if atuacao is None:
-            atuacao = AtuacaoProfessor.objects.create(professor=professor)
-        disciplinas = DisciplinaCatalogo.objects.filter(pk__in=request.POST.getlist('disciplinas'), ativa=True)
-        turmas = Turma.objects.filter(pk__in=request.POST.getlist('turmas'))
-        atuacao.disciplinas.set(disciplinas)
-        atuacao.turmas.set(turmas)
-        messages.success(request, 'Sua atuação docente foi atualizada. As informações serão conferidas pela coordenação.')
-        return redirect('monitoramento_diario:meu_painel')
+        atuacoes, erro = _ler_atuacoes_post(request)
+        if erro:
+            messages.error(request, erro)
+        else:
+            with transaction.atomic():
+                _salvar_atuacoes_disciplina_turma(professor, atuacoes)
+                # Mantém os relacionamentos antigos para compatibilidade com telas anteriores.
+                atuacao, _ = AtuacaoProfessor.objects.get_or_create(professor=professor)
+                disciplina_ids = [x['disciplina'] for x in atuacoes]
+                turma_ids = sorted({tid for x in atuacoes for tid in x['turmas']})
+                atuacao.disciplinas.set(DisciplinaCatalogo.objects.filter(pk__in=disciplina_ids))
+                atuacao.turmas.set(Turma.objects.filter(pk__in=turma_ids))
+            messages.success(request, 'Sua atuação foi salva por disciplina e turma. A coordenação poderá conferir cada vínculo individualmente.')
+            return redirect('monitoramento_diario:meu_painel')
+    atuacoes_salvas = {}
+    for rel in AtuacaoDisciplinaTurma.objects.filter(professor=professor, ativa=True):
+        atuacoes_salvas.setdefault(str(rel.disciplina_id), []).append(rel.turma_id)
+    disciplinas = list(DisciplinaCatalogo.objects.filter(ativa=True).order_by('nome').values('id','nome','etapas'))
+    turmas = list(Turma.objects.order_by('-ano_letivo','etapa','ano_escolar','nome').values('id','etapa','ano_escolar','nome','turno','ano_letivo'))
     return render(request, 'monitoramento_diario/atualizar_atuacao.html', {
-        'professor': professor, 'atuacao': atuacao,
-        'disciplinas': DisciplinaCatalogo.objects.filter(ativa=True),
-        'turmas': Turma.objects.order_by('-ano_letivo', 'etapa', 'ano_escolar', 'nome'),
+        'professor': professor, 'disciplinas_json': disciplinas, 'turmas_json': turmas,
+        'atuacoes_salvas_json': atuacoes_salvas,
     })
 
 

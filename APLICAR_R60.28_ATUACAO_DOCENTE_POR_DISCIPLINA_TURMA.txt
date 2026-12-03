@@ -1,0 +1,54 @@
+GEREDU R60.28 — CORREÇÃO DO CADASTRO E DA ATUAÇÃO DOCENTE POR DISCIPLINA/TURMA
+Data: 03/12/2026
+Base: GerEdu R60.27.
+
+PROBLEMA IDENTIFICADO
+- O pré-cadastro apresentava disciplinas e turmas em seleções independentes.
+- Isso não permitia representar corretamente um professor que leciona disciplinas diferentes em turmas diferentes.
+- O layout anterior das caixas de seleção também ficava comprimido/quebrado em telas menores.
+
+CORREÇÃO IMPLEMENTADA
+1. Pré-cadastro público
+- Substituída a seleção independente por uma lista organizada de disciplinas.
+- Cada disciplina possui seu próprio seletor de turmas.
+- As turmas exibidas são filtradas pela etapa da disciplina (Fundamental II ou Ensino Médio).
+- O professor pode marcar várias turmas para uma disciplina e selecionar outras turmas para outra disciplina.
+- A seleção é enviada como pares disciplina/turma, sem criar associações cruzadas.
+- Validação no servidor confirma se as disciplinas e turmas existem e se as etapas são compatíveis.
+
+2. Professores já cadastrados
+- Tela "Confirmar atuação docente" refeita com a mesma lógica por disciplina/turma.
+- Relações já salvas são carregadas individualmente.
+- Professor pode acrescentar ou desmarcar turmas para cada disciplina.
+- Remoções são desativadas, não apagadas, preservando histórico de declarações.
+- Relacionamentos M2M antigos permanecem para compatibilidade com telas legadas.
+
+3. Aprovação pela coordenação
+- Ao aprovar um pré-cadastro, as relações declaradas por disciplina/turma são registradas para o professor.
+- A tela de pré-cadastros da coordenação passa a exibir cada disciplina e suas respectivas turmas.
+
+4. Estrutura de dados
+- Novo modelo AtuacaoDisciplinaTurma.
+- Novo campo JSON atuacao_solicitada em PreCadastroProfessor, preservando os campos anteriores.
+- Migration: monitoramento_diario.0042_atuacao_por_disciplina_turma.
+- Não remove nem altera registros antigos de professores, pré-cadastros, atribuições oficiais ou importações.
+
+VALIDAÇÃO ESTÁTICA
+- compileall de todo o projeto: OK.
+- Auditoria de referências de URLs nos templates do monitoramento: nenhuma referência ausente.
+- Verificada presença dos campos JSON e dos seletores dependentes nos dois formulários.
+- Django check, migrations aplicadas e testes HTTP não foram executados: ambiente sem Django instalado e sem conexão com o PostgreSQL/Railway.
+
+APLICAÇÃO
+1. Fazer backup do projeto e do PostgreSQL.
+2. Aplicar o pacote completo em homologação.
+3. Executar:
+   python manage.py check
+   python manage.py makemigrations --check --dry-run
+   python manage.py migrate
+4. Testar pré-cadastro com duas disciplinas em turmas diferentes.
+5. Aprovar um pré-cadastro de teste e confirmar que a coordenação vê cada disciplina associada apenas às turmas escolhidas.
+6. Entrar como professor já cadastrado, atualizar a atuação e confirmar que as seleções anteriores aparecem individualmente.
+
+IMPORTANTE
+A declaração de atuação docente não substitui a atribuição oficial da coordenação. O painel visual geral do GerEdu não foi redesenhado nesta versão.

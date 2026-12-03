@@ -94,3 +94,12 @@ class AtuacaoProfessorAdmin(admin.ModelAdmin):
     list_display = ('professor', 'revisada_em')
     search_fields = ('professor__nome', 'professor__matricula')
     filter_horizontal = ('disciplinas', 'turmas')
+
+
+from .models import AtuacaoDisciplinaTurma
+
+@admin.register(AtuacaoDisciplinaTurma)
+class AtuacaoDisciplinaTurmaAdmin(admin.ModelAdmin):
+    list_display = ('professor', 'disciplina', 'turma', 'ativa', 'origem', 'atualizada_em')
+    list_filter = ('ativa', 'disciplina', 'turma__etapa', 'turma__ano_letivo')
+    search_fields = ('professor__nome', 'disciplina__nome', 'turma__ano_escolar', 'turma__nome')
