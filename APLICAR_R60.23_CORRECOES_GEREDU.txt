@@ -1,0 +1,53 @@
+GEREDU R60.23 — CORREÇÕES DE ACESSO, DASHBOARD, MONITORAMENTO E HORÁRIOS
+Data: 03/12/2026
+
+BASE
+- Correções aplicadas sobre o projeto Escola(8).zip enviado pelo usuário.
+- Preservados os módulos, dados, migrações e arquivos existentes. Nenhuma migração de banco foi criada.
+
+CORREÇÕES
+1. Pré-cadastro público:
+   - A tela de pré-cadastro do professor deixou de herdar core/base.html.
+   - A confirmação do pré-cadastro também passou a ser uma página pública independente.
+   - Isso impede a exibição do menu lateral, indicadores e conteúdo administrativo nessas telas.
+2. Login:
+   - Usuário já autenticado que acessa a rota de login é encaminhado ao painel inicial.
+3. Dashboard:
+   - Incluídas as rotas ausentes para planejamento-aulas/ e fechamento-aulas/.
+   - As views já existiam, mas o template principal tentava resolver nomes de URL que não estavam registrados, causando NoReverseMatch/HTTP 500.
+   - A Central de Horários foi condicionada a perfis gerenciais no cartão da home.
+4. Monitoramento complementar:
+   - Corrigidos os links de PDF que apontavam para uma view inexistente: a tela agora oferece exportação CSV usando a view existente, com rótulo correto.
+   - Implementada a ação de vínculo manual CSV, persistindo a associação na tabela VinculoManualMonitoramentoCSV e atualizando as linhas atuais com o mesmo nome de origem.
+   - Incluída a lista de professores no contexto da tela para preencher o seletor de vínculo manual.
+5. Horários:
+   - Mantido o fluxo de envio de PDF, vínculo professor/página, edição, visualização e publicação já existente.
+   - A central e a página individual permanecem separadas por permissão.
+
+VALIDAÇÕES EXECUTADAS
+- Compilação Python dos arquivos alterados: OK.
+- Auditoria de referências de URL nos templates do monitoramento: sem nomes ausentes.
+- Não foi possível confirmar execução de manage.py check, consultas reais ao PostgreSQL/R2 ou teste de ponta a ponta no Railway neste ambiente. Portanto, executar as verificações abaixo antes do deploy.
+
+APLICAÇÃO
+- Faça backup da versão atual antes de substituir os arquivos.
+- Extraia o ZIP mantendo a estrutura do projeto.
+- No ambiente local configurado com as mesmas variáveis do Railway, execute:
+    python manage.py check
+    python manage.py makemigrations --check --dry-run
+- Teste com sessão anônima:
+    /usuarios/login/
+    /monitoramento-diario/pre-cadastro/
+- Teste autenticado:
+    /
+    /monitoramento-diario/
+    /monitoramento-diario/monitoramento-csv/
+    /monitoramento-diario/planejamento-aulas/
+    /monitoramento-diario/fechamento-aulas/
+    /horarios/
+    /horarios/meus/
+- Não faça deploy se houver erro nos checks ou nos logs.
+
+OBSERVAÇÃO
+- Os botões de relatórios agora exportam CSV, não PDF. A geração real de PDF timbrado não foi implementada nesta versão.
+- O vínculo manual atualiza as linhas da importação já existente. A integração automática desse vínculo em futuras importações deve ser validada separadamente.

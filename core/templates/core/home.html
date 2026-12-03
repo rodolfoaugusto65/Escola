@@ -11,7 +11,9 @@
     <div class="card shadow-sm border-0 p-4 rounded-4 mb-4">
       <div class="d-flex justify-content-between align-items-center flex-wrap mb-3"><div><h4 class="fw-bold mb-1">🎯 Central de Acompanhamentos</h4><p class="text-muted mb-0">Acesso direto aos painéis de professores, diários, horários e fechamento.</p></div></div>
       <div class="row g-3">
+        {% if user.is_superuser or user.perfil == "DIRECAO" or user.perfil == "COORD" or user.perfil == "SECRETARIA" or user.pode_gerenciar_monitoramento_diario or user.pode_gerenciar_usuarios %}
         <div class="col-md-6 col-xl-3"><a href="{% url 'horarios:central' %}" class="btn btn-outline-primary w-100 h-100 p-3 text-start"><strong>🕒 Central de Horários</strong><div class="small">PDFs, seleção de professor, vínculo editável e publicação.</div></a></div>
+        {% endif %}
         <div class="col-md-6 col-xl-3"><a href="{% url 'horarios:meus' %}" class="btn btn-outline-success w-100 h-100 p-3 text-start"><strong>📅 Meus Horários</strong><div class="small">Grade individual publicada.</div></a></div>
         <div class="col-md-6 col-xl-3"><a href="{% url 'monitoramento_diario:meu_painel' %}" class="btn btn-outline-info w-100 h-100 p-3 text-start"><strong>📚 Meus Diários</strong><div class="small">Pendências, registros e orientações.</div></a></div>
         <div class="col-md-6 col-xl-3"><a href="{% url 'monitoramento_diario:planejamento_aulas_professor' %}" class="btn btn-outline-warning w-100 h-100 p-3 text-start"><strong>📝 Meu Planejamento</strong><div class="small">Aulas semanais, previstas e lançadas.</div></a></div>

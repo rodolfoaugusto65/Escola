@@ -13,7 +13,7 @@ from django.core.paginator import Paginator
 from django.core.mail import send_mail
 from django.conf import settings
 from django.http import JsonResponse
-from .models import ImportacaoMonitoramento, ProfessorMonitorado, RegistroAtribuicaoMonitoramento, PreCadastroProfessor, AcompanhamentoInconsistencia, HistoricoAcompanhamento, HistoricoAcessoProfessor, EmailNotificacaoMonitoramento, NotaProfessor, ConferenciaAnoLetivo, ChatPresenca, ChatMensagem, ConfigEmailMonitoramento, AlertaCampoDiario, ImportacaoAlertaCSV, LinhaMonitoramentoCSV, PlanejamentoAulasProfessor, RegistroAulasBimestre, PeriodoBimestreMonitoramento
+from .models import ImportacaoMonitoramento, ProfessorMonitorado, RegistroAtribuicaoMonitoramento, PreCadastroProfessor, AcompanhamentoInconsistencia, HistoricoAcompanhamento, HistoricoAcessoProfessor, EmailNotificacaoMonitoramento, NotaProfessor, ConferenciaAnoLetivo, ChatPresenca, ChatMensagem, ConfigEmailMonitoramento, AlertaCampoDiario, ImportacaoAlertaCSV, LinhaMonitoramentoCSV, VinculoManualMonitoramentoCSV, PlanejamentoAulasProfessor, RegistroAulasBimestre, PeriodoBimestreMonitoramento
 from .forms import PreCadastroForm, ImportarMonitoramentoForm
 from .importacao import importar_planilha
 
@@ -1187,6 +1187,35 @@ def processar_lote_monitoramento_csv(request, pk):
     return redirect('monitoramento_diario:monitoramento_csv')
 
 @login_required
+@require_POST
+def corrigir_vinculo_csv_manual(request):
+    """Registra vínculo manual persistente e atualiza linhas com o mesmo nome de origem."""
+    if not coordenacao(request.user):
+        return HttpResponseForbidden('Acesso restrito à coordenação.')
+    nome_origem=(request.POST.get('nome_origem') or '').strip()
+    professor_id=request.POST.get('professor_id')
+    observacao=(request.POST.get('observacao') or '').strip()
+    if not nome_origem or not professor_id:
+        messages.error(request, 'Informe o nome de origem e o professor correto.')
+        return redirect('monitoramento_diario:monitoramento_csv')
+    professor=get_object_or_404(ProfessorMonitorado, pk=professor_id)
+    import unicodedata, re
+    normalizado=unicodedata.normalize('NFKD', nome_origem).encode('ascii','ignore').decode().upper()
+    normalizado=re.sub(r'[^A-Z0-9]+',' ',normalizado).strip()
+    VinculoManualMonitoramentoCSV.objects.update_or_create(
+        nome_origem_normalizado=normalizado,
+        defaults={'nome_origem':nome_origem,'professor':professor,'observacao':observacao,
+                  'atualizado_por':request.user}
+    )
+    LinhaMonitoramentoCSV.objects.filter(professor_nome=nome_origem).update(
+        professor=professor, status_vinculo='VINCULADO',
+        detalhe_vinculo='Vínculo manual confirmado pela coordenação'
+    )
+    messages.success(request, f'Vínculo manual salvo para {nome_origem}.')
+    return redirect('monitoramento_diario:monitoramento_csv')
+
+
+@login_required
 def monitoramento_csv(request):
     if not coordenacao(request.user): return HttpResponseForbidden('Acesso restrito à coordenação.')
     batch=ImportacaoAlertaCSV.objects.order_by('-importado_em').first()
@@ -1202,7 +1231,7 @@ def monitoramento_csv(request):
     total=rows.count(); linked=rows.filter(status_vinculo='VINCULADO').count(); no_link=rows.filter(status_vinculo='NAO_VINCULADO').count(); ambiguous=rows.filter(status_vinculo='AMBIGUO').count()
     paginator=Paginator(rows,50); page=paginator.get_page(request.GET.get('page') or 1)
     opts= LinhaMonitoramentoCSV.objects.filter(importacao=batch) if batch else LinhaMonitoramentoCSV.objects.none()
-    return render(request,'monitoramento_diario/monitoramento_csv.html',{'batch':batch,'rows':page,'page':page,'total':total,'linked':linked,'no_link':no_link,'ambiguous':ambiguous,'new_alerts':rows.aggregate(total=Count('alertas_gerados'))['total'] if False else rows.aggregate(total=Count('id'))['total'],'q':q,'turno':turno,'turma':turma,'vinculo':vinculo,'notif':notif,'nivel':nivel,'turnos':opts.values_list('turno',flat=True).distinct().order_by('turno'),'turmas':opts.values_list('turma',flat=True).distinct().order_by('turma'),'imports':ImportacaoAlertaCSV.objects.all()[:12]})
+    return render(request,'monitoramento_diario/monitoramento_csv.html',{'batch':batch,'rows':page,'page':page,'total':total,'linked':linked,'no_link':no_link,'ambiguous':ambiguous,'new_alerts':rows.aggregate(total=Count('alertas_gerados'))['total'] if False else rows.aggregate(total=Count('id'))['total'],'q':q,'turno':turno,'turma':turma,'vinculo':vinculo,'notif':notif,'nivel':nivel,'turnos':opts.values_list('turno',flat=True).distinct().order_by('turno'),'turmas':opts.values_list('turma',flat=True).distinct().order_by('turma'),'imports':ImportacaoAlertaCSV.objects.all()[:12],'professores_opcoes':ProfessorMonitorado.objects.all().order_by('nome')})
 
 @login_required
 def exportar_monitoramento_csv(request):
