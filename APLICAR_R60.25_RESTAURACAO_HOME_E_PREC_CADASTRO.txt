@@ -4,11 +4,11 @@ BASE
 Projeto completo R60.24 enviado pelo usuário.
 
 ALTERAÇÕES
-- Restaurado core/templates/core/home.html a partir do layout anterior do pacote R60.1.9, recuperando a apresentação anterior da página inicial.
-- Pré-cadastro de professor agora aceita disciplinas informadas (texto livre, separadas por vírgulas).
+- Restaurado core/templates/core/home.html a partir do layout anterior do pacote R60.1.9, preservando a identidade visual anterior.
+- Pré-cadastro de professor agora aceita disciplinas informadas (texto livre separado por vírgulas).
 - Pré-cadastro permite selecionar múltiplas turmas do cadastro oficial do GerEdu.
 - Os dados declarados ficam registrados no pré-cadastro para análise da coordenação; não criam atribuições oficiais automaticamente.
-- Painel de pré-cadastros passa a exibir os nomes das turmas selecionadas e as disciplinas informadas.
+- Painel de pré-cadastros passa a exibir as disciplinas e os IDs das turmas informadas.
 - Migration 0039_dados_docentes_precadastro adiciona os campos sem alterar registros existentes.
 
 APLICAÇÃO
@@ -17,9 +17,7 @@ APLICAÇÃO
 3. No ambiente virtual com dependências e R2 configurados, execute: python manage.py check
 4. Execute: python manage.py migrate
 5. Teste pré-cadastro, seleção múltipla de turmas, revisão pela coordenação e a home.
-6. Teste os dois painéis de monitoramento no Railway.
+6. Teste os dois painéis de monitoramento no Railway e consulte traceback caso persistam HTTP 500.
 
 VALIDAÇÃO DESTE PACOTE
-- Compilação sintática dos arquivos Python alterados: OK.
-- Django check/migrate e integração Railway: NÃO executados neste ambiente (Django não está instalado e não há acesso ao banco de produção).
-- O erro HTTP 500 dos painéis não pode ser declarado corrigido sem o traceback atual do Railway. O pacote não altera arbitrariamente as consultas/migrações do monitoramento para evitar risco aos dados.
+A compilação sintática e a auditoria estática serão registradas separadamente. Django check/migrate e integração Railway não foram executados neste ambiente.

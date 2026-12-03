@@ -13,7 +13,7 @@ from django.core.paginator import Paginator
 from django.core.mail import send_mail
 from django.conf import settings
 from django.http import JsonResponse
-from .models import ImportacaoMonitoramento, ProfessorMonitorado, RegistroAtribuicaoMonitoramento, PreCadastroProfessor, AcompanhamentoInconsistencia, HistoricoAcompanhamento, HistoricoAcessoProfessor, EmailNotificacaoMonitoramento, NotaProfessor, ConferenciaAnoLetivo, ChatPresenca, ChatMensagem, ConfigEmailMonitoramento, AlertaCampoDiario, ImportacaoAlertaCSV, LinhaMonitoramentoCSV, PlanejamentoAulasProfessor, RegistroAulasBimestre, PeriodoBimestreMonitoramento, AtribuicaoDisciplinaTurma
+from .models import ImportacaoMonitoramento, ProfessorMonitorado, RegistroAtribuicaoMonitoramento, PreCadastroProfessor, AcompanhamentoInconsistencia, HistoricoAcompanhamento, HistoricoAcessoProfessor, EmailNotificacaoMonitoramento, NotaProfessor, ConferenciaAnoLetivo, ChatPresenca, ChatMensagem, ConfigEmailMonitoramento, AlertaCampoDiario, ImportacaoAlertaCSV, LinhaMonitoramentoCSV, PlanejamentoAulasProfessor, RegistroAulasBimestre, PeriodoBimestreMonitoramento, AtribuicaoDisciplinaTurma, DisciplinaCatalogo, AtuacaoProfessor, VinculoManualMonitoramentoCSV
 from .forms import PreCadastroForm, ImportarMonitoramentoForm
 from .importacao import importar_planilha
 
@@ -1073,6 +1073,12 @@ def processar_lote_monitoramento_csv(request, pk):
                 else:
                     professores[key] = prof
 
+            # Vínculos manuais confirmados pela coordenação prevalecem sobre a
+            # correspondência automática e resolvem nomes ambíguos em importações futuras.
+            for vinculo_manual in VinculoManualMonitoramentoCSV.objects.select_related('professor').all():
+                professores[vinculo_manual.nome_origem_normalizado] = vinculo_manual.professor
+                ambiguos.discard(vinculo_manual.nome_origem_normalizado)
+
             rows_to_create = []
             new_alerts = 0
             linked = no_link = ambiguous_count = 0
@@ -1202,7 +1208,7 @@ def monitoramento_csv(request):
     total=rows.count(); linked=rows.filter(status_vinculo='VINCULADO').count(); no_link=rows.filter(status_vinculo='NAO_VINCULADO').count(); ambiguous=rows.filter(status_vinculo='AMBIGUO').count()
     paginator=Paginator(rows,50); page=paginator.get_page(request.GET.get('page') or 1)
     opts= LinhaMonitoramentoCSV.objects.filter(importacao=batch) if batch else LinhaMonitoramentoCSV.objects.none()
-    return render(request,'monitoramento_diario/monitoramento_csv.html',{'batch':batch,'rows':page,'page':page,'total':total,'linked':linked,'no_link':no_link,'ambiguous':ambiguous,'new_alerts':rows.aggregate(total=Count('alertas_gerados'))['total'] if False else rows.aggregate(total=Count('id'))['total'],'q':q,'turno':turno,'turma':turma,'vinculo':vinculo,'notif':notif,'nivel':nivel,'turnos':opts.values_list('turno',flat=True).distinct().order_by('turno'),'turmas':opts.values_list('turma',flat=True).distinct().order_by('turma'),'imports':ImportacaoAlertaCSV.objects.all()[:12]})
+    return render(request,'monitoramento_diario/monitoramento_csv.html',{'batch':batch,'rows':page,'page':page,'total':total,'linked':linked,'no_link':no_link,'ambiguous':ambiguous,'new_alerts':rows.aggregate(total=Count('alertas_gerados'))['total'] if False else rows.aggregate(total=Count('id'))['total'],'q':q,'turno':turno,'turma':turma,'vinculo':vinculo,'notif':notif,'nivel':nivel,'turnos':opts.values_list('turno',flat=True).distinct().order_by('turno'),'turmas':opts.values_list('turma',flat=True).distinct().order_by('turma'),'imports':ImportacaoAlertaCSV.objects.all()[:12], 'professores_opcoes': ProfessorMonitorado.objects.order_by('nome')})
 
 @login_required
 def exportar_monitoramento_csv(request):
@@ -1278,23 +1284,115 @@ def planejamento_aulas_professor(request):
 
 
 @login_required
+def disciplinas_catalogo(request):
+    if not coordenacao(request.user):
+        return HttpResponseForbidden('Acesso restrito à coordenação.')
+    if request.method == 'POST':
+        nome = ' '.join(request.POST.get('nome', '').split())
+        if not nome:
+            messages.error(request, 'Informe o nome da disciplina.')
+        else:
+            obj = DisciplinaCatalogo.objects.filter(nome__iexact=nome).first()
+            if obj:
+                if not obj.ativa:
+                    obj.ativa = True
+                    obj.save(update_fields=['ativa'])
+                messages.success(request, 'A disciplina já existia e está disponível.')
+            else:
+                DisciplinaCatalogo.objects.create(nome=nome, criada_por=request.user)
+                messages.success(request, 'Disciplina cadastrada.')
+        return redirect('monitoramento_diario:disciplinas_catalogo')
+    return render(request, 'monitoramento_diario/disciplinas_catalogo.html', {'disciplinas': DisciplinaCatalogo.objects.all()})
+
+
+@login_required
 def atribuicoes_disciplinas(request):
-    if not coordenacao(request.user): return HttpResponseForbidden('Acesso restrito à coordenação.')
+    if not coordenacao(request.user):
+        return HttpResponseForbidden('Acesso restrito à coordenação.')
     from turmas.models import Turma
     if request.method == 'POST':
-        turma = get_object_or_404(Turma, pk=request.POST.get('turma'))
+        turma_ids = request.POST.getlist('turmas')
+        disciplina = get_object_or_404(DisciplinaCatalogo, pk=request.POST.get('disciplina'), ativa=True)
         professor = get_object_or_404(ProfessorMonitorado, pk=request.POST.get('professor'))
-        componente = request.POST.get('componente', '').strip()
-        try: semanal = int(request.POST.get('aulas_semanais', '0'))
-        except ValueError: semanal = 0
-        if not componente or semanal not in range(1, 7):
-            messages.error(request, 'Informe disciplina e quantidade de aulas semanais (1 a 6).')
+        try:
+            semanal = int(request.POST.get('aulas_semanais', '0'))
+        except (TypeError, ValueError):
+            semanal = 0
+        turmas_validas = list(Turma.objects.filter(pk__in=turma_ids))
+        if not turmas_validas or semanal not in range(1, 7):
+            messages.error(request, 'Selecione ao menos uma turma e informe de 1 a 6 aulas semanais.')
         else:
-            AtribuicaoDisciplinaTurma.objects.update_or_create(turma=turma, professor=professor, componente=componente, defaults={'aulas_semanais': semanal, 'ativa': True, 'criado_por': request.user})
-            messages.success(request, 'Atribuição de disciplina salva.')
+            criadas = 0
+            for turma in turmas_validas:
+                _, created = AtribuicaoDisciplinaTurma.objects.update_or_create(
+                    turma=turma, professor=professor, componente=disciplina.nome,
+                    defaults={'aulas_semanais': semanal, 'ativa': True, 'criado_por': request.user}
+                )
+                criadas += int(created)
+            messages.success(request, f'Atribuição aplicada a {len(turmas_validas)} turma(s). {criadas} novo(s) vínculo(s); os existentes foram atualizados.')
         return redirect('monitoramento_diario:atribuicoes_disciplinas')
-    atribuicoes = AtribuicaoDisciplinaTurma.objects.select_related('turma', 'professor').all()
-    return render(request, 'monitoramento_diario/atribuicoes_disciplinas.html', {'turmas': Turma.objects.order_by('-ano_letivo','ano_escolar','nome'), 'professores': ProfessorMonitorado.objects.order_by('nome'), 'atribuicoes': atribuicoes})
+    return render(request, 'monitoramento_diario/atribuicoes_disciplinas.html', {
+        'turmas': Turma.objects.order_by('-ano_letivo', 'etapa', 'ano_escolar', 'nome'),
+        'professores': ProfessorMonitorado.objects.order_by('nome'),
+        'disciplinas': DisciplinaCatalogo.objects.filter(ativa=True),
+        'atribuicoes': AtribuicaoDisciplinaTurma.objects.select_related('turma', 'professor').all(),
+    })
+
+
+@login_required
+def atualizar_atuacao(request):
+    if coordenacao(request.user):
+        return redirect('monitoramento_diario:painel')
+    if request.user.perfil not in ('MONITORAMENTO', 'PROF'):
+        return HttpResponseForbidden('Acesso restrito ao professor.')
+    professor = professor_monitorado_usuario(request.user)
+    if not professor:
+        return render(request, 'monitoramento_diario/sem_vinculo.html')
+    from turmas.models import Turma
+    atuacao = AtuacaoProfessor.objects.filter(professor=professor).first()
+    if request.method == 'POST':
+        if atuacao is None:
+            atuacao = AtuacaoProfessor.objects.create(professor=professor)
+        disciplinas = DisciplinaCatalogo.objects.filter(pk__in=request.POST.getlist('disciplinas'), ativa=True)
+        turmas = Turma.objects.filter(pk__in=request.POST.getlist('turmas'))
+        atuacao.disciplinas.set(disciplinas)
+        atuacao.turmas.set(turmas)
+        messages.success(request, 'Sua atuação docente foi atualizada. As informações serão conferidas pela coordenação.')
+        return redirect('monitoramento_diario:meu_painel')
+    return render(request, 'monitoramento_diario/atualizar_atuacao.html', {
+        'professor': professor, 'atuacao': atuacao,
+        'disciplinas': DisciplinaCatalogo.objects.filter(ativa=True),
+        'turmas': Turma.objects.order_by('-ano_letivo', 'etapa', 'ano_escolar', 'nome'),
+    })
+
+
+@login_required
+@require_POST
+def corrigir_vinculo_csv_manual(request):
+    if not coordenacao(request.user):
+        return HttpResponseForbidden('Acesso restrito à coordenação.')
+    nome_origem = ' '.join(request.POST.get('nome_origem', '').split())
+    professor = get_object_or_404(ProfessorMonitorado, pk=request.POST.get('professor_id'))
+    if not nome_origem:
+        messages.error(request, 'Nome de origem não informado.')
+        return redirect('monitoramento_diario:monitoramento_csv')
+    normalizado = _normalizar_nome_monitoramento(nome_origem)
+    VinculoManualMonitoramentoCSV.objects.update_or_create(
+        nome_origem_normalizado=normalizado,
+        defaults={'nome_origem': nome_origem, 'professor': professor,
+                  'observacao': request.POST.get('observacao', '').strip(),
+                  'atualizado_por': request.user}
+    )
+    atualizadas = 0
+    for linha in LinhaMonitoramentoCSV.objects.filter(professor__isnull=True):
+        if _normalizar_nome_monitoramento(linha.professor_nome) == normalizado:
+            linha.professor = professor
+            linha.status_vinculo = 'VINCULADO'
+            linha.detalhe_vinculo = 'Vínculo manual confirmado pela coordenação.'
+            linha.save(update_fields=['professor', 'status_vinculo', 'detalhe_vinculo'])
+            atualizadas += 1
+    messages.success(request, f'Vínculo manual salvo. {atualizadas} linha(s) atualizadas.')
+    return redirect('monitoramento_diario:monitoramento_csv')
 
 
 @login_required

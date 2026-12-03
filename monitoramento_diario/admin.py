@@ -79,3 +79,18 @@ class AlertaCampoDiarioAdmin(admin.ModelAdmin):
     list_display=('professor','nivel','titulo','importado_em','lida_em')
     list_filter=('nivel','importado_em','lida_em')
     search_fields=('professor__nome','titulo','mensagem')
+
+
+from .models import DisciplinaCatalogo, AtuacaoProfessor
+
+@admin.register(DisciplinaCatalogo)
+class DisciplinaCatalogoAdmin(admin.ModelAdmin):
+    list_display = ('nome', 'ativa', 'criada_em')
+    list_filter = ('ativa',)
+    search_fields = ('nome',)
+
+@admin.register(AtuacaoProfessor)
+class AtuacaoProfessorAdmin(admin.ModelAdmin):
+    list_display = ('professor', 'revisada_em')
+    search_fields = ('professor__nome', 'professor__matricula')
+    filter_horizontal = ('disciplinas', 'turmas')

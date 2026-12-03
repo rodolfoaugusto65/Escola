@@ -9,6 +9,7 @@
     <div><h1>Olá, {{ professor.nome }} 👋</h1><p>Seu acompanhamento do Diário Eletrônico, organizado para mostrar <strong>o que está regular</strong>, <strong>o que precisa conferir</strong> e <strong>qual próximo passo</strong>.</p></div>
     <div class="tp-badge">{% if batch %}Dados atualizados em {{ batch.importado_em|date:'d/m/Y H:i' }}{% else %}Aguardando atualização da coordenação{% endif %}</div>
   </header>
+  <div class="mb-3 d-flex justify-content-end"><a class="btn btn-outline-primary" href="{% url 'monitoramento_diario:atualizar_atuacao' %}">Conferir / atualizar disciplinas e turmas</a></div>
   {% if not professor.matricula %}<div class="alert alert-warning rounded-4"><strong>Matrícula funcional pendente.</strong> Solicite à coordenação a conferência do seu cadastro.</div>{% elif matricula_divergente or matricula_nao_validada %}<div class="alert alert-warning rounded-4"><strong>Precisamos conferir sua matrícula.</strong> {% if matricula_nao_validada %}O cadastro aprovado não contém matrícula, mas a importação informa {{ professor.matricula }}.{% else %}O cadastro informa {{ matricula_cadastro }} e a importação atual informa {{ professor.matricula }}.{% endif %} Entre em contato com a coordenação; não tente alterar esse dado por conta própria.</div>{% endif %}
   <section class="tp-grid" aria-label="Resumo do acompanhamento">
     <div class="tp-metric"><small>Turmas/componentes</small><strong>{{ total_registros }}</strong><span>Total de atribuições encontradas</span></div>

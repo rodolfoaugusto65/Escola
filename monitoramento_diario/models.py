@@ -541,6 +541,33 @@ class PeriodoBimestreMonitoramento(models.Model):
     def __str__(self): return f'{self.bimestre}º bimestre / {self.ano}'
 
 
+class DisciplinaCatalogo(models.Model):
+    """Catálogo único de componentes curriculares utilizado no pré-cadastro e nas atribuições."""
+    nome = models.CharField(max_length=160, unique=True)
+    ativa = models.BooleanField(default=True)
+    criada_em = models.DateTimeField(auto_now_add=True)
+    criada_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='disciplinas_monitoramento_criadas')
+    class Meta:
+        ordering = ['nome']
+        verbose_name = 'Disciplina do catálogo'
+        verbose_name_plural = 'Disciplinas do catálogo'
+    def __str__(self):
+        return self.nome
+
+
+class AtuacaoProfessor(models.Model):
+    """Declaração revisável de disciplinas e turmas do professor já cadastrado."""
+    professor = models.OneToOneField(ProfessorMonitorado, on_delete=models.CASCADE, related_name='atuacao_declarada')
+    disciplinas = models.ManyToManyField(DisciplinaCatalogo, blank=True, related_name='professores_declarados')
+    turmas = models.ManyToManyField('turmas.Turma', blank=True, related_name='professores_declarados')
+    revisada_em = models.DateTimeField(auto_now=True)
+    class Meta:
+        verbose_name = 'Atuação declarada do professor'
+        verbose_name_plural = 'Atuações declaradas dos professores'
+    def __str__(self):
+        return f'Atuação declarada — {self.professor.nome}'
+
+
 class AtribuicaoDisciplinaTurma(models.Model):
     """Vínculo oficial entre turma, componente curricular e professor."""
     turma = models.ForeignKey('turmas.Turma', on_delete=models.PROTECT, related_name='atribuicoes_componentes')

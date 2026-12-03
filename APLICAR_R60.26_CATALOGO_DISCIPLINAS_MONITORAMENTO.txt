@@ -1,0 +1,50 @@
+GEREDU R60.26 — CATÁLOGO DE DISCIPLINAS, ATUAÇÃO DOCENTE E RECUPERAÇÃO DO MONITORAMENTO
+Data: 03/12/2026
+Base: GerEdu R60.25 enviado pelo usuário.
+
+CORREÇÕES DO MONITORAMENTO
+- Identificada referência de URL inexistente no template monitoramento_csv.html: corrigir_vinculo_csv_manual.
+  A renderização desse template gerava NoReverseMatch/HTTP 500. Foi criada a rota e a view correspondente.
+- O vínculo manual agora é persistido e reclassifica linhas históricas compatíveis, preservando os dados de origem.
+- Vínculos manuais passam a prevalecer sobre correspondências automáticas em futuras importações.
+- Identificada referência de URL inexistente no template relatorios_monitoramento.html:
+  emitir_relatorio_monitoramento_pdf. Como não havia gerador PDF correspondente, os links foram ajustados para o exportador CSV existente, sem simular PDF.
+- A tela do monitoramento CSV recebe a lista de professores para o seletor de vínculo manual.
+
+CATÁLOGO E ATRIBUIÇÕES
+- Criado catálogo único DisciplinaCatalogo.
+- Migração de dados: componentes já usados nas atribuições e disciplinas informadas em pré-cadastros anteriores são importados para o catálogo.
+- Pré-cadastro agora permite selecionar disciplinas existentes; não aceita texto livre para criar disciplinas.
+- A tela de atribuições permite selecionar disciplina cadastrada, professor, quantidade semanal e várias turmas por caixas de seleção.
+- A mesma atribuição pode ser replicada para várias turmas de uma vez, com registro individual por turma.
+- Cálculo existente mantido: 10 semanas por bimestre e 40 no ano para a previsão de aulas.
+- Criada declaração de atuação do professor para professores já cadastrados, com seleção/atualização de disciplinas e turmas.
+- O professor sem declaração de atuação é encaminhado à tela de confirmação na próxima entrada no portal.
+
+PRÉ-CADASTRO
+- Removida a herança de core/base.html da página pública de pré-cadastro, evitando exibição de menus e informações do painel interno.
+- Mantidos os dados e o fluxo de aprovação já existentes.
+
+MIGRAÇÃO
+- monitoramento_diario.0040_catalogo_disciplinas_atuacao_professor
+- A migration cria catálogo e relações de atuação e popula o catálogo com nomes existentes.
+- Não apaga registros de importação, atribuições ou pré-cadastros.
+
+VALIDAÇÃO EXECUTADA NESTE AMBIENTE
+- Compilação sintática dos arquivos Python alterados: OK.
+- Auditoria estática de referências de URL nos templates do monitoramento: nenhuma referência ausente.
+- Django check, execução das migrations e testes com PostgreSQL/Railway não foram executados: Django não está instalado neste ambiente e não há conexão com o banco de produção.
+- O HTTP 500 do monitoramento CSV tem uma causa concreta identificada e corrigida (URL ausente). Outros erros de execução em produção ainda precisam ser confirmados com logs após deploy.
+
+APLICAÇÃO
+1. Fazer backup do código e do PostgreSQL.
+2. Aplicar o projeto completo em ambiente de homologação.
+3. Executar:
+   python manage.py check
+   python manage.py makemigrations --check --dry-run
+   python manage.py migrate
+4. Testar pré-cadastro anônimo; cadastro de disciplina; atribuição em múltiplas turmas; confirmação de atuação por professor já cadastrado; lançamento bimestral; conferência da coordenação; painel principal e monitoramento CSV.
+5. Publicar no Railway somente após os testes.
+
+IMPORTANTE
+O dashboard core/templates/core/home.html não foi redesenhado nesta atualização.

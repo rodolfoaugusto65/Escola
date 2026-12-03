@@ -3,6 +3,9 @@ from . import views
 app_name='monitoramento_diario'
 urlpatterns=[
     path('pre-cadastro/',views.pre_cadastro,name='pre_cadastro'),
+    path('disciplinas/',views.disciplinas_catalogo,name='disciplinas_catalogo'),
+    path('atualizar-atuacao/',views.atualizar_atuacao,name='atualizar_atuacao'),
+    path('monitoramento-csv/corrigir-vinculo/',views.corrigir_vinculo_csv_manual,name='corrigir_vinculo_csv_manual'),
     path('pre-cadastros/alerta-validado/',views.disparar_alerta_professores_validados,name='disparar_alerta_professores_validados'),
     path('configuracao-email/',views.configuracao_email_monitoramento,name='configuracao_email'),
     path('configuracao-email/testar/',views.testar_configuracao_email,name='testar_configuracao_email'),
