@@ -3,6 +3,7 @@ from django.contrib.auth.hashers import make_password
 from django.contrib.auth import get_user_model
 User=get_user_model()
 from .models import PreCadastroProfessor, ImportacaoMonitoramento, ProfessorMonitorado
+from turmas.models import Turma
 
 class PreCadastroForm(forms.Form):
     matricula = forms.CharField(label='Matrícula funcional (se possuir)', max_length=30, required=False)
@@ -11,6 +12,8 @@ class PreCadastroForm(forms.Form):
     last_name = forms.CharField(label='Sobrenome', max_length=150)
     email = forms.EmailField(label='E-mail')
     telefone = forms.CharField(label='Telefone', max_length=15, required=False)
+    disciplinas_solicitadas = forms.CharField(label='Disciplinas que leciona', required=False, widget=forms.Textarea(attrs={'rows': 3, 'placeholder': 'Ex.: Língua Portuguesa, Matemática, História'}), help_text='Informe uma ou mais disciplinas, separadas por vírgula.')
+    turmas_solicitadas = forms.MultipleChoiceField(label='Turmas em que leciona', required=False, widget=forms.SelectMultiple(attrs={'size': 7}), help_text='Selecione as turmas já cadastradas no GerEdu. Use Ctrl (ou Command) para selecionar mais de uma.')
     foto = forms.ImageField(label='Foto do professor', required=False)
     senha = forms.CharField(label='Criar senha', widget=forms.PasswordInput, min_length=8)
     confirmar_senha = forms.CharField(label='Confirmar senha', widget=forms.PasswordInput)
@@ -22,6 +25,9 @@ class PreCadastroForm(forms.Form):
             else:
                 field.widget.attrs.update({'class':'form-control'})
         self.fields['foto'].widget.attrs.update({'accept':'image/*'})
+        self.fields['turmas_solicitadas'].choices = [(str(t.pk), str(t)) for t in Turma.objects.order_by('-ano_letivo', 'etapa', 'ano_escolar', 'nome')]
+        for name in ('disciplinas_solicitadas', 'turmas_solicitadas'):
+            self.fields[name].widget.attrs.update({'class': 'form-control'})
     def clean_cpf(self):
         cpf = ''.join(c for c in self.cleaned_data['cpf'] if c.isdigit())
         if len(cpf) != 11 or cpf == cpf[0] * 11:
@@ -54,7 +60,7 @@ class PreCadastroForm(forms.Form):
     def save(self):
         d=self.cleaned_data
         professor=ProfessorMonitorado.objects.filter(matricula=d['matricula']).first() if d.get('matricula') else None
-        return PreCadastroProfessor.objects.create(matricula=d.get('matricula') or '',cpf=d['cpf'],first_name=d['first_name'],last_name=d['last_name'],email=d['email'],telefone=d['telefone'],foto=d.get('foto'),senha_hash=make_password(d['senha']),professor=professor)
+        return PreCadastroProfessor.objects.create(matricula=d.get('matricula') or '',cpf=d['cpf'],first_name=d['first_name'],last_name=d['last_name'],email=d['email'],telefone=d['telefone'],disciplinas_solicitadas=d.get('disciplinas_solicitadas','').strip(),turmas_solicitadas=[int(v) for v in d.get('turmas_solicitadas',[])],foto=d.get('foto'),senha_hash=make_password(d['senha']),professor=professor)
 
 class ImportarMonitoramentoForm(forms.Form):
     arquivo = forms.FileField(label='Arquivo Excel (.xlsx)')

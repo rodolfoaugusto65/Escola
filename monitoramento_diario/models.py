@@ -109,6 +109,10 @@ class PreCadastroProfessor(models.Model):
     last_name = models.CharField(max_length=150, blank=True)
     email = models.EmailField()
     telefone = models.CharField(max_length=15, blank=True)
+    # Preferências declaradas pelo professor no pré-cadastro.
+    # As turmas guardam IDs do cadastro oficial de turmas, sem duplicá-las.
+    disciplinas_solicitadas = models.TextField(blank=True, help_text='Disciplinas que o professor informa lecionar.')
+    turmas_solicitadas = models.JSONField(default=list, blank=True, help_text='IDs das turmas selecionadas no pré-cadastro.')
     foto = models.ImageField(upload_to='monitoramento_professores/%Y/%m/', null=True, blank=True)
     senha_hash = models.CharField(max_length=256)
     status = models.CharField(max_length=20, choices=STATUS, default='PENDENTE', db_index=True)
@@ -122,6 +126,14 @@ class PreCadastroProfessor(models.Model):
         verbose_name = 'Pré-cadastro de professor'
         verbose_name_plural = 'Pré-cadastros de professores'
         constraints = [models.UniqueConstraint(fields=['cpf'], condition=models.Q(status__in=['PENDENTE','EM_ANALISE']), name='monitor_pre_cadastro_cpf_pendente_unico'), models.UniqueConstraint(fields=['matricula'], condition=models.Q(status__in=['PENDENTE','EM_ANALISE'], matricula__gt=''), name='monitor_pre_cadastro_matricula_pendente_unico'), models.UniqueConstraint(fields=['email'], condition=models.Q(status__in=['PENDENTE','EM_ANALISE']), name='monitor_pre_cadastro_email_pendente_unico')]
+    @property
+    def turmas_solicitadas_nomes(self):
+        ids = [int(v) for v in (self.turmas_solicitadas or []) if str(v).isdigit()]
+        if not ids:
+            return []
+        from turmas.models import Turma
+        return [str(t) for t in Turma.objects.filter(pk__in=ids).order_by('-ano_letivo', 'etapa', 'ano_escolar', 'nome')]
+
     def __str__(self):
         return f'{self.first_name} {self.last_name} — {self.matricula} ({self.get_status_display()})'
 
