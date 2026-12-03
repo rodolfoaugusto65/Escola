@@ -1,0 +1,77 @@
+GEREDU R60.27 — RECONSTRUÇÃO DO PAINEL DE MONITORAMENTO
+Data: 03/12/2026
+Base: GerEdu R60.26.
+
+1. PAINEL PRINCIPAL REFEITO
+- A rota /monitoramento-diario/ agora utiliza a view painel() reconstruída e um template independente: dashboard_operacional.html.
+- O painel antigo foi preservado em /monitoramento-diario/painel-legado/ para comparação e contingência.
+- O novo painel usa consultas diretas e controladas nos modelos já existentes:
+  ImportacaoMonitoramento, RegistroAtribuicaoMonitoramento, ImportacaoAlertaCSV,
+  LinhaMonitoramentoCSV, PlanejamentoAulasProfessor, RegistroAulasBimestre e
+  AtribuicaoDisciplinaTurma.
+- Indicadores: professores, atribuições, vigentes, com/sem lançamento, alertas CSV,
+  não vinculados, ambíguos, planejamentos e situação da conferência bimestral.
+- Filtros por professor/matrícula, turma, disciplina, ano e bimestre.
+- Tabela de atribuições, acesso ao detalhe do professor e fila de pendências.
+- Atalhos para importação, alertas complementares, atribuições, disciplinas e conferência.
+- Nenhum registro histórico ou importação foi apagado.
+
+2. CATÁLOGO DE DISCIPLINAS POR ETAPA
+Disciplinas do Ensino Fundamental II (6º ao 9º ano), conforme a ficha enviada:
+- Arte
+- Educação Física
+- Língua Estrangeira (Inglês)
+- Língua Portuguesa
+- Matemática
+- Geografia
+- História
+- Ciências da Natureza
+
+Disciplinas básicas do Ensino Médio, conforme a ficha enviada:
+- Filosofia
+- Geografia
+- História
+- Sociologia
+- Arte
+- Educação Física
+- Língua Estrangeira (Inglês)
+- Língua Portuguesa
+- Biologia
+- Física
+- Química
+- Matemática
+
+- O catálogo agora identifica as etapas EF e EM.
+- A migração popula as listas automaticamente, unificando disciplinas comuns e associando ambas as etapas.
+- A tela de atribuição valida compatibilidade entre a etapa da turma e a disciplina selecionada.
+- As disciplinas específicas do Ensino Médio não foram inventadas; ficam para cadastro posterior, conforme orientação.
+
+3. MIGRAÇÃO
+- monitoramento_diario.0041_disciplinas_por_etapa
+- Adiciona o campo etapas ao catálogo e popula as disciplinas listadas.
+- Depende de 0040_catalogo_disciplinas_atuacao_professor.
+- Não remove disciplinas, atribuições, pré-cadastros ou dados históricos.
+
+4. VALIDAÇÃO ESTÁTICA
+- compileall de todo o projeto: OK.
+- Auditoria de referências de URL em templates do monitoramento: nenhuma rota ausente.
+- Teste de integridade do ZIP: OK.
+- Django check, aplicação de migration e requisições reais não executados neste ambiente: Django não está instalado e não há conexão com PostgreSQL/Railway.
+
+5. PUBLICAÇÃO SEGURA
+Antes do deploy:
+1. Fazer backup do banco PostgreSQL e do código.
+2. Em ambiente com dependências e variáveis R2:
+   python manage.py check
+   python manage.py makemigrations --check --dry-run
+   python manage.py migrate
+3. Testar com usuário da coordenação e com professor.
+4. Testar /monitoramento-diario/, /monitoramento-diario/monitoramento-csv/,
+   lançamento bimestral e conferência.
+5. Se a rota continuar retornando HTTP 500, consultar o traceback do Railway:
+   esta versão remove a dependência do template antigo na página principal, mas
+   nenhum teste local pode garantir o comportamento de produção sem executar
+   contra o banco e as configurações reais.
+
+OBSERVAÇÃO
+A reconstrução do painel não altera o design da home geral do GerEdu.

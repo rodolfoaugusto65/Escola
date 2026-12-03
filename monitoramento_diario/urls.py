@@ -11,6 +11,7 @@ urlpatterns=[
     path('configuracao-email/testar/',views.testar_configuracao_email,name='testar_configuracao_email'),
     path('historico-emails/',views.historico_emails_monitoramento,name='historico_emails'),
     path('historico-emails/<int:pk>/reenviar/',views.reenviar_email_monitoramento,name='reenviar_email_monitoramento'),
+    path('painel-legado/',views.painel_legado,name='painel_legado'),
     path('',views.painel,name='painel'),
     path('relatorios/',views.relatorios_monitoramento,name='relatorios_monitoramento'),
     path('relatorios/exportar/',views.exportar_relatorio_monitoramento,name='exportar_relatorio_monitoramento'),

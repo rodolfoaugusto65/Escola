@@ -190,7 +190,7 @@ def meu_painel(request):
     })
 
 @login_required
-def painel(request):
+def painel_legado(request):
     if not coordenacao(request.user): return HttpResponseForbidden('Acesso restrito à coordenação.')
     batch=ImportacaoMonitoramento.objects.filter(atual=True).first()
     registros=RegistroAtribuicaoMonitoramento.objects.filter(importacao=batch) if batch else RegistroAtribuicaoMonitoramento.objects.none()
@@ -299,6 +299,96 @@ def painel(request):
     })
 
 @login_required
+
+def painel(request):
+    """
+    Painel operacional refeito com consultas diretas e independentes dos templates antigos.
+    Mantém a fonte oficial de cada módulo e não altera os registros importados.
+    """
+    if not coordenacao(request.user):
+        return HttpResponseForbidden('Acesso restrito à coordenação.')
+
+    ano_atual = timezone.localdate().year
+    try:
+        ano = int(request.GET.get('ano') or ano_atual)
+    except (TypeError, ValueError):
+        ano = ano_atual
+    try:
+        bimestre = int(request.GET.get('bimestre') or 0)
+    except (TypeError, ValueError):
+        bimestre = 0
+    if bimestre not in (0, 1, 2, 3, 4):
+        bimestre = 0
+
+    importacao = ImportacaoMonitoramento.objects.filter(atual=True).order_by('-importado_em').first()
+    if importacao is None:
+        importacao = ImportacaoMonitoramento.objects.order_by('-importado_em').first()
+
+    registros = RegistroAtribuicaoMonitoramento.objects.none()
+    if importacao:
+        registros = RegistroAtribuicaoMonitoramento.objects.filter(importacao=importacao)
+    q = request.GET.get('q', '').strip()
+    filtro_turma = request.GET.get('turma', '').strip()
+    filtro_disciplina = request.GET.get('disciplina', '').strip()
+    if q:
+        registros = registros.filter(Q(professor__nome__icontains=q) | Q(professor__matricula__icontains=q))
+    if filtro_turma:
+        registros = registros.filter(turma__icontains=filtro_turma)
+    if filtro_disciplina:
+        registros = registros.filter(componente__icontains=filtro_disciplina)
+
+    csv_importacao = ImportacaoAlertaCSV.objects.order_by('-importado_em').first()
+    csv_linhas = LinhaMonitoramentoCSV.objects.filter(importacao=csv_importacao) if csv_importacao else LinhaMonitoramentoCSV.objects.none()
+
+    planejamentos = PlanejamentoAulasProfessor.objects.filter(ano=ano).select_related('professor')
+    bimestres_qs = RegistroAulasBimestre.objects.filter(planejamento__ano=ano)
+    if bimestre:
+        bimestres_qs = bimestres_qs.filter(bimestre=bimestre)
+    atribuicoes_oficiais = AtribuicaoDisciplinaTurma.objects.filter(ativa=True, turma__ano_letivo=ano)
+
+    total_professores = ProfessorMonitorado.objects.count()
+    total_atribuicoes = registros.count()
+    total_vigentes = registros.filter(atribuicao_vigente=True).count()
+    total_com_lancamento = registros.filter(teve_lancamento=True).count()
+    total_sem_lancamento = registros.filter(atribuicao_vigente=True, teve_lancamento=False).count()
+    total_alertas_csv = csv_linhas.filter(Q(nivel_alerta='URGENTE') | Q(nivel_alerta='ATENCAO')).count()
+    total_nao_vinculados = csv_linhas.filter(status_vinculo='NAO_VINCULADO').count()
+    total_ambiguos = csv_linhas.filter(status_vinculo='AMBIGUO').count()
+
+    total_planejamentos = planejamentos.count()
+    total_enviados = bimestres_qs.filter(status_conferencia='ENVIADO').count()
+    total_ajustes = bimestres_qs.filter(status_conferencia='AJUSTE').count()
+    total_aprovados = bimestres_qs.filter(status_conferencia='APROVADO').count()
+    total_rascunhos = bimestres_qs.filter(status_conferencia='RASCUNHO').count()
+
+    pendencias = list(
+        registros.filter(atribuicao_vigente=True, teve_lancamento=False)
+        .select_related('professor').order_by('professor__nome', 'turma', 'componente')[:30]
+    )
+    linhas = registros.select_related('professor').order_by('professor__nome', 'turma', 'componente')[:100]
+    turmas = (RegistroAtribuicaoMonitoramento.objects.filter(importacao=importacao)
+              .values_list('turma', flat=True).distinct().order_by('turma')) if importacao else []
+    disciplinas = (RegistroAtribuicaoMonitoramento.objects.filter(importacao=importacao)
+                   .values_list('componente', flat=True).distinct().order_by('componente')) if importacao else []
+
+    context = {
+        'ano_filtro': ano, 'bimestre_filtro': bimestre, 'q': q,
+        'turma_filtro': filtro_turma, 'disciplina_filtro': filtro_disciplina,
+        'importacao': importacao, 'csv_importacao': csv_importacao,
+        'total_professores': total_professores, 'total_atribuicoes': total_atribuicoes,
+        'total_vigentes': total_vigentes, 'total_com_lancamento': total_com_lancamento,
+        'total_sem_lancamento': total_sem_lancamento, 'total_alertas_csv': total_alertas_csv,
+        'total_nao_vinculados': total_nao_vinculados, 'total_ambiguos': total_ambiguos,
+        'total_planejamentos': total_planejamentos, 'total_enviados': total_enviados,
+        'total_ajustes': total_ajustes, 'total_aprovados': total_aprovados,
+        'total_rascunhos': total_rascunhos, 'total_atribuicoes_oficiais': atribuicoes_oficiais.count(),
+        'pendencias': pendencias, 'linhas': linhas, 'turmas': turmas, 'disciplinas': disciplinas,
+        'percentual_lancamento': round(total_com_lancamento * 100 / total_atribuicoes) if total_atribuicoes else 0,
+        'anos_disponiveis': list(range(max(2024, ano_atual - 2), ano_atual + 2)),
+    }
+    return render(request, 'monitoramento_diario/dashboard_operacional.html', context)
+
+
 def relatorios_monitoramento(request):
     if not coordenacao(request.user): return HttpResponseForbidden('Acesso restrito à coordenação.')
     batch=ImportacaoMonitoramento.objects.filter(atual=True).first()
@@ -1321,6 +1411,8 @@ def atribuicoes_disciplinas(request):
         turmas_validas = list(Turma.objects.filter(pk__in=turma_ids))
         if not turmas_validas or semanal not in range(1, 7):
             messages.error(request, 'Selecione ao menos uma turma e informe de 1 a 6 aulas semanais.')
+        elif any(t.etapa in ('EF', 'EM') and t.etapa not in (disciplina.etapas or []) for t in turmas_validas):
+            messages.error(request, 'A disciplina selecionada não está habilitada para a etapa de uma ou mais turmas selecionadas. Confira a etapa e tente novamente.')
         else:
             criadas = 0
             for turma in turmas_validas:

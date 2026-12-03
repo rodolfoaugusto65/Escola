@@ -25,6 +25,7 @@ class PreCadastroForm(forms.Form):
     confirmar_senha = forms.CharField(label='Confirmar senha', widget=forms.PasswordInput)
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields['disciplinas_solicitadas'].label_from_instance = lambda obj: f"{obj.nome} ({' / '.join(obj.etapas or ['Etapa não definida'])})"
         for field in self.fields.values():
             if isinstance(field.widget, forms.FileInput):
                 field.widget.attrs.update({'class':'form-control'})

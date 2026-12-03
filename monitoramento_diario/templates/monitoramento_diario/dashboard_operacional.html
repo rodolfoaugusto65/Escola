@@ -1,0 +1,84 @@
+{% extends 'core/base.html' %}
+{% block title %}Monitoramento dos Diários | GerEdu{% endblock %}
+{% block content %}
+<style>
+.md-wrap{max-width:1600px;margin:auto;padding:12px 4px 32px;color:#172033}
+.md-hero{background:linear-gradient(120deg,#eef6ff,#f0fdfa);border:1px solid #dbeafe;border-radius:22px;padding:22px 24px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:16px}
+.md-hero h1{font-size:1.55rem;font-weight:850;margin:0}.md-hero p{margin:6px 0 0;color:#64748b}
+.md-actions{display:flex;gap:8px;flex-wrap:wrap}.md-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.md-card{background:#fff;border:1px solid #e2e8f0;border-radius:17px;padding:16px;box-shadow:0 5px 18px #0f172a08;min-height:110px}
+.md-card small{display:block;color:#64748b;font-weight:700}.md-card strong{display:block;font-size:1.9rem;line-height:1.2;margin:7px 0;color:#111827}.md-card span{font-size:.78rem;color:#64748b}
+.md-panel{background:#fff;border:1px solid #e2e8f0;border-radius:18px;padding:18px;margin-bottom:16px;box-shadow:0 5px 18px #0f172a06}
+.md-panel h2{font-size:1.05rem;font-weight:850;margin:0 0 14px}
+.md-filter{display:grid;grid-template-columns:1.1fr 1fr 1fr .7fr .8fr auto;gap:9px;align-items:end}
+.md-progress{height:10px;background:#e2e8f0;border-radius:20px;overflow:hidden}.md-progress span{display:block;height:100%;background:#0d9488}
+.md-table{min-width:850px}.md-table th{font-size:.74rem;text-transform:uppercase;color:#64748b;background:#f8fafc;white-space:nowrap}.md-table td{vertical-align:middle}
+.md-tag{display:inline-block;padding:4px 8px;border-radius:20px;font-size:.72rem;font-weight:800;background:#fef3c7;color:#92400e}
+@media(max-width:1000px){.md-grid{grid-template-columns:repeat(2,1fr)}.md-filter{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:600px){.md-grid{grid-template-columns:1fr 1fr}.md-card{padding:12px}.md-card strong{font-size:1.5rem}.md-hero{padding:16px}.md-filter{grid-template-columns:1fr}}
+</style>
+<div class="md-wrap">
+  <section class="md-hero">
+    <div><h1>Monitoramento dos Diários</h1><p>Visão operacional das atribuições, lançamentos e conferências docentes.</p>
+      <div class="small text-muted mt-2">{% if importacao %}Planilha: <strong>{{ importacao.arquivo_nome }}</strong> · Atualizada em {{ importacao.importado_em|date:'d/m/Y H:i' }}{% else %}Nenhuma planilha de atribuições foi importada ainda.{% endif %}</div>
+    </div>
+    <div class="md-actions">
+      <a class="btn btn-primary" href="{% url 'monitoramento_diario:importar' %}">Importar atribuições</a>
+      <a class="btn btn-outline-primary" href="{% url 'monitoramento_diario:monitoramento_csv' %}">Alertas complementares (CSV)</a>
+      <a class="btn btn-outline-secondary" href="{% url 'monitoramento_diario:atribuicoes_disciplinas' %}">Atribuições docentes</a>
+    </div>
+  </section>
+
+  <div class="md-grid">
+    <div class="md-card"><small>Professores cadastrados</small><strong>{{ total_professores }}</strong><span>Cadastros do módulo de monitoramento</span></div>
+    <div class="md-card"><small>Atribuições na planilha atual</small><strong>{{ total_atribuicoes }}</strong><span>{{ total_vigentes }} atribuições vigentes</span></div>
+    <div class="md-card"><small>Vigentes sem lançamento</small><strong class="text-warning">{{ total_sem_lancamento }}</strong><span>Prioridade para conferência</span></div>
+    <div class="md-card"><small>Alertas do CSV</small><strong class="text-danger">{{ total_alertas_csv }}</strong><span>{{ total_nao_vinculados }} sem vínculo · {{ total_ambiguos }} ambíguos</span></div>
+  </div>
+
+  <section class="md-panel">
+    <div class="d-flex justify-content-between align-items-center gap-3 flex-wrap mb-2">
+      <div><h2 class="mb-1">Visão de lançamentos e conferência</h2><div class="small text-muted">Percentual de registros com lançamento na planilha de atribuições.</div></div>
+      <strong class="fs-4">{{ percentual_lancamento }}%</strong>
+    </div>
+    <div class="md-progress"><span style="width:{{ percentual_lancamento }}%"></span></div>
+    <div class="d-flex gap-3 flex-wrap small text-muted mt-2"><span>{{ total_com_lancamento }} com lançamento</span><span>{{ total_sem_lancamento }} sem lançamento vigente</span><span>{{ total_atribuicoes_oficiais }} atribuições oficiais no GerEdu</span></div>
+  </section>
+
+  <section class="md-panel">
+    <h2>Conferência bimestral dos professores</h2>
+    <div class="row g-3">
+      <div class="col-6 col-md-3"><div class="p-3 rounded-3 bg-light"><div class="small text-muted">Planejamentos cadastrados</div><div class="fs-3 fw-bold">{{ total_planejamentos }}</div></div></div>
+      <div class="col-6 col-md-3"><div class="p-3 rounded-3 bg-light"><div class="small text-muted">Enviados para conferência</div><div class="fs-3 fw-bold text-primary">{{ total_enviados }}</div></div></div>
+      <div class="col-6 col-md-3"><div class="p-3 rounded-3 bg-light"><div class="small text-muted">Devolvidos para ajuste</div><div class="fs-3 fw-bold text-warning">{{ total_ajustes }}</div></div></div>
+      <div class="col-6 col-md-3"><div class="p-3 rounded-3 bg-light"><div class="small text-muted">Aprovados</div><div class="fs-3 fw-bold text-success">{{ total_aprovados }}</div></div></div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap mt-3"><a class="btn btn-outline-primary" href="{% url 'monitoramento_diario:painel_aulas_coord' %}">Abrir conferência dos professores</a><a class="btn btn-outline-secondary" href="{% url 'monitoramento_diario:conferencia_ano' %}">Conferência do ano letivo</a><a class="btn btn-outline-secondary" href="{% url 'monitoramento_diario:disciplinas_catalogo' %}">Catálogo de disciplinas</a></div>
+  </section>
+
+  <section class="md-panel">
+    <h2>Filtros do monitoramento</h2>
+    <form method="get" class="md-filter">
+      <div><label class="form-label small fw-semibold">Professor / matrícula</label><input name="q" value="{{ q }}" class="form-control" placeholder="Pesquisar"></div>
+      <div><label class="form-label small fw-semibold">Turma</label><select name="turma" class="form-select"><option value="">Todas</option>{% for t in turmas %}<option value="{{ t }}" {% if turma_filtro == t %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></div>
+      <div><label class="form-label small fw-semibold">Disciplina</label><select name="disciplina" class="form-select"><option value="">Todas</option>{% for d in disciplinas %}<option value="{{ d }}" {% if disciplina_filtro == d %}selected{% endif %}>{{ d }}</option>{% endfor %}</select></div>
+      <div><label class="form-label small fw-semibold">Ano</label><select name="ano" class="form-select">{% for a in anos_disponiveis %}<option value="{{ a }}" {% if ano_filtro == a %}selected{% endif %}>{{ a }}</option>{% endfor %}</select></div>
+      <div><label class="form-label small fw-semibold">Bimestre</label><select name="bimestre" class="form-select"><option value="0">Todos</option>{% for b in "1234" %}<option value="{{ b }}" {% if bimestre_filtro|stringformat:"s" == b %}selected{% endif %}>{{ b }}º bimestre</option>{% endfor %}</select></div>
+      <div><button class="btn btn-primary w-100">Filtrar</button></div>
+    </form>
+  </section>
+
+  <section class="md-panel">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><h2 class="mb-0">Atribuições com prioridade de conferência</h2><a href="{% url 'monitoramento_diario:monitoramento_csv' %}" class="btn btn-sm btn-outline-secondary">Abrir monitoramento complementar CSV</a></div>
+    <div class="table-responsive mt-3"><table class="table table-hover md-table mb-0"><thead><tr><th>Professor</th><th>Matrícula</th><th>Turma</th><th>Componente</th><th>Vigente</th><th>Lançamento</th><th>Último lançamento</th><th></th></tr></thead><tbody>
+    {% for r in linhas %}<tr><td class="fw-semibold">{{ r.professor.nome }}</td><td>{{ r.professor.matricula|default:'—' }}</td><td>{{ r.turma_completa }}</td><td>{{ r.componente }}</td><td>{% if r.atribuicao_vigente %}<span class="badge text-bg-success">Sim</span>{% else %}<span class="badge text-bg-secondary">Não</span>{% endif %}</td><td>{% if r.teve_lancamento %}<span class="badge text-bg-success">Sim</span>{% else %}<span class="md-tag">Não</span>{% endif %}</td><td>{{ r.data_ultimo_lancamento|date:'d/m/Y H:i'|default:'—' }}</td><td><a class="btn btn-sm btn-outline-primary" href="{% url 'monitoramento_diario:professor_detalhe' r.professor_id %}">Detalhes</a></td></tr>
+    {% empty %}<tr><td colspan="8" class="text-center text-muted py-4">Não há registros na importação atual. Importe a planilha de atribuições para iniciar o monitoramento.</td></tr>{% endfor %}
+    </tbody></table></div>
+  </section>
+
+  <section class="md-panel">
+    <h2>Fila de pendências</h2>
+    {% for r in pendencias %}<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 border-bottom py-2"><div><strong>{{ r.professor.nome }}</strong><div class="small text-muted">{{ r.turma_completa }} · {{ r.componente }}</div></div><span class="badge text-bg-warning">Sem lançamento</span></div>{% empty %}<div class="alert alert-success mb-0">Nenhuma atribuição vigente sem lançamento foi encontrada na importação atual.</div>{% endfor %}
+  </section>
+</div>
+{% endblock %}

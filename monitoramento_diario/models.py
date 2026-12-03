@@ -544,6 +544,7 @@ class PeriodoBimestreMonitoramento(models.Model):
 class DisciplinaCatalogo(models.Model):
     """Catálogo único de componentes curriculares utilizado no pré-cadastro e nas atribuições."""
     nome = models.CharField(max_length=160, unique=True)
+    etapas = models.JSONField(default=list, blank=True, help_text='Etapas em que a disciplina é utilizada: EF e/ou EM.')
     ativa = models.BooleanField(default=True)
     criada_em = models.DateTimeField(auto_now_add=True)
     criada_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='disciplinas_monitoramento_criadas')
