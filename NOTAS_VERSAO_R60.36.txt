@@ -1,0 +1,1 @@
+R60.36 — Conferência por professor: exibe todas as atribuições ativas com professor, mesmo sem envio; agrupamento por professor; resumo e expansão por turma/disciplina/bimestre; sem migrations.

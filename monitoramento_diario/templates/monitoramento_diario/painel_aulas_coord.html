@@ -1,3 +1,66 @@
 {% extends 'core/base.html' %}
 {% block title %}Conferência de lançamentos | GerEdu{% endblock %}
-{% block content %}<div class="container-fluid py-4" style="max-width:1500px"><div class="d-flex justify-content-between flex-wrap gap-2 mb-3"><div><h1 class="h3 fw-bold">Conferência de lançamentos dos professores</h1><p class="text-muted">Compare os registros enviados com a previsão de aulas por disciplina e bimestre.</p></div><a class="btn btn-primary" href="{% url 'monitoramento_diario:atribuicoes_disciplinas' %}">Cadastrar disciplinas e atribuições</a></div><div class="row g-3 mb-3"><div class="col-md-4"><div class="card card-body"><small class="text-muted">Aulas previstas no ano</small><strong class="fs-3">{{ total_previstas }}</strong></div></div><div class="col-md-4"><div class="card card-body"><small class="text-muted">Aulas informadas</small><strong class="fs-3">{{ total_lancadas }}</strong></div></div><div class="col-md-4"><div class="card card-body"><small class="text-muted">Percentual geral</small><strong class="fs-3">{{ percentual_geral }}%</strong></div></div></div><div class="table-responsive bg-white rounded-4 border"><table class="table table-hover align-middle mb-0"><thead class="table-light"><tr><th>Professor</th><th>Turma</th><th>Disciplina</th><th>Previstas/ano</th><th>Lançadas</th><th>Percentual</th><th>Conferência por bimestre</th></tr></thead><tbody>{% for item in linhas %}<tr><td>{{ item.plano.professor.nome }}</td><td>{{ item.plano.turma }}</td><td>{{ item.plano.componente }}</td><td>{{ item.previstas }}</td><td>{{ item.lancadas }}</td><td>{{ item.percentual }}%</td><td>{% for b,r in item.bimestre_items %}<div class="border rounded-3 p-2 mb-2"><strong>{{ b }}º bimestre:</strong> {% if r %}{{ r.aulas_lancadas }} aulas · <span class="badge text-bg-secondary">{{ r.get_status_conferencia_display }}</span>{% if r.justificativa %}<div class="small text-muted">Justificativa: {{ r.justificativa }}</div>{% endif %}{% if r.status_conferencia != 'APROVADO' and r.status_conferencia == 'ENVIADO' %}<form method="post" action="{% url 'monitoramento_diario:conferir_aulas_bimestre' r.pk %}" class="mt-2">{% csrf_token %}<input class="form-control form-control-sm mb-2" name="observacao" placeholder="Observação da coordenação"><button class="btn btn-sm btn-success" name="acao" value="aprovar">Aprovar</button> <button class="btn btn-sm btn-outline-warning" name="acao" value="devolver">Devolver para ajuste</button></form>{% endif %}{% else %}<span class="text-muted">Aguardando lançamento</span>{% endif %}</div>{% endfor %}</td></tr>{% empty %}<tr><td colspan="7" class="text-center text-muted py-4">Ainda não há lançamentos. Cadastre as atribuições e solicite aos professores o preenchimento.</td></tr>{% endfor %}</tbody></table></div></div>{% endblock %}
+{% block content %}
+<style>
+.monitor-wrap{max-width:1550px}.monitor-hero{background:linear-gradient(120deg,#edf6ff,#f2fbfa);border:1px solid #dceaf4;border-radius:22px;padding:24px}
+.monitor-stat{border:1px solid #e5eaf0;border-radius:16px;background:#fff;padding:18px;height:100%}
+.teacher-card{border:1px solid #e3e9ef;border-radius:18px;background:#fff;overflow:hidden}
+.teacher-summary{display:grid;grid-template-columns:minmax(220px,1.5fr) repeat(4,minmax(100px,.7fr)) minmax(170px,1fr);gap:14px;align-items:center}
+.teacher-details{background:#f8fafc;border-top:1px solid #e9eef3;padding:18px}
+.detail-table th{font-size:.72rem;text-transform:uppercase;letter-spacing:.04em;color:#64748b;white-space:nowrap}
+.detail-table td{vertical-align:middle}
+.progress{height:8px;background:#e9eef5}
+.status-pill{font-size:.72rem;border-radius:999px;padding:5px 9px;font-weight:700;white-space:nowrap}
+@media(max-width:1000px){.teacher-summary{grid-template-columns:1fr 1fr}.teacher-name{grid-column:1/-1}}
+</style>
+<div class="container-fluid py-4 monitor-wrap">
+ <div class="monitor-hero mb-4 d-flex justify-content-between align-items-center flex-wrap gap-3">
+  <div><div class="text-primary fw-semibold small mb-1">GEREDU · ACOMPANHAMENTO PEDAGÓGICO</div>
+   <h1 class="h3 fw-bold mb-1">Conferência de lançamentos dos professores</h1>
+   <p class="text-secondary mb-0">Todos os professores com atribuições vigentes aparecem aqui, mesmo antes do primeiro envio.</p></div>
+  <div class="d-flex gap-2 flex-wrap"><form method="get" class="d-flex gap-2"><input class="form-control" type="number" name="ano" value="{{ ano }}" style="width:110px" aria-label="Ano letivo"><button class="btn btn-outline-primary">Consultar</button></form>
+   <a class="btn btn-primary" href="{% url 'monitoramento_diario:atribuicoes_disciplinas' %}">Gerenciar atribuições</a></div>
+ </div>
+ <div class="row g-3 mb-4">
+  <div class="col-sm-6 col-xl-3"><div class="monitor-stat"><div class="text-secondary small">Professores atribuídos</div><div class="fs-2 fw-bold">{{ total_professores }}</div><div class="small text-muted">Com ao menos uma turma/disciplina</div></div></div>
+  <div class="col-sm-6 col-xl-3"><div class="monitor-stat"><div class="text-secondary small">Atribuições monitoradas</div><div class="fs-2 fw-bold">{{ total_atribuicoes }}</div><div class="small text-muted">Turma + disciplina + professor</div></div></div>
+  <div class="col-sm-6 col-xl-3"><div class="monitor-stat"><div class="text-secondary small">Aulas lançadas</div><div class="fs-2 fw-bold">{{ total_lancadas }} <span class="fs-6 text-muted fw-normal">/ {{ total_previstas }}</span></div><div class="progress mt-2"><div class="progress-bar" style="width:{{ percentual_geral }}%"></div></div></div></div>
+  <div class="col-sm-6 col-xl-3"><div class="monitor-stat"><div class="text-secondary small">Atribuições sem envio</div><div class="fs-2 fw-bold text-warning">{{ total_sem_envio }}</div><div class="small text-muted">{{ total_ajustes }} com devolução para ajuste</div></div></div>
+ </div>
+ <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3"><div><h2 class="h5 fw-bold mb-1">Situação por professor</h2><p class="small text-secondary mb-0">Abra cada professor para conferir todas as turmas, disciplinas e os quatro bimestres.</p></div><input id="filtro-professor-conferencia" class="form-control" placeholder="Buscar professor..." style="max-width:300px"></div>
+ <div class="d-grid gap-3" id="lista-professores-conferencia">
+ {% for grupo in professores %}
+  <article class="teacher-card professor-conferencia" data-nome="{{ grupo.professor.nome|lower }}">
+   <div class="p-3 p-lg-4">
+    <div class="teacher-summary">
+     <div class="teacher-name"><div class="fw-bold fs-5">{{ grupo.professor.nome }}</div><div class="small text-secondary">Matrícula: {{ grupo.professor.matricula|default:"Não informada" }}</div><div class="mt-2"><span class="status-pill {% if grupo.situacao == 'REGULAR' %}bg-success-subtle text-success{% elif grupo.situacao == 'AJUSTE' %}bg-danger-subtle text-danger{% elif grupo.situacao == 'SEM_ENVIO' %}bg-warning-subtle text-warning-emphasis{% else %}bg-info-subtle text-info-emphasis{% endif %}">{{ grupo.situacao_label }}</span></div></div>
+     <div><div class="small text-secondary">Turmas / disciplinas</div><div class="fw-bold fs-5">{{ grupo.atribuicoes }}</div></div>
+     <div><div class="small text-secondary">Aulas previstas</div><div class="fw-bold fs-5">{{ grupo.previstas }}</div></div>
+     <div><div class="small text-secondary">Aulas lançadas</div><div class="fw-bold fs-5">{{ grupo.lancadas }}</div></div>
+     <div><div class="small text-secondary">Cobertura anual</div><div class="fw-bold fs-5">{{ grupo.percentual }}%</div><div class="progress mt-1"><div class="progress-bar" style="width:{{ grupo.percentual }}%"></div></div></div>
+     <div><div class="small text-secondary">Pendências</div><div class="fw-semibold">{{ grupo.sem_envio }} sem envio · {{ grupo.em_ajuste }} ajustes</div><div class="small text-muted">{{ grupo.aguardando }} aguardando · {{ grupo.aprovadas }} concluídas</div></div>
+    </div>
+    <div class="mt-3 d-flex justify-content-end"><button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#professor-detalhe-{{ forloop.counter }}" aria-expanded="false">Ver turmas e lançamentos <span aria-hidden="true">⌄</span></button></div>
+   </div>
+   <div class="collapse" id="professor-detalhe-{{ forloop.counter }}"><div class="teacher-details">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3"><h3 class="h6 fw-bold mb-0">Turmas e disciplinas atribuídas</h3><span class="small text-secondary">{{ grupo.atribuicoes }} atribuição(ões)</span></div>
+    <div class="table-responsive"><table class="table table-sm table-hover detail-table bg-white rounded-3">
+     <thead><tr><th>Turma</th><th>Disciplina</th><th>Aulas/semana</th><th>Previstas/ano</th><th>Lançadas</th><th>Percentual</th><th>Situação</th></tr></thead>
+     <tbody>{% for item in grupo.itens %}<tr><td class="fw-semibold">{{ item.plano.turma }}</td><td>{{ item.plano.componente }}</td><td>{{ item.plano.aulas_semanais }}</td><td>{{ item.previstas }}</td><td>{{ item.lancadas }}</td><td>{{ item.percentual }}%</td><td><span class="status-pill {% if item.situacao == 'APROVADO' %}bg-success-subtle text-success{% elif item.situacao == 'AJUSTE' %}bg-danger-subtle text-danger{% elif item.situacao == 'SEM_ENVIO' %}bg-warning-subtle text-warning-emphasis{% else %}bg-info-subtle text-info-emphasis{% endif %}">{{ item.situacao_label }}</span></td></tr>
+      <tr><td colspan="7" class="pt-0"><div class="row g-2">
+       {% for b in item.bimestre_items %}<div class="col-12 col-md-6 col-xl-3"><div class="border rounded-3 p-2 h-100 bg-white"><div class="d-flex justify-content-between gap-2"><strong class="small">{{ b.numero }}º bimestre</strong><span class="small text-muted">{{ b.lancadas }}/{{ b.previstas }}</span></div><div class="progress my-2"><div class="progress-bar" style="width:{{ b.percentual }}%"></div></div><div class="small text-secondary">{{ b.status_label }}</div>
+        {% if b.justificativa %}<div class="small mt-1"><strong>Justificativa:</strong> {{ b.justificativa }}</div>{% endif %}
+        {% if b.observacao %}<div class="small mt-1"><strong>Coordenação:</strong> {{ b.observacao }}</div>{% endif %}
+        {% if b.registro and b.status == 'ENVIADO' %}<form method="post" action="{% url 'monitoramento_diario:conferir_aulas_bimestre' b.registro.pk %}" class="mt-2">{% csrf_token %}<input class="form-control form-control-sm mb-2" name="observacao" placeholder="Observação da coordenação"><div class="d-flex gap-1"><button class="btn btn-sm btn-success" name="acao" value="aprovar">Aprovar</button><button class="btn btn-sm btn-outline-warning" name="acao" value="devolver">Devolver</button></div></form>{% endif %}
+       </div></div>{% endfor %}
+      </div></td></tr>{% endfor %}</tbody>
+    </table></div>
+   </div></div>
+  </article>
+ {% empty %}<div class="alert alert-info">Nenhuma atribuição com professor vinculado foi encontrada para {{ ano }}. Confira a tela de atribuições e o ano letivo selecionado.</div>{% endfor %}
+ </div>
+</div>
+<script>
+document.getElementById('filtro-professor-conferencia')?.addEventListener('input',function(){const q=this.value.trim().toLocaleLowerCase('pt-BR');document.querySelectorAll('.professor-conferencia').forEach(el=>{el.hidden=!el.dataset.nome.includes(q);});});
+</script>
+{% endblock %}

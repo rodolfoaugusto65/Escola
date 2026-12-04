@@ -1,0 +1,50 @@
+GEREDU R60.36 — CONFERÊNCIA DE DIÁRIOS AGRUPADA POR PROFESSOR
+Data: 04/12/2026
+Base: GerEdu R60.35.
+
+OBJETIVO
+A coordenação precisa visualizar todos os professores que possuem atribuições vigentes, inclusive aqueles que ainda não enviaram lançamentos. A tela principal agora resume cada professor e permite expandir para conferir turmas, disciplinas e bimestres.
+
+CORREÇÃO PRINCIPAL
+A tela anterior listava somente objetos PlanejamentoAulasProfessor já existentes. Como esses planejamentos podiam ser criados apenas quando o professor iniciava o preenchimento, atribuições sem envio desapareciam da conferência.
+A view painel_aulas_coord agora usa AtribuicaoDisciplinaTurma como fonte oficial e sincroniza os planejamentos para todas as atribuições ativas com professor vinculado no ano selecionado. Assim, a ausência de RegistroAulasBimestre passa a ser exibida como "Aguardando lançamento".
+
+MELHORIAS DA TELA
+1. Tela principal agrupada por professor, sem repetir o nome em cada linha.
+2. Resumo individual com matrícula, número de atribuições, aulas previstas, aulas lançadas, percentual e pendências.
+3. Indicadores de atribuições sem envio, devolvidas para ajuste, aguardando conferência e aprovadas.
+4. Campo de busca por professor.
+5. Filtro por ano letivo.
+6. Expansão individual do professor para mostrar todas as turmas e disciplinas.
+7. Detalhamento dos quatro bimestres por atribuição, com quantidade lançada/prevista, percentual, status, justificativa e observação da coordenação.
+8. Ações de aprovar/devolver aparecem quando o professor enviou o bimestre para conferência.
+9. Atribuições sem registro são mostradas explicitamente como "Aguardando lançamento".
+
+REGRAS E PRESERVAÇÃO
+- Não altera modelos nem cria migrations.
+- Não apaga registros de planejamento ou lançamentos existentes.
+- Sincroniza somente professor, ano, turma, componente e aulas semanais a partir da atribuição oficial; os registros bimestrais permanecem associados ao planejamento.
+- Somente atribuições ativas e com professor vinculado aparecem no painel de conferência.
+- A tela de índice de consistência e as demais telas não foram alteradas.
+
+ARQUIVOS ALTERADOS
+- monitoramento_diario/views.py
+- monitoramento_diario/templates/monitoramento_diario/painel_aulas_coord.html
+
+VALIDAÇÕES EXECUTADAS
+- Compilação Python de views.py: OK.
+- Verificação de sintaxe JavaScript: OK.
+- Confirmação de que o related_name utilizado existe no modelo: OK.
+- Não foi possível executar manage.py check, testes Django, consultas PostgreSQL ou validação em Railway neste ambiente.
+
+TESTE OBRIGATÓRIO ANTES DO DEPLOY
+1. Selecionar um ano letivo com atribuições ativas.
+2. Conferir se aparecem professores que ainda não enviaram nenhum bimestre.
+3. Abrir um professor e comparar as turmas/disciplina com a tela de atribuições.
+4. Conferir professor com lançamento parcial, professor com bimestre enviado, professor devolvido para ajuste e professor aprovado.
+5. Confirmar que lançamentos anteriores continuam associados às turmas e disciplinas corretas.
+6. Verificar o total previsto, lançado e percentual.
+7. Executar manage.py check e testes no ambiente com as variáveis de produção antes de publicar.
+
+OBSERVAÇÃO
+O percentual anual é calculado sobre aulas previstas (aulas semanais x 40) e lançadas nos quatro bimestres. A tela não infere aprovação quando o professor não enviou dados.
