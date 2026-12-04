@@ -1,0 +1,1 @@
+R60.35 — Monitoramento consolidado por professor e conferência bimestral na ficha individual. Sem alterações de modelos ou migrations. Ver APLICAR_R60.35_MONITORAMENTO_POR_PROFESSOR.txt antes do deploy.

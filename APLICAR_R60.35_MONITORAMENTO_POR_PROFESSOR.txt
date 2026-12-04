@@ -1,0 +1,54 @@
+GEREDU R60.35 — MONITORAMENTO DOS DIÁRIOS POR PROFESSOR
+Data: 04/12/2026
+Base: GerEdu R60.34 — cópia/migração de espelho em múltiplas turmas.
+
+OBJETIVO
+Completar a visão da coordenação para acompanhar a situação de cada professor, os lançamentos por atribuição, os alertas da planilha complementar e a conferência bimestral.
+
+MELHORIAS NO PAINEL DA COORDENAÇÃO
+1. Nova tabela consolidada por professor, sem remover o painel existente.
+2. Exibe quantidade de atribuições totais e vigentes.
+3. Exibe atribuições com lançamento e percentual calculado somente sobre os registros da importação de atribuições.
+4. Destaca atribuições vigentes sem lançamento.
+5. Cruza os alertas do CSV SigEduca quando a linha está vinculada a um ProfessorMonitorado.
+6. Exibe alertas urgentes, alertas de atenção e maior quantidade de dias sem lançamento encontrada nas linhas vinculadas (o último campo fica disponível no contexto para evolução da interface).
+7. Exibe número de turmas e disciplinas distintas encontradas na importação.
+8. Consolida planejamento anual e distribuição bimestral: aulas previstas, lançadas e percentual anual.
+9. Classifica visualmente a situação como atenção, em acompanhamento, sem pendências identificadas ou sem dados, sem transformar isso em avaliação oficial de desempenho.
+10. Link direto para a ficha individual do professor.
+11. Os filtros de professor, turma e disciplina também filtram o conjunto do CSV exibido na consolidação.
+
+MELHORIAS NA FICHA INDIVIDUAL
+1. Nova seção de conferência por turma, disciplina e bimestre.
+2. Mostra aulas semanais, quantidade prevista, quantidade lançada, percentual e status do registro.
+3. Apresenta justificativa informada pelo professor e observação/retorno da coordenação.
+4. Não cria lançamentos automaticamente nem altera status; é uma visão de conferência.
+5. O restante da ficha, histórico de orientações, acompanhamento de inconsistências e dados do CSV foi preservado.
+
+FONTES E REGRAS
+- A planilha de atribuições continua sendo a fonte dos campos atribuição vigente, teve lançamento, última aula e último lançamento.
+- A planilha CSV SigEduca continua sendo uma fonte complementar de alertas; somente linhas efetivamente vinculadas ao cadastro do professor entram no resumo individual.
+- PlanejamentoAulasProfessor e RegistroAulasBimestre alimentam a conferência de carga semanal e bimestral.
+- A previsão bimestral segue a regra já existente: aulas semanais × 10. O planejamento anual segue aulas semanais × 40.
+- O painel não apresenta a ausência de dados como prova de que o professor não realizou lançamentos.
+- Não houve alteração de modelos, banco de dados ou migrations.
+
+ARQUIVOS ALTERADOS
+- monitoramento_diario/views.py
+- monitoramento_diario/templates/monitoramento_diario/dashboard_operacional.html
+- monitoramento_diario/templates/monitoramento_diario/professor_detalhe.html
+
+VALIDAÇÃO EXECUTADA
+- Compilação sintática de views.py: será verificada no empacotamento.
+- Django check não foi executado: o ambiente de validação não possui Django instalado. Não declarar esta versão como validada em produção.
+- Nenhuma migration nova.
+
+TESTES RECOMENDADOS NO AMBIENTE DO PROJETO
+1. Executar python manage.py check.
+2. Abrir Monitoramento dos Diários e conferir a tabela por professor.
+3. Aplicar filtros por professor, turma e disciplina e conferir o cruzamento com CSV.
+4. Abrir a ficha de um professor com atribuições e conferir os detalhes por turma/disciplina.
+5. Conferir um professor com planejamento e registros enviados/aprovados/ajuste.
+6. Conferir um professor sem dados de CSV para garantir que a interface não o classifique como validado por ausência de informação.
+7. Testar usuário de coordenação e professor para confirmar as permissões existentes.
+8. Somente depois publicar no Railway.

@@ -56,6 +56,31 @@
     <div class="d-flex gap-2 flex-wrap mt-3"><a class="btn btn-outline-primary" href="{% url 'monitoramento_diario:painel_aulas_coord' %}">Abrir conferência dos professores</a><a class="btn btn-outline-secondary" href="{% url 'monitoramento_diario:conferencia_ano' %}">Conferência do ano letivo</a><a class="btn btn-outline-secondary" href="{% url 'monitoramento_diario:disciplinas_catalogo' %}">Catálogo de disciplinas</a></div>
   </section>
 
+  <section class="md-panel" id="monitoramento-por-professor">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+      <div><h2 class="mb-1">Acompanhamento individual por professor</h2><div class="small text-muted">Visão consolidada das atribuições, lançamentos, alertas do SigEduca e conferência bimestral.</div></div>
+      <span class="badge text-bg-primary">{{ total_professores_monitorados }} professor(es)</span>
+    </div>
+    <div class="table-responsive"><table class="table table-hover align-middle md-table mb-0">
+      <thead><tr><th>Professor</th><th>Turmas / disciplinas</th><th>Atribuições</th><th>Lançamentos</th><th>Sem lançamento</th><th>Alertas CSV</th><th>Conferência bimestral</th><th>Situação</th><th></th></tr></thead>
+      <tbody>
+      {% for p in professores_monitoramento %}
+        <tr>
+          <td><strong>{{ p.professor.nome }}</strong><div class="small text-muted">Matrícula: {{ p.professor.matricula|default:'não informada' }}</div></td>
+          <td><div class="small">{{ p.turmas_lista|length }} turma(s) · {{ p.disciplinas_lista|length }} disciplina(s)</div><div class="small text-muted">{% for d in p.disciplinas_lista|slice:":4" %}{{ d }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if p.disciplinas_lista|length > 4 %}…{% endif %}</div></td>
+          <td>{{ p.vigentes }} / {{ p.atribuicoes }}<div class="small text-muted">vigentes / total</div></td>
+          <td>{% if p.percentual_lancamento != None %}<strong>{{ p.com_lancamento }}/{{ p.atribuicoes }}</strong><div class="md-progress mt-1"><span style="width:{{ p.percentual_lancamento }}%"></span></div><small class="text-muted">{{ p.percentual_lancamento }}%</small>{% else %}—{% endif %}</td>
+          <td>{% if p.sem_lancamento %}<span class="badge text-bg-warning">{{ p.sem_lancamento }}</span>{% else %}<span class="badge text-bg-success">0</span>{% endif %}</td>
+          <td>{% if p.alertas_csv %}<span class="badge text-bg-danger">{{ p.alertas_csv }}</span>{% else %}<span class="badge text-bg-success">0</span>{% endif %}<div class="small text-muted">{{ p.urgentes_csv }} urgentes · {{ p.atencao_csv }} atenção</div></td>
+          <td>{% if p.planos %}<strong>{{ p.lancadas }}/{{ p.previstas }}</strong><div class="small text-muted">{{ p.percentual_planejamento }}% do previsto anual</div><div class="small">{% for b,bi in p.bimestres.items %}B{{ b }}: {{ bi.lancadas }}/{{ bi.previstas }}{% if not forloop.last %} · {% endif %}{% endfor %}</div>{% else %}<span class="text-muted small">Sem planejamento cadastrado</span>{% endif %}</td>
+          <td>{% if p.status_geral == 'Precisa de atenção' %}<span class="badge text-bg-danger">Atenção</span>{% elif p.status_geral == 'Em acompanhamento' %}<span class="badge text-bg-warning">Em acompanhamento</span>{% elif p.status_geral == 'Sem pendências identificadas' %}<span class="badge text-bg-success">Sem pendências</span>{% else %}<span class="badge text-bg-secondary">Sem dados</span>{% endif %}<div class="small text-muted">{{ p.inconsistencias }} inconsistência(s)</div></td>
+          <td><a class="btn btn-sm btn-outline-primary" href="{% url 'monitoramento_diario:professor_detalhe' p.professor.id %}">Ver professor</a></td>
+        </tr>
+      {% empty %}<tr><td colspan="9" class="text-center text-muted py-4">Nenhum professor encontrado nas fontes selecionadas. Confira as importações e os filtros.</td></tr>{% endfor %}
+      </tbody>
+    </table></div>
+  </section>
+
   <section class="md-panel">
     <h2>Filtros do monitoramento</h2>
     <form method="get" class="md-filter">

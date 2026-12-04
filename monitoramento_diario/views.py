@@ -422,6 +422,12 @@ def painel(request):
 
     csv_importacao = ImportacaoAlertaCSV.objects.order_by('-importado_em').first()
     csv_linhas = LinhaMonitoramentoCSV.objects.filter(importacao=csv_importacao) if csv_importacao else LinhaMonitoramentoCSV.objects.none()
+    if q:
+        csv_linhas = csv_linhas.filter(Q(professor_nome__icontains=q) | Q(professor__nome__icontains=q) | Q(professor__matricula__icontains=q))
+    if filtro_turma:
+        csv_linhas = csv_linhas.filter(turma__icontains=filtro_turma)
+    if filtro_disciplina:
+        csv_linhas = csv_linhas.filter(componente__icontains=filtro_disciplina)
 
     planejamentos = PlanejamentoAulasProfessor.objects.filter(ano=ano).select_related('professor')
     bimestres_qs = RegistroAulasBimestre.objects.filter(planejamento__ano=ano)
@@ -449,6 +455,82 @@ def painel(request):
         .select_related('professor').order_by('professor__nome', 'turma', 'componente')[:30]
     )
     linhas = registros.select_related('professor').order_by('professor__nome', 'turma', 'componente')[:100]
+
+    # Resumo consolidado por professor: atribuições, lançamentos, alertas CSV
+    # e conferência bimestral. As fontes permanecem separadas e identificadas.
+    resumo_professores = {}
+    registros_prof = registros.select_related('professor').order_by('professor__nome', 'turma', 'componente')
+    for reg in registros_prof:
+        pid = reg.professor_id
+        item = resumo_professores.setdefault(pid, {
+            'professor': reg.professor, 'atribuicoes': 0, 'vigentes': 0,
+            'com_lancamento': 0, 'sem_lancamento': 0, 'inconsistencias': 0,
+            'turmas': set(), 'disciplinas': set(), 'ultimo_lancamento': None,
+            'aulas_registradas': 0,
+        })
+        item['atribuicoes'] += 1
+        item['vigentes'] += int(reg.atribuicao_vigente)
+        item['com_lancamento'] += int(reg.teve_lancamento)
+        item['sem_lancamento'] += int(reg.atribuicao_vigente and not reg.teve_lancamento)
+        item['inconsistencias'] += len(reg.inconsistencias)
+        item['turmas'].add(reg.turma_completa)
+        item['disciplinas'].add(reg.componente)
+        item['aulas_registradas'] += int(reg.quantidade_aulas or 0)
+        if reg.data_ultimo_lancamento and (item['ultimo_lancamento'] is None or reg.data_ultimo_lancamento > item['ultimo_lancamento']):
+            item['ultimo_lancamento'] = reg.data_ultimo_lancamento
+
+    csv_por_professor = {}
+    for row in csv_linhas.select_related('professor'):
+        if not row.professor_id:
+            continue
+        item = csv_por_professor.setdefault(row.professor_id, {
+            'linhas_csv': 0, 'alertas_csv': 0, 'urgentes_csv': 0,
+            'atencao_csv': 0, 'dias_sem_lancamento_max': None,
+        })
+        item['linhas_csv'] += 1
+        item['alertas_csv'] += row.alertas_gerados
+        item['urgentes_csv'] += int(row.nivel_alerta == 'URGENTE')
+        item['atencao_csv'] += int(row.nivel_alerta == 'ATENCAO')
+        if row.dias_sem_lancamento is not None:
+            atual = item['dias_sem_lancamento_max']
+            item['dias_sem_lancamento_max'] = row.dias_sem_lancamento if atual is None else max(atual, row.dias_sem_lancamento)
+        if row.professor_id not in resumo_professores:
+            resumo_professores[row.professor_id] = {
+                'professor': row.professor, 'atribuicoes': 0, 'vigentes': 0,
+                'com_lancamento': 0, 'sem_lancamento': 0, 'inconsistencias': 0,
+                'turmas': set(), 'disciplinas': set(), 'ultimo_lancamento': None,
+                'aulas_registradas': 0,
+            }
+
+    planos_prof = PlanejamentoAulasProfessor.objects.filter(ano=ano).select_related('professor').prefetch_related('bimestres')
+    if q:
+        planos_prof = planos_prof.filter(Q(professor__nome__icontains=q) | Q(professor__matricula__icontains=q))
+    planos_por_prof = {}
+    for plano in planos_prof:
+        info = planos_por_prof.setdefault(plano.professor_id, {'planos': 0, 'previstas': 0, 'lancadas': 0, 'bimestres': {b: {'previstas': 0, 'lancadas': 0, 'status': {}} for b in range(1,5)}})
+        info['planos'] += 1
+        info['previstas'] += plano.aulas_previstas_ano
+        for b in range(1,5):
+            info['bimestres'][b]['previstas'] += plano.aulas_previstas_bimestre
+        for reg_bim in plano.bimestres.all():
+            info['lancadas'] += reg_bim.aulas_lancadas
+            info['bimestres'][reg_bim.bimestre]['lancadas'] += reg_bim.aulas_lancadas
+            status = reg_bim.status_conferencia
+            info['bimestres'][reg_bim.bimestre]['status'][status] = info['bimestres'][reg_bim.bimestre]['status'].get(status, 0) + 1
+
+    professores_monitoramento = []
+    for pid, item in resumo_professores.items():
+        item.update(csv_por_professor.get(pid, {'linhas_csv': 0, 'alertas_csv': 0, 'urgentes_csv': 0, 'atencao_csv': 0, 'dias_sem_lancamento_max': None}))
+        plano = planos_por_prof.get(pid, {'planos': 0, 'previstas': 0, 'lancadas': 0, 'bimestres': {b: {'previstas': 0, 'lancadas': 0, 'status': {}} for b in range(1,5)}})
+        item.update(plano)
+        item['percentual_lancamento'] = round(item['com_lancamento'] * 100 / item['atribuicoes']) if item['atribuicoes'] else None
+        item['percentual_planejamento'] = round(item['lancadas'] * 100 / item['previstas']) if item['previstas'] else None
+        item['turmas_lista'] = sorted(item['turmas'])
+        item['disciplinas_lista'] = sorted(item['disciplinas'])
+        item['status_geral'] = ('Precisa de atenção' if item['sem_lancamento'] or item['inconsistencias'] or item['urgentes_csv'] else 'Em acompanhamento' if item['planos'] and item['percentual_planejamento'] is not None and item['percentual_planejamento'] < 85 else 'Sem pendências identificadas' if item['atribuicoes'] or item['linhas_csv'] else 'Sem dados')
+        professores_monitoramento.append(item)
+    professores_monitoramento.sort(key=lambda x: (0 if x['status_geral'] == 'Precisa de atenção' else 1, x['professor'].nome.lower()))
+
     turmas = (RegistroAtribuicaoMonitoramento.objects.filter(importacao=importacao)
               .values_list('turma', flat=True).distinct().order_by('turma')) if importacao else []
     disciplinas = (RegistroAtribuicaoMonitoramento.objects.filter(importacao=importacao)
@@ -466,6 +548,8 @@ def painel(request):
         'total_ajustes': total_ajustes, 'total_aprovados': total_aprovados,
         'total_rascunhos': total_rascunhos, 'total_atribuicoes_oficiais': atribuicoes_oficiais.count(),
         'pendencias': pendencias, 'linhas': linhas, 'turmas': turmas, 'disciplinas': disciplinas,
+        'professores_monitoramento': professores_monitoramento,
+        'total_professores_monitorados': len(professores_monitoramento),
         'percentual_lancamento': round(total_com_lancamento * 100 / total_atribuicoes) if total_atribuicoes else 0,
         'anos_disponiveis': list(range(max(2024, ano_atual - 2), ano_atual + 2)),
     }
@@ -607,7 +691,26 @@ def professor_detalhe(request, pk):
             detalhes.append((flag,acompanhamento))
         total_alertas+=len(detalhes)
         itens.append((r,detalhes))
-    return render(request,'monitoramento_diario/professor_detalhe.html',{'professor':professor,'registros':registros,'itens':itens,'batch':batch,'modo_professor':request.user.perfil=='MONITORAMENTO','vigentes_count':registros.filter(atribuicao_vigente=True).count(),'sem_lancamento_count':registros.filter(teve_lancamento=False).count(),'vigentes_sem_lancamento_count':registros.filter(atribuicao_vigente=True,teve_lancamento=False).count(),'com_lancamento_count':registros.filter(teve_lancamento=True).count(),'percentual_lancamento':round(registros.filter(teve_lancamento=True).count()*100/registros.count()) if registros.count() else None,'total_alertas':total_alertas,'matricula_divergente':matricula_divergente,'matricula_nao_validada':matricula_nao_validada,'matricula_cadastro':matricula_cadastro,'score':score_consistencia(registros),'notas':NotaProfessor.objects.filter(professor=professor).select_related('enviada_por'),'importacao_csv_atual':importacao_csv_atual,'registros_csv_professor':registros_csv_professor,'alertas_csv_professor':alertas_csv_professor})
+    planos_professor = PlanejamentoAulasProfessor.objects.filter(professor=professor, ano=timezone.localdate().year).prefetch_related('bimestres').order_by('turma','componente')
+    planejamento_detalhado = []
+    totais_bimestres = {b: {'previstas': 0, 'lancadas': 0, 'enviados': 0, 'ajustes': 0, 'aprovados': 0, 'rascunhos': 0} for b in range(1,5)}
+    for plano in planos_professor:
+        regs_bim = {r.bimestre: r for r in plano.bimestres.all()}
+        blocos = []
+        for b in range(1,5):
+            reg_bim = regs_bim.get(b)
+            previsto = plano.aulas_previstas_bimestre
+            lancado = reg_bim.aulas_lancadas if reg_bim else 0
+            status = reg_bim.status_conferencia if reg_bim else 'NAO_INICIADO'
+            totais_bimestres[b]['previstas'] += previsto
+            totais_bimestres[b]['lancadas'] += lancado
+            if status == 'ENVIADO': totais_bimestres[b]['enviados'] += 1
+            elif status == 'AJUSTE': totais_bimestres[b]['ajustes'] += 1
+            elif status == 'APROVADO': totais_bimestres[b]['aprovados'] += 1
+            elif status == 'RASCUNHO': totais_bimestres[b]['rascunhos'] += 1
+            blocos.append({'numero': b, 'previstas': previsto, 'lancadas': lancado, 'percentual': round(lancado * 100 / previsto, 1) if previsto else 0, 'status': status, 'registro': reg_bim})
+        planejamento_detalhado.append({'plano': plano, 'bimestres': blocos, 'previstas_ano': plano.aulas_previstas_ano, 'lancadas_ano': plano.aulas_lancadas_ano, 'percentual_ano': plano.percentual_ano})
+    return render(request,'monitoramento_diario/professor_detalhe.html',{'professor':professor,'registros':registros,'itens':itens,'batch':batch,'modo_professor':request.user.perfil=='MONITORAMENTO','vigentes_count':registros.filter(atribuicao_vigente=True).count(),'sem_lancamento_count':registros.filter(teve_lancamento=False).count(),'vigentes_sem_lancamento_count':registros.filter(atribuicao_vigente=True,teve_lancamento=False).count(),'com_lancamento_count':registros.filter(teve_lancamento=True).count(),'percentual_lancamento':round(registros.filter(teve_lancamento=True).count()*100/registros.count()) if registros.count() else None,'total_alertas':total_alertas,'matricula_divergente':matricula_divergente,'matricula_nao_validada':matricula_nao_validada,'matricula_cadastro':matricula_cadastro,'score':score_consistencia(registros),'notas':NotaProfessor.objects.filter(professor=professor).select_related('enviada_por'),'importacao_csv_atual':importacao_csv_atual,'registros_csv_professor':registros_csv_professor,'alertas_csv_professor':alertas_csv_professor,'planejamento_detalhado':planejamento_detalhado,'totais_bimestres':totais_bimestres})
 
 @login_required
 def importar(request):
