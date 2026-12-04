@@ -1,0 +1,37 @@
+GEREDU R60.32.1 — CORREÇÃO CRÍTICA DE INICIALIZAÇÃO
+Data: 04/12/2026
+Base: pacote R60.32 fornecido nesta conversa.
+
+CAUSA DO ERRO NO RAILWAY
+A URL monitoramento_diario/urls.py registrava:
+    views.atribuicao_professores
+Mas monitoramento_diario/views.py não continha essa função. O Django importa todas as rotas durante o system check; portanto, o AttributeError impedia a inicialização do container.
+
+CORREÇÃO
+- Implementada a view atribuicao_professores em monitoramento_diario/views.py.
+- A view exige usuário autenticado e permissão de coordenação.
+- Lista somente atribuições ativas, com turma e professor relacionados.
+- POST atribuir_professor vincula o professor ao lançamento.
+- POST remover_professor remove apenas o vínculo docente, preservando disciplina e carga horária.
+- Redireciona para a tela após cada operação.
+- Mantida a rota atribuicao-professores/ já existente.
+- Nenhuma migration foi criada.
+
+VALIDAÇÃO EXECUTADA NESTE AMBIENTE
+- py_compile em monitoramento_diario/views.py: OK.
+- Auditoria estática das 37 referências views.* em monitoramento_diario/urls.py: nenhuma view ausente.
+- Conferência da existência do template atribuicao_professores.html: OK.
+- Integridade do ZIP gerado: OK.
+- Não foi possível executar manage.py check nem testes integrados com PostgreSQL/Railway neste ambiente.
+
+APLICAÇÃO
+1. Faça backup do código atual e do banco.
+2. Substitua o projeto pela versão R60.32.1 ou aplique o arquivo monitoramento_diario/views.py desta versão junto com os demais arquivos da R60.32.
+3. Confirme que o deploy usa a pasta raiz Escola/ (onde estão manage.py, escola/ e monitoramento_diario/).
+4. Rode localmente:
+   python manage.py check
+   python manage.py test monitoramento_diario
+5. Só então publique no Railway.
+
+IMPORTANTE
+Este pacote corrige o AttributeError apresentado no log. A validação estática não equivale a teste de ponta a ponta no banco de produção.

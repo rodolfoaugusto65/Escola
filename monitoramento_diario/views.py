@@ -1639,6 +1639,59 @@ def atribuicoes_disciplinas(request):
 
 
 @login_required
+def atribuicao_professores(request):
+    """Tela independente para atribuir professores às disciplinas/turmas."""
+    if not coordenacao(request.user):
+        return HttpResponseForbidden('Acesso restrito à coordenação.')
+
+    if request.method == 'POST':
+        acao = request.POST.get('acao')
+        atribuicao = get_object_or_404(
+            AtribuicaoDisciplinaTurma.objects.select_related('turma', 'professor'),
+            pk=request.POST.get('atribuicao_id'),
+            ativa=True,
+        )
+        if acao == 'atribuir_professor':
+            professor = get_object_or_404(
+                ProfessorMonitorado,
+                pk=request.POST.get('professor_id'),
+            )
+            atribuicao.professor = professor
+            atribuicao.save(update_fields=['professor', 'atualizado_em'])
+            messages.success(
+                request,
+                f'{professor.nome} atribuído(a) a {atribuicao.componente} — {atribuicao.turma}.'
+            )
+        elif acao == 'remover_professor':
+            atribuicao.professor = None
+            atribuicao.save(update_fields=['professor', 'atualizado_em'])
+            messages.success(
+                request,
+                'Professor removido. A disciplina e a carga horária foram preservadas.'
+            )
+        else:
+            messages.error(request, 'Ação de atribuição inválida.')
+        return redirect('monitoramento_diario:atribuicao_professores')
+
+    atribuicoes = (
+        AtribuicaoDisciplinaTurma.objects
+        .filter(ativa=True)
+        .select_related('turma', 'professor')
+        .order_by(
+            'turma__ano_letivo', 'turma__etapa',
+            'turma__ano_escolar', 'turma__nome', 'componente'
+        )
+    )
+    professores = ProfessorMonitorado.objects.order_by('nome')
+    return render(request, 'monitoramento_diario/atribuicao_professores.html', {
+        'atribuicoes': atribuicoes,
+        'professores': professores,
+        'pendentes': atribuicoes.filter(professor__isnull=True).count(),
+    })
+
+
+
+@login_required
 def atualizar_atuacao(request):
     if coordenacao(request.user):
         return redirect('monitoramento_diario:painel')

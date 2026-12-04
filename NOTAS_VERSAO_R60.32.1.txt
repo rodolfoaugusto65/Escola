@@ -1,0 +1,1 @@
+R60.32.1 — Corrigida a view atribuicao_professores ausente, que causava AttributeError ao carregar monitoramento_diario.urls e impedia o container Railway de iniciar. Sem migration nova.
