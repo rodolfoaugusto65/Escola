@@ -1,6 +1,13 @@
 {% extends 'core/base.html' %}
 {% block title %}Central de distribuição e atribuições | GerEdu{% endblock %}
 {% block content %}
+<style>
+#lista-destinos .destino-label{cursor:pointer;transition:border-color .15s,background .15s,box-shadow .15s}
+#lista-destinos .destino-label:hover{border-color:#78b9e8!important;background:#f5faff}
+#lista-destinos .destino-label.is-selected{border-color:#2584c5!important;background:#eef7ff;box-shadow:0 0 0 1px #2584c5}
+#lista-destinos .destino-item[hidden]{display:none!important}
+#barra-operacao{transition:width .25s ease}
+</style>
 <div class="container-fluid py-4" style="max-width:1600px">
  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
   <div><h1 class="h3 fw-bold">Central de distribuição e atribuições</h1><p class="text-muted mb-0">Monte o espelho de aulas por turma arrastando disciplinas. Depois arraste os professores para as disciplinas.</p></div>
@@ -47,13 +54,41 @@
   </div>
  </div></div>
 
- <div class="card border-0 shadow-sm rounded-4 mb-4"><div class="card-body p-4">
-  <h2 class="h5 fw-bold">2. Copiar ou migrar o espelho de uma turma</h2>
-  <p class="small text-muted">Copie toda a distribuição de uma turma para outras turmas da mesma série ou use a seleção para replicar em outra série compatível. Os vínculos de professor também são copiados quando existirem.</p>
-  <form method="post" class="row g-3">{% csrf_token %}<input type="hidden" name="acao" id="acao-copiar" value="copiar_turma">
-   <div class="col-lg-4"><label class="form-label">Turma de origem</label><select name="origem_turma_id" class="form-select" required><option value="">Selecione</option>{% for t in turmas %}<option value="{{ t.pk }}">{{ t.ano_letivo }} · {{ t.ano_escolar }} {{ t.nome }} · {{ t.get_turno_display }}</option>{% endfor %}</select></div>
-   <div class="col-lg-4"><label class="form-label">Operação</label><select id="modo-copia" class="form-select"><option value="copiar_turma">Copiar para a mesma série</option><option value="migrar_turma">Migrar para outras séries compatíveis</option></select></div><div class="col-lg-8"><label class="form-label">Turmas de destino</label><select name="destinos" class="form-select" multiple size="4" required>{% for t in turmas %}<option value="{{ t.pk }}">{{ t.ano_letivo }} · {{ t.get_etapa_display }} · {{ t.ano_escolar }} {{ t.nome }} · {{ t.get_turno_display }}</option>{% endfor %}</select><div class="form-text">Use Ctrl para selecionar várias turmas. A validação impede disciplinas incompatíveis com a etapa.</div></div>
-   <div class="col-12"><button class="btn btn-primary">Copiar distribuição selecionada</button></div>
+ <div class="card border-0 shadow-sm rounded-4 mb-4" id="painel-copiar-espelho"><div class="card-body p-4">
+  <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+   <div><h2 class="h5 fw-bold mb-1">2. Copiar ou migrar o espelho de uma turma</h2>
+    <p class="small text-muted mb-0">Selecione uma turma de origem e marque quantas turmas de destino desejar. A operação é aplicada em lote.</p></div>
+   <span class="badge text-bg-primary px-3 py-2">Cópia em lote</span>
+  </div>
+  <form method="post" id="form-copiar-espelho" class="row g-3 mt-1">{% csrf_token %}<input type="hidden" name="acao" id="acao-copiar" value="copiar_turma">
+   <div class="col-lg-5"><label class="form-label fw-semibold" for="origem-espelho">Turma de origem</label>
+    <select name="origem_turma_id" id="origem-espelho" class="form-select" required><option value="">Selecione a turma que contém o espelho</option>{% for t in turmas %}<option value="{{ t.pk }}">{{ t.ano_letivo }} · {{ t.get_etapa_display }} · {{ t.ano_escolar }} {{ t.nome }} · {{ t.get_turno_display }}</option>{% endfor %}</select>
+   </div>
+   <div class="col-lg-5"><label class="form-label fw-semibold" for="modo-copia">Operação</label>
+    <select id="modo-copia" class="form-select"><option value="copiar_turma">Copiar para turmas da mesma série</option><option value="migrar_turma">Migrar para outras séries compatíveis</option></select>
+    <div class="form-text" id="ajuda-modo-copia">Mantém etapa, série e ano letivo. Você pode marcar várias turmas.</div>
+   </div>
+   <div class="col-12">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+     <label class="form-label fw-semibold mb-0">Turmas de destino</label>
+     <div class="d-flex gap-2 flex-wrap"><input id="filtro-destinos" class="form-control form-control-sm" style="max-width:260px" placeholder="Buscar turma..."><button type="button" class="btn btn-sm btn-outline-primary" id="selecionar-destinos">Selecionar todas visíveis</button><button type="button" class="btn btn-sm btn-outline-secondary" id="limpar-destinos">Limpar seleção</button></div>
+    </div>
+    <div class="border rounded-3 p-2" style="max-height:280px;overflow:auto" id="lista-destinos">
+     <div class="row g-2">{% for t in turmas %}<div class="col-md-6 col-xl-4 destino-item" data-label="{{ t.ano_letivo }} {{ t.get_etapa_display }} {{ t.ano_escolar }} {{ t.nome }} {{ t.get_turno_display }}" data-id="{{ t.pk }}">
+      <label class="border rounded-3 p-2 d-flex align-items-start gap-2 h-100 destino-label">
+       <input class="form-check-input mt-1 destino-check" type="checkbox" name="destinos" value="{{ t.pk }}">
+       <span class="small">{{ t.ano_letivo }} · {{ t.get_etapa_display }} · {{ t.ano_escolar }} {{ t.nome }} · {{ t.get_turno_display }}</span>
+      </label>
+     </div>{% endfor %}</div>
+    </div>
+    <div class="d-flex justify-content-between flex-wrap gap-2 mt-2"><div class="form-text">A turma de origem é removida automaticamente da seleção. A migração valida a compatibilidade da etapa antes de aplicar cada disciplina.</div><strong class="small" id="contador-destinos">0 turmas selecionadas</strong></div>
+   </div>
+   <div class="col-12"><div class="rounded-3 p-3 bg-light border">
+    <div class="d-flex justify-content-between align-items-center gap-2"><strong class="small" id="resumo-operacao">Pronto para copiar</strong><span class="small text-muted" id="status-operacao">Aguardando seleção</span></div>
+    <div class="progress mt-2" style="height:9px" role="progressbar" aria-label="Progresso da operação"><div class="progress-bar progress-bar-striped progress-bar-animated" id="barra-operacao" style="width:0%"></div></div>
+    <div class="small text-muted mt-2" id="detalhe-operacao">Ao confirmar, o GerEdu processará as turmas selecionadas e atualizará os espelhos existentes.</div>
+   </div></div>
+   <div class="col-12 d-flex gap-2 flex-wrap"><button class="btn btn-primary px-4" id="btn-executar-copia" type="submit">Copiar distribuição para turmas selecionadas</button><button class="btn btn-outline-secondary" type="reset" id="resetar-copia">Reiniciar seleção</button></div>
   </form>
  </div></div>
 
@@ -84,6 +119,45 @@ document.addEventListener('DOMContentLoaded', function(){
  function totais(){document.querySelectorAll('.turma-board').forEach(b=>{let n=0;b.querySelectorAll('.item-espelho').forEach(x=>n+=parseInt(x.dataset.aulas||0,10));b.querySelector('.total-semanal').textContent=n+' aulas/semana';b.querySelector('.total-semanal').dataset.total=n;});}
  totais();
 });
+
+
+ // Cópia/migração em lote do espelho de aulas.
+ const bulkForm=document.getElementById('form-copiar-espelho');
+ if(bulkForm){
+  const origin=document.getElementById('origem-espelho'), mode=document.getElementById('modo-copia');
+  const checks=[...bulkForm.querySelectorAll('.destino-check')], count=document.getElementById('contador-destinos');
+  const filter=document.getElementById('filtro-destinos'), bar=document.getElementById('barra-operacao');
+  const status=document.getElementById('status-operacao'), summary=document.getElementById('resumo-operacao');
+  const detail=document.getElementById('detalhe-operacao'), submit=document.getElementById('btn-executar-copia');
+  function refresh(){
+   let n=0; checks.forEach(c=>{const item=c.closest('.destino-item');const same=c.value===origin.value;
+    if(same){c.checked=false;c.disabled=true;item.classList.add('opacity-50');}
+    else {c.disabled=false;item.classList.remove('opacity-50');}
+    if(c.checked&&!c.disabled)n++;
+    c.closest('.destino-label').classList.toggle('is-selected',c.checked&&!c.disabled);
+   });
+   count.textContent=n+' turma(s) selecionada(s)';
+   document.getElementById('acao-copiar').value=mode.value;
+   submit.textContent=(mode.value==='migrar_turma'?'Migrar espelho para ':'Copiar distribuição para ')+n+' turma(s)';
+   summary.textContent=mode.value==='migrar_turma'?'Migração de espelho':'Cópia de espelho';
+   document.getElementById('ajuda-modo-copia').textContent=mode.value==='migrar_turma'?'Permite outras séries; disciplinas incompatíveis com a etapa de destino serão ignoradas. Selecione várias turmas.':'Mantém etapa, série e ano letivo. Selecione várias turmas da mesma série.';
+  }
+  origin.addEventListener('change',refresh); mode.addEventListener('change',refresh);
+  checks.forEach(c=>c.addEventListener('change',refresh));
+  filter.addEventListener('input',()=>{const q=filter.value.trim().toLocaleLowerCase('pt-BR');document.querySelectorAll('.destino-item').forEach(el=>el.hidden=!el.dataset.label.toLocaleLowerCase('pt-BR').includes(q));});
+  document.getElementById('selecionar-destinos').addEventListener('click',()=>{checks.forEach(c=>{if(!c.disabled&&!c.closest('.destino-item').hidden)c.checked=true;});refresh();});
+  document.getElementById('limpar-destinos').addEventListener('click',()=>{checks.forEach(c=>c.checked=false);refresh();});
+  document.getElementById('resetar-copia').addEventListener('click',()=>setTimeout(refresh,0));
+  bulkForm.addEventListener('submit',e=>{
+   const selected=checks.filter(c=>c.checked&&!c.disabled).length;
+   if(!origin.value||!selected){e.preventDefault();alert('Selecione a turma de origem e pelo menos uma turma de destino.');return;}
+   if(!confirm((mode.value==='migrar_turma'?'Migrar':'Copiar')+' o espelho para '+selected+' turma(s)? As distribuições já existentes serão atualizadas.')){e.preventDefault();return;}
+   submit.disabled=true;submit.innerHTML='<span class="spinner-border spinner-border-sm me-2"></span>Processando...';
+   status.textContent='Enviando operação';detail.textContent='O GerEdu está aplicando as distribuições e atualizando os vínculos.';
+   bar.style.width='100%';bar.classList.add('progress-bar-striped','progress-bar-animated');
+  });
+  refresh();
+ }
 </script>
 <style>
 .disciplina-drag{cursor:grab;white-space:normal;text-align:left}.disciplina-drag:active,.professor-arrastavel:active{cursor:grabbing}

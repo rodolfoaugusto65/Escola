@@ -1,0 +1,1 @@
+R60.34 — Cópia e migração do espelho em lote: seleção de várias turmas por checkbox, busca, selecionar/limpar seleção, bloqueio da origem como destino, contador, confirmação e barra visual de envio. Sem migration nova.

@@ -1,0 +1,47 @@
+GEREDU R60.34 — CÓPIA/MIGRAÇÃO EM LOTE DO ESPELHO DE TURMAS
+Data: 04/12/2026
+Base: GerEdu R60.33 — atribuição de professores em quadro por turma.
+
+OBJETIVO
+Melhorar a etapa de cópia/migração do espelho de disciplinas e aulas, permitindo selecionar diversas turmas de destino na mesma operação e oferecendo feedback visual durante o envio.
+
+MELHORIAS NA TELA
+1. Seleção de várias turmas por caixas de seleção, sem depender de Ctrl no seletor múltiplo.
+2. Botões para selecionar todas as turmas visíveis e limpar a seleção.
+3. Campo de busca para filtrar turmas por ano, etapa, série, turma e turno.
+4. A turma de origem é automaticamente desmarcada e bloqueada como destino.
+5. Contador de turmas selecionadas e botão que atualiza o texto com a quantidade.
+6. Alternância explícita entre:
+   - Copiar para turmas da mesma série, etapa e ano letivo.
+   - Migrar para outras séries compatíveis.
+7. Resumo da operação, barra visual de processamento e estado de envio.
+8. Confirmação antes de iniciar, evitando execução acidental.
+9. A operação envia a lista completa de destinos no campo `destinos`, compatível com o processamento em lote já existente no backend.
+
+REGRAS E PRESERVAÇÃO
+- Mantida a validação do backend para cópia na mesma série/etapa/ano letivo.
+- Na migração, disciplinas incompatíveis com a etapa do destino são ignoradas pela regra já existente.
+- Distribuições já existentes no destino são atualizadas; as ausentes são criadas.
+- O código atual também copia o professor vinculado quando existir.
+- Não foi alterado o modelo de dados e não há migration nova.
+- A barra indica o envio/processamento da requisição; não representa percentual real por turma, pois o processamento atual é síncrono no servidor.
+
+ARQUIVO ALTERADO
+- monitoramento_diario/templates/monitoramento_diario/atribuicoes_disciplinas.html
+
+VALIDAÇÃO EXECUTADA
+- Compilação Python do views.py: OK.
+- Verificação de sintaxe JavaScript (Node --check): OK.
+- Confirmado que o formulário envia múltiplos valores `destinos` e o backend já os lê com request.POST.getlist('destinos').
+- Integridade do pacote ZIP: verificada.
+- Não foi possível executar Django check, testes HTTP ou teste integrado com PostgreSQL/Railway neste ambiente.
+
+TESTE RECOMENDADO ANTES DO DEPLOY
+1. Abrir Central de distribuição e atribuições > Copiar ou migrar.
+2. Selecionar uma origem.
+3. Na opção Copiar, marcar duas ou mais turmas da mesma série, etapa e ano letivo.
+4. Executar e conferir as mensagens de resultado e o espelho das turmas.
+5. Repetir com Migrar para destinos de outra série/etapa compatível.
+6. Confirmar que disciplinas incompatíveis não foram inseridas e que os vínculos/cargas das disciplinas compatíveis foram replicados.
+7. Conferir que as atribuições originais permaneceram intactas.
+8. Somente depois publicar no Railway.
