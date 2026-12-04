@@ -1387,7 +1387,8 @@ def monitoramento_csv(request):
     batch=ImportacaoAlertaCSV.objects.order_by('-importado_em').first()
     rows=LinhaMonitoramentoCSV.objects.select_related('professor','importacao')
     if batch and request.GET.get('historico')!='todos': rows=rows.filter(importacao=batch)
-    q=request.GET.get('q','').strip(); turno=request.GET.get('turno','').strip(); turma=request.GET.get('turma','').strip(); vinculo=request.GET.get('vinculo','').strip(); notif=request.GET.get('notificacao','').strip(); nivel=request.GET.get('nivel','').strip()
+    q=request.GET.get('q','').strip(); professor_id=request.GET.get('professor','').strip(); turno=request.GET.get('turno','').strip(); turma=request.GET.get('turma','').strip(); vinculo=request.GET.get('vinculo','').strip(); notif=request.GET.get('notificacao','').strip(); nivel=request.GET.get('nivel','').strip()
+    if professor_id: rows=rows.filter(professor_id=professor_id)
     if q: rows=rows.filter(Q(professor_nome__icontains=q)|Q(professor__nome__icontains=q)|Q(componente__icontains=q)|Q(escola__icontains=q))
     if turno: rows=rows.filter(turno__icontains=turno)
     if turma: rows=rows.filter(turma__icontains=turma)
@@ -1397,7 +1398,7 @@ def monitoramento_csv(request):
     total=rows.count(); linked=rows.filter(status_vinculo='VINCULADO').count(); no_link=rows.filter(status_vinculo='NAO_VINCULADO').count(); ambiguous=rows.filter(status_vinculo='AMBIGUO').count()
     paginator=Paginator(rows,50); page=paginator.get_page(request.GET.get('page') or 1)
     opts= LinhaMonitoramentoCSV.objects.filter(importacao=batch) if batch else LinhaMonitoramentoCSV.objects.none()
-    return render(request,'monitoramento_diario/monitoramento_csv.html',{'batch':batch,'rows':page,'page':page,'total':total,'linked':linked,'no_link':no_link,'ambiguous':ambiguous,'new_alerts':rows.aggregate(total=Count('alertas_gerados'))['total'] if False else rows.aggregate(total=Count('id'))['total'],'q':q,'turno':turno,'turma':turma,'vinculo':vinculo,'notif':notif,'nivel':nivel,'turnos':opts.values_list('turno',flat=True).distinct().order_by('turno'),'turmas':opts.values_list('turma',flat=True).distinct().order_by('turma'),'imports':ImportacaoAlertaCSV.objects.all()[:12], 'professores_opcoes': ProfessorMonitorado.objects.order_by('nome')})
+    return render(request,'monitoramento_diario/monitoramento_csv.html',{'batch':batch,'rows':page,'page':page,'total':total,'linked':linked,'no_link':no_link,'ambiguous':ambiguous,'new_alerts':rows.aggregate(total=Count('alertas_gerados'))['total'] if False else rows.aggregate(total=Count('id'))['total'],'q':q,'professor_id':professor_id,'turno':turno,'turma':turma,'vinculo':vinculo,'notif':notif,'nivel':nivel,'turnos':opts.values_list('turno',flat=True).distinct().order_by('turno'),'turmas':opts.values_list('turma',flat=True).distinct().order_by('turma'),'imports':ImportacaoAlertaCSV.objects.all()[:12], 'professores_opcoes': ProfessorMonitorado.objects.order_by('nome')})
 
 @login_required
 def exportar_monitoramento_csv(request):
@@ -1477,21 +1478,35 @@ def disciplinas_catalogo(request):
     if not coordenacao(request.user):
         return HttpResponseForbidden('Acesso restrito à coordenação.')
     if request.method == 'POST':
+        acao = request.POST.get('acao', 'salvar')
+        pk = request.POST.get('disciplina_id')
+        if acao in ('excluir', 'reativar'):
+            obj = get_object_or_404(DisciplinaCatalogo, pk=pk)
+            obj.ativa = (acao == 'reativar')
+            obj.save(update_fields=['ativa'])
+            messages.success(request, 'Situação da disciplina atualizada. O histórico de atribuições foi preservado.')
+            return redirect('monitoramento_diario:disciplinas_catalogo')
         nome = ' '.join(request.POST.get('nome', '').split())
-        if not nome:
-            messages.error(request, 'Informe o nome da disciplina.')
+        etapas = [e for e in request.POST.getlist('etapas') if e in ('EF', 'EM')]
+        if not nome or not etapas:
+            messages.error(request, 'Informe o nome e selecione ao menos uma etapa.')
+            return redirect('monitoramento_diario:disciplinas_catalogo')
+        obj = get_object_or_404(DisciplinaCatalogo, pk=pk) if pk else None
+        duplicada = DisciplinaCatalogo.objects.filter(nome__iexact=nome).exclude(pk=obj.pk if obj else None).exists()
+        if duplicada:
+            messages.error(request, 'Já existe uma disciplina com esse nome.')
+        elif obj:
+            obj.nome, obj.etapas = nome, etapas
+            obj.save(update_fields=['nome', 'etapas'])
+            messages.success(request, 'Disciplina atualizada.')
         else:
-            obj = DisciplinaCatalogo.objects.filter(nome__iexact=nome).first()
-            if obj:
-                if not obj.ativa:
-                    obj.ativa = True
-                    obj.save(update_fields=['ativa'])
-                messages.success(request, 'A disciplina já existia e está disponível.')
-            else:
-                DisciplinaCatalogo.objects.create(nome=nome, criada_por=request.user)
-                messages.success(request, 'Disciplina cadastrada.')
+            DisciplinaCatalogo.objects.create(nome=nome, etapas=etapas, criada_por=request.user)
+            messages.success(request, 'Disciplina cadastrada.')
         return redirect('monitoramento_diario:disciplinas_catalogo')
-    return render(request, 'monitoramento_diario/disciplinas_catalogo.html', {'disciplinas': DisciplinaCatalogo.objects.all()})
+    editar = DisciplinaCatalogo.objects.filter(pk=request.GET.get('editar')).first() if request.GET.get('editar') else None
+    return render(request, 'monitoramento_diario/disciplinas_catalogo.html', {
+        'disciplinas': DisciplinaCatalogo.objects.all(), 'editar': editar,
+    })
 
 
 @login_required
@@ -1500,9 +1515,32 @@ def atribuicoes_disciplinas(request):
         return HttpResponseForbidden('Acesso restrito à coordenação.')
     from turmas.models import Turma
     if request.method == 'POST':
+        acao = request.POST.get('acao', 'salvar')
+        if acao == 'atribuir_professor':
+            atribuicao = get_object_or_404(AtribuicaoDisciplinaTurma, pk=request.POST.get('atribuicao_id'))
+            atribuicao.professor = get_object_or_404(ProfessorMonitorado, pk=request.POST.get('professor_id'))
+            atribuicao.save(update_fields=['professor', 'atualizado_em'])
+            messages.success(request, f'Professor vinculado à turma {atribuicao.turma}.')
+            return redirect('monitoramento_diario:atribuicoes_disciplinas')
+        if acao in ('editar', 'excluir', 'reativar'):
+            atribuicao = get_object_or_404(AtribuicaoDisciplinaTurma, pk=request.POST.get('atribuicao_id'))
+            if acao == 'excluir':
+                atribuicao.ativa = False
+                atribuicao.save(update_fields=['ativa', 'atualizado_em'])
+                messages.success(request, 'Atribuição desativada; o histórico foi preservado.')
+            elif acao == 'reativar':
+                atribuicao.ativa = True
+                atribuicao.save(update_fields=['ativa', 'atualizado_em'])
+                messages.success(request, 'Atribuição reativada.')
+            else:
+                atribuicao.professor = ProfessorMonitorado.objects.filter(pk=request.POST.get('professor')).first()
+                atribuicao.aulas_semanais = int(request.POST.get('aulas_semanais') or 0)
+                atribuicao.save(update_fields=['professor', 'aulas_semanais', 'atualizado_em'])
+                messages.success(request, 'Atribuição atualizada.')
+            return redirect('monitoramento_diario:atribuicoes_disciplinas')
         turma_ids = request.POST.getlist('turmas')
         disciplina = get_object_or_404(DisciplinaCatalogo, pk=request.POST.get('disciplina'), ativa=True)
-        professor = get_object_or_404(ProfessorMonitorado, pk=request.POST.get('professor'))
+        professor = ProfessorMonitorado.objects.filter(pk=request.POST.get('professor')).first() if request.POST.get('professor') else None
         try:
             semanal = int(request.POST.get('aulas_semanais', '0'))
         except (TypeError, ValueError):
@@ -1511,22 +1549,32 @@ def atribuicoes_disciplinas(request):
         if not turmas_validas or semanal not in range(1, 7):
             messages.error(request, 'Selecione ao menos uma turma e informe de 1 a 6 aulas semanais.')
         elif any(t.etapa in ('EF', 'EM') and t.etapa not in (disciplina.etapas or []) for t in turmas_validas):
-            messages.error(request, 'A disciplina selecionada não está habilitada para a etapa de uma ou mais turmas selecionadas. Confira a etapa e tente novamente.')
+            messages.error(request, 'A disciplina não está habilitada para a etapa de uma ou mais turmas.')
         else:
             criadas = 0
             for turma in turmas_validas:
-                _, created = AtribuicaoDisciplinaTurma.objects.update_or_create(
-                    turma=turma, professor=professor, componente=disciplina.nome,
-                    defaults={'aulas_semanais': semanal, 'ativa': True, 'criado_por': request.user}
-                )
-                criadas += int(created)
-            messages.success(request, f'Atribuição aplicada a {len(turmas_validas)} turma(s). {criadas} novo(s) vínculo(s); os existentes foram atualizados.')
+                existentes = AtribuicaoDisciplinaTurma.objects.filter(turma=turma, componente__iexact=disciplina.nome, ativa=True)
+                atual = existentes.first()
+                if atual:
+                    atual.professor = professor
+                    atual.aulas_semanais = semanal
+                    atual.save(update_fields=['professor', 'aulas_semanais', 'atualizado_em'])
+                else:
+                    AtribuicaoDisciplinaTurma.objects.create(turma=turma, professor=professor, componente=disciplina.nome, aulas_semanais=semanal, ativa=True, criado_por=request.user)
+                    criadas += 1
+            messages.success(request, f'Distribuição aplicada a {len(turmas_validas)} turma(s). {criadas} novo(s) vínculo(s).')
         return redirect('monitoramento_diario:atribuicoes_disciplinas')
+    atribuicoes = list(AtribuicaoDisciplinaTurma.objects.select_related('turma', 'professor').order_by('professor__nome', 'turma__ano_letivo', 'turma__ano_escolar', 'turma__nome', 'componente'))
+    grupos = {}
+    for a in atribuicoes:
+        chave = a.professor.nome if a.professor_id else 'SEM PROFESSOR ATRIBUÍDO'
+        grupos.setdefault(chave, []).append(a)
     return render(request, 'monitoramento_diario/atribuicoes_disciplinas.html', {
         'turmas': Turma.objects.order_by('-ano_letivo', 'etapa', 'ano_escolar', 'nome'),
         'professores': ProfessorMonitorado.objects.order_by('nome'),
         'disciplinas': DisciplinaCatalogo.objects.filter(ativa=True),
-        'atribuicoes': AtribuicaoDisciplinaTurma.objects.select_related('turma', 'professor').all(),
+        'atribuicoes': atribuicoes, 'grupos_atribuicoes': grupos.items(),
+        'editar': AtribuicaoDisciplinaTurma.objects.filter(pk=request.GET.get('editar')).select_related('professor').first() if request.GET.get('editar') else None,
     })
 
 

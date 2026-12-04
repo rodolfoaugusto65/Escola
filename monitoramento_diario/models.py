@@ -590,7 +590,7 @@ class AtuacaoDisciplinaTurma(models.Model):
 class AtribuicaoDisciplinaTurma(models.Model):
     """Vínculo oficial entre turma, componente curricular e professor."""
     turma = models.ForeignKey('turmas.Turma', on_delete=models.PROTECT, related_name='atribuicoes_componentes')
-    professor = models.ForeignKey(ProfessorMonitorado, on_delete=models.PROTECT, related_name='atribuicoes_componentes')
+    professor = models.ForeignKey(ProfessorMonitorado, null=True, blank=True, on_delete=models.PROTECT, related_name='atribuicoes_componentes')
     componente = models.CharField(max_length=160)
     aulas_semanais = models.PositiveSmallIntegerField(choices=[(i, f'{i} aula(s) por semana') for i in range(1, 7)])
     ativa = models.BooleanField(default=True)
@@ -600,5 +600,14 @@ class AtribuicaoDisciplinaTurma(models.Model):
     class Meta:
         ordering = ['turma__ano_letivo', 'turma__ano_escolar', 'turma__nome', 'componente']
         constraints = [models.UniqueConstraint(fields=['turma', 'professor', 'componente'], name='atrib_disc_turma_prof_comp_unq')]
+    @property
+    def aulas_bimestre(self):
+        return self.aulas_semanais * 10
+
+    @property
+    def aulas_ano(self):
+        return self.aulas_semanais * 40
+
     def __str__(self):
-        return f'{self.turma} — {self.componente} — {self.professor.nome}'
+        docente = self.professor.nome if self.professor_id else 'Sem professor'
+        return f'{self.turma} — {self.componente} — {docente}'

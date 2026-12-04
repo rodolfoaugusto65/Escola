@@ -341,3 +341,12 @@ Cadastro de professores modernizado com foto opcional, monitoramento individual 
 - Status de vínculo/notificação interna, sem cadastro e ambiguidades.
 - Filtros e exportação CSV por professor, turno, turma, gravidade e status.
 - Menu de coordenação com acesso ao painel de monitoramento da segunda planilha.
+
+
+## R60.30 — Catálogo, distribuição e atribuição docente
+
+- Cadastro/edição de disciplinas por etapa; desativação e reativação preservando histórico.
+- Distribuição de aulas por turma antes da designação do professor.
+- Atribuição e edição posterior do professor, listagem agrupada por docente e pendências sem docente.
+- Filtro por professor no monitoramento dos diários.
+- Migration `0043_professor_opcional_atribuicao`.

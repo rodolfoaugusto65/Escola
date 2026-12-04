@@ -1,0 +1,51 @@
+GEREDU — ATUALIZAÇÃO R60.30
+Base: Escola(9).zip (versão enviada pelo usuário)
+Data: 04/12/2026
+
+OBJETIVO
+Melhorar o fluxo de catálogo, distribuição de aulas e atribuição docente sem redesenhar a identidade visual geral nem substituir a base funcional.
+
+ALTERAÇÕES
+1. Catálogo de disciplinas:
+   - Cadastro com nome e etapas Fundamental II e/ou Ensino Médio.
+   - Edição do nome e das etapas.
+   - Desativação e reativação, preservando histórico e vínculos.
+   - Impede duplicidade de nome sem diferenciar maiúsculas/minúsculas.
+
+2. Central de distribuição:
+   - Permite cadastrar a disciplina e a carga semanal por uma ou várias turmas.
+   - Professor passa a ser opcional nesta primeira etapa.
+   - A coordenação pode preencher ou substituir o professor posteriormente.
+   - Edição de professor e carga semanal por vínculo.
+   - Atribuição rápida por arrastar e soltar um professor sobre a linha da turma/disciplina.
+   - Desativação/reativação do vínculo sem apagar histórico.
+   - Listagem agrupada por professor, com grupo separado para vínculos ainda sem professor.
+   - Exibe carga semanal, estimativa por bimestre (x10) e ano letivo (x40).
+
+3. Monitoramento dos diários:
+   - Acrescentado filtro explícito por professor vinculado na tela de monitoramento CSV, mantendo os filtros já existentes.
+
+BANCO DE DADOS
+- Nova migration: monitoramento_diario.0043_professor_opcional_atribuicao.
+- Torna opcional o professor na atribuição para permitir distribuir aulas antes de designar o docente.
+- Não apaga nem recria registros existentes.
+
+VALIDAÇÃO REALIZADA
+- ZIP de origem íntegro.
+- Compilação estática de todos os arquivos Python do projeto: OK.
+- A migration foi escrita e conferida estruturalmente.
+- Não foi possível executar `manage.py check`, testes Django ou aplicar migration neste ambiente, pois Django e as dependências do projeto não estão instalados e não há conexão com o PostgreSQL/Railway.
+- Portanto, a atualização ainda precisa ser validada no ambiente local antes do deploy.
+
+APLICAÇÃO SEGURA
+1. Faça backup do código e do banco PostgreSQL.
+2. Substitua os arquivos pelo conteúdo desta versão ou aplique o pacote completo.
+3. No ambiente virtual do projeto, execute:
+   python manage.py check
+   python manage.py makemigrations --check --dry-run
+   python manage.py migrate
+4. Teste: criar disciplina EF/EM; editar etapas; distribuir aulas para várias turmas sem professor; depois atribuir professor; editar e desativar/reativar vínculos; filtrar o monitoramento por professor.
+5. Só publique no Railway se os comandos e testes funcionarem localmente.
+
+OBSERVAÇÃO
+A exclusão de disciplinas e atribuições foi implementada como desativação lógica para preservar dados históricos e evitar quebrar relações já utilizadas.
