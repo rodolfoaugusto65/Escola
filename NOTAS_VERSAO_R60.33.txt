@@ -1,0 +1,1 @@
+R60.33 — Tela de atribuição docente reorganizada em quadros por turma, com disciplinas existentes, professores arrastáveis, salvamento assíncrono, busca e remoção de professor sem apagar a distribuição. Sem migration nova.

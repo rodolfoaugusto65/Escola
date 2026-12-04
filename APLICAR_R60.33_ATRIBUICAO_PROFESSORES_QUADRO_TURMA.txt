@@ -1,0 +1,56 @@
+GEREDU R60.33 — ATRIBUIÇÃO DE PROFESSORES EM QUADRO POR TURMA
+Data: 04/12/2026
+Base: GerEdu R60.32.1 — correção da inicialização no Railway.
+
+OBJETIVO
+Reorganizar a atribuição de professores para seguir o mesmo padrão visual da atribuição de disciplinas: um quadro independente para cada turma, exibindo somente as disciplinas já distribuídas naquela turma.
+
+ALTERAÇÕES
+1. Tela de atribuição de professores:
+   - Quadro separado para cada turma.
+   - Cada quadro lista as disciplinas e suas cargas semanais, bimestrais e anuais.
+   - Cartões de professores ficam em uma coluna lateral, com busca.
+   - Arrastar um professor até o cartão da disciplina/turma registra a atribuição.
+   - Também é possível clicar no professor e depois clicar na disciplina.
+   - A atribuição é salva via requisição assíncrona, sem recarregar a página.
+   - Feedback visual de salvamento, confirmação por mensagem e atualização do nome na tela.
+   - Permite remover o professor sem apagar a disciplina ou a carga horária.
+   - Busca de turmas e disciplinas.
+   - Layout responsivo para telas menores.
+
+2. Backend:
+   - A view retorna os quadros agrupados por turma e pré-carrega as atribuições ativas.
+   - A view aceita chamadas AJAX para atribuir/remover e devolve JSON.
+   - Mantida a proteção de acesso à coordenação e validação CSRF.
+   - Sem alteração de modelos e sem migration nova.
+
+3. Preservação:
+   - Não altera o desenho da tela de distribuição de disciplinas.
+   - Não altera dados existentes nem remove lançamentos.
+   - Não altera regras de cálculo de aulas.
+   - A remoção de professor preserva a distribuição de aulas.
+
+VALIDAÇÃO EXECUTADA
+- Compilação Python do arquivo views.py: OK.
+- Sintaxe JavaScript após interpolação do valor inicial do template: OK (Node --check).
+- Integridade do ZIP: OK.
+- Não foi possível executar Django check, testes HTTP ou integração PostgreSQL/Railway neste ambiente, pois Django e o banco de dados do projeto não estão disponíveis aqui.
+
+TESTE LOCAL ANTES DO DEPLOY
+1. Ative o ambiente virtual e configure as variáveis de ambiente exigidas pelo projeto.
+2. Execute:
+   python manage.py check
+   python manage.py makemigrations --check --dry-run
+   python manage.py test monitoramento_diario
+3. Entre como coordenação e abra Monitoramento > Atribuição de professores.
+4. Verifique se cada turma aparece em seu próprio quadro e se só aparecem as disciplinas distribuídas para ela.
+5. Arraste um professor para uma disciplina sem responsável. Confirme que o nome muda sem recarregar a página.
+6. Atualize o navegador e confirme que a atribuição persistiu.
+7. Teste substituir e remover professor; confirme que a disciplina e a carga horária permanecem.
+8. Teste busca por professor e por turma.
+9. Só então publique no Railway.
+
+ARQUIVOS PRINCIPAIS
+- monitoramento_diario/views.py
+- monitoramento_diario/templates/monitoramento_diario/atribuicao_professores.html
+- NOTAS_VERSAO_R60.33.txt

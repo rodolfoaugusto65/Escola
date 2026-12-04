@@ -7,7 +7,7 @@ from django.http import HttpResponseForbidden
 from django.shortcuts import render, redirect, get_object_or_404
 from django.utils import timezone
 from django.views.decorators.http import require_POST
-from django.db.models import Count, Q, F, OuterRef, Subquery
+from django.db.models import Count, Q, F, OuterRef, Subquery, Prefetch
 from django.db.models.functions import TruncDate
 from django.core.paginator import Paginator
 from django.core.mail import send_mail
@@ -16,6 +16,7 @@ from django.http import JsonResponse
 from .models import ImportacaoMonitoramento, ProfessorMonitorado, RegistroAtribuicaoMonitoramento, PreCadastroProfessor, AcompanhamentoInconsistencia, HistoricoAcompanhamento, HistoricoAcessoProfessor, EmailNotificacaoMonitoramento, NotaProfessor, ConferenciaAnoLetivo, ChatPresenca, ChatMensagem, ConfigEmailMonitoramento, AlertaCampoDiario, ImportacaoAlertaCSV, LinhaMonitoramentoCSV, PlanejamentoAulasProfessor, RegistroAulasBimestre, PeriodoBimestreMonitoramento, AtribuicaoDisciplinaTurma, DisciplinaCatalogo, AtuacaoProfessor, AtuacaoDisciplinaTurma, VinculoManualMonitoramentoCSV
 from .forms import PreCadastroForm, ImportarMonitoramentoForm
 from .importacao import importar_planilha
+from turmas.models import Turma
 
 User=get_user_model()
 
@@ -1640,7 +1641,7 @@ def atribuicoes_disciplinas(request):
 
 @login_required
 def atribuicao_professores(request):
-    """Tela independente para atribuir professores às disciplinas/turmas."""
+    """Atribuição visual de docentes, organizada por turma e disciplina."""
     if not coordenacao(request.user):
         return HttpResponseForbidden('Acesso restrito à coordenação.')
 
@@ -1652,41 +1653,52 @@ def atribuicao_professores(request):
             ativa=True,
         )
         if acao == 'atribuir_professor':
-            professor = get_object_or_404(
-                ProfessorMonitorado,
-                pk=request.POST.get('professor_id'),
-            )
+            professor = get_object_or_404(ProfessorMonitorado, pk=request.POST.get('professor_id'))
             atribuicao.professor = professor
             atribuicao.save(update_fields=['professor', 'atualizado_em'])
-            messages.success(
-                request,
-                f'{professor.nome} atribuído(a) a {atribuicao.componente} — {atribuicao.turma}.'
-            )
+            mensagem = f'{professor.nome} atribuído(a) a {atribuicao.componente} — {atribuicao.turma}.'
         elif acao == 'remover_professor':
             atribuicao.professor = None
             atribuicao.save(update_fields=['professor', 'atualizado_em'])
-            messages.success(
-                request,
-                'Professor removido. A disciplina e a carga horária foram preservadas.'
-            )
+            mensagem = 'Professor removido. A disciplina e a carga horária foram preservadas.'
         else:
+            if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                return JsonResponse({'ok': False, 'erro': 'Ação de atribuição inválida.'}, status=400)
             messages.error(request, 'Ação de atribuição inválida.')
+            return redirect('monitoramento_diario:atribuicao_professores')
+
+        if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+            return JsonResponse({
+                'ok': True,
+                'atribuicao_id': atribuicao.pk,
+                'professor_id': atribuicao.professor_id,
+                'professor_nome': atribuicao.professor.nome if atribuicao.professor_id else '',
+                'mensagem': mensagem,
+            })
+        messages.success(request, mensagem)
         return redirect('monitoramento_diario:atribuicao_professores')
 
-    atribuicoes = (
-        AtribuicaoDisciplinaTurma.objects
-        .filter(ativa=True)
+    qs_atribuicoes = (
+        AtribuicaoDisciplinaTurma.objects.filter(ativa=True)
         .select_related('turma', 'professor')
-        .order_by(
-            'turma__ano_letivo', 'turma__etapa',
-            'turma__ano_escolar', 'turma__nome', 'componente'
-        )
+        .order_by('componente')
+    )
+    turmas_quadro = (
+        Turma.objects.filter(atribuicoes_componentes__ativa=True)
+        .distinct()
+        .order_by('ano_letivo', 'etapa', 'ano_escolar', 'nome')
+        .prefetch_related(Prefetch('atribuicoes_componentes',
+            queryset=qs_atribuicoes, to_attr='atribuicoes_ativas'))
     )
     professores = ProfessorMonitorado.objects.order_by('nome')
+    total_vinculos = qs_atribuicoes.count()
+    pendentes = qs_atribuicoes.filter(professor__isnull=True).count()
     return render(request, 'monitoramento_diario/atribuicao_professores.html', {
-        'atribuicoes': atribuicoes,
+        'turmas_quadro': turmas_quadro,
         'professores': professores,
-        'pendentes': atribuicoes.filter(professor__isnull=True).count(),
+        'total_vinculos': total_vinculos,
+        'pendentes': pendentes,
+        'total_turmas': turmas_quadro.count(),
     })
 
 

@@ -1,69 +1,150 @@
 {% extends 'core/base.html' %}
 {% block title %}Atribuição de professores | GerEdu{% endblock %}
 {% block content %}
-<div class="container-fluid py-4" style="max-width:1600px">
- <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-  <div><h1 class="h3 fw-bold">Atribuição de professores</h1><p class="text-muted mb-0">Arraste o professor para a disciplina e turma. A vinculação será salva automaticamente.</p></div>
-  <a class="btn btn-outline-secondary" href="{% url 'monitoramento_diario:atribuicoes_disciplinas' %}">Voltar à distribuição de disciplinas</a>
+<div class="container-fluid py-4" style="max-width:1700px">
+ <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+  <div><h1 class="h3 fw-bold mb-1">Atribuição de professores por turma</h1><p class="text-muted mb-0">Cada turma possui seu próprio quadro. Arraste o professor até a disciplina correspondente.</p></div>
+  <a class="btn btn-outline-secondary" href="{% url 'monitoramento_diario:atribuicoes_disciplinas' %}">Voltar às disciplinas</a>
  </div>
  <div class="row g-3 mb-4">
-  <div class="col-lg-3"><div class="card border-0 shadow-sm rounded-4 h-100"><div class="card-body"><div class="small text-muted">Vínculos cadastrados</div><div class="h2 fw-bold">{{ atribuicoes|length }}</div></div></div></div>
-  <div class="col-lg-3"><div class="card border-0 shadow-sm rounded-4 h-100"><div class="card-body"><div class="small text-muted">Aguardando professor</div><div class="h2 fw-bold text-warning">{{ pendentes }}</div></div></div></div>
+  <div class="col-sm-4 col-xl-3"><div class="card border-0 shadow-sm rounded-4 h-100"><div class="card-body"><div class="small text-muted">Turmas com distribuição</div><div class="h2 fw-bold mb-0">{{ total_turmas }}</div></div></div></div>
+  <div class="col-sm-4 col-xl-3"><div class="card border-0 shadow-sm rounded-4 h-100"><div class="card-body"><div class="small text-muted">Disciplinas por turma</div><div class="h2 fw-bold mb-0">{{ total_vinculos }}</div></div></div></div>
+  <div class="col-sm-4 col-xl-3"><div class="card border-0 shadow-sm rounded-4 h-100"><div class="card-body"><div class="small text-muted">Aguardando professor</div><div class="h2 fw-bold text-warning mb-0" id="contador-pendentes">{{ pendentes }}</div></div></div></div>
  </div>
- <div class="card border-0 shadow-sm rounded-4 mb-4"><div class="card-body p-4">
-  <h2 class="h5 fw-bold">Professores disponíveis</h2><p class="small text-muted">Arraste um nome e solte sobre uma linha da turma. Também é possível clicar em um professor e depois selecionar a linha.</p>
-  <input id="busca-professor" class="form-control mb-3" style="max-width:360px" placeholder="Buscar professor...">
-  <div id="lista-professores" class="d-flex flex-wrap gap-2">
-   {% for p in professores %}<button type="button" class="badge rounded-pill text-bg-light border text-dark p-3 professor-drag" draggable="true" data-professor-id="{{ p.pk }}" data-nome="{{ p.nome|escape }}">{{ p.nome }}</button>{% endfor %}
-  </div>
- </div></div>
- <div class="card border-0 shadow-sm rounded-4"><div class="card-body p-4">
-  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><h2 class="h5 fw-bold mb-0">Turmas e disciplinas</h2><span class="small text-muted">Carga semanal · bimestre · ano</span></div>
-  <div class="table-responsive mt-3"><table class="table table-hover align-middle">
-   <thead><tr><th>Turma</th><th>Disciplina</th><th>Aulas semanais</th><th>Professor atribuído</th><th>Ação</th></tr></thead>
-   <tbody>
-   {% for a in atribuicoes %}
-    <tr class="linha-drop {% if not a.professor_id %}table-warning-subtle{% endif %}" data-atribuicao-id="{{ a.pk }}">
-     <td><strong>{{ a.turma.ano_escolar }} {{ a.turma.nome }}</strong><div class="small text-muted">{{ a.turma.ano_letivo }} · {{ a.turma.get_etapa_display }} · {{ a.turma.get_turno_display }}</div></td>
-     <td><strong>{{ a.componente }}</strong><div class="small text-muted">{{ a.aulas_bimestre }} aulas/bimestre · {{ a.aulas_ano }} aulas/ano</div></td>
-     <td>{{ a.aulas_semanais }}</td>
-     <td class="destino-professor">{% if a.professor %}<span class="badge text-bg-success">{{ a.professor.nome }}</span>{% else %}<span class="text-warning fw-semibold">Arraste um professor para cá</span>{% endif %}</td>
-     <td>
-      <form method="post" class="form-atribuir d-inline">{% csrf_token %}<input type="hidden" name="acao" value="remover_professor"><input type="hidden" name="atribuicao_id" value="{{ a.pk }}"><button class="btn btn-sm btn-outline-secondary" type="submit" {% if not a.professor_id %}disabled{% endif %}>Remover</button></form>
-     </td>
-    </tr>
-   {% empty %}<tr><td colspan="5" class="text-center text-muted py-4">Nenhuma disciplina foi distribuída. Primeiro monte o espelho por turma.</td></tr>{% endfor %}
-   </tbody>
-  </table></div>
- </div></div>
+ <div class="row g-4">
+  <aside class="col-xl-3">
+   <div class="card border-0 shadow-sm rounded-4 professor-palette">
+    <div class="card-body p-3">
+     <div class="d-flex justify-content-between align-items-center mb-2"><h2 class="h5 fw-bold mb-0">Professores</h2><span class="badge text-bg-primary">{{ professores|length }}</span></div>
+     <p class="small text-muted">Arraste um cartão para a disciplina. Você também pode selecionar um professor e clicar na disciplina de destino.</p>
+     <input id="busca-professor" class="form-control form-control-sm mb-3" placeholder="Buscar professor...">
+     <div id="lista-professores" class="d-grid gap-2">
+      {% for p in professores %}
+       <button type="button" class="professor-card" draggable="true" data-professor-id="{{ p.pk }}" data-nome="{{ p.nome|escape }}">
+        <span class="avatar-professor">{{ p.nome|slice:":1"|upper }}</span><span class="nome-professor">{{ p.nome }}</span><span class="drag-handle" aria-hidden="true">⠿</span>
+       </button>
+      {% empty %}<p class="small text-muted">Nenhum professor cadastrado.</p>{% endfor %}
+     </div>
+     <div class="small text-muted mt-3"><span class="status-dot"></span> Selecionado: <strong id="professor-selecionado">nenhum</strong></div>
+     <button type="button" id="limpar-selecao" class="btn btn-sm btn-link px-0">Limpar seleção</button>
+    </div>
+   </div>
+  </aside>
+  <section class="col-xl-9">
+   <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+    <input id="busca-turma" class="form-control" style="max-width:330px" placeholder="Buscar turma, série ou disciplina...">
+    <span class="small text-muted ms-auto">Solte o professor sobre o cartão da disciplina</span>
+   </div>
+   <div class="row g-3" id="quadro-turmas">
+    {% for turma in turmas_quadro %}
+     <div class="col-lg-6 turma-wrap" data-search="{{ turma.ano_letivo }} {{ turma.get_etapa_display }} {{ turma.ano_escolar }} {{ turma.nome }} {{ turma.get_turno_display }}">
+      <article class="turma-board h-100" data-turma-id="{{ turma.pk }}">
+       <header class="turma-header">
+        <div><strong>{{ turma.ano_escolar }} {{ turma.nome }}</strong><div class="small text-muted">{{ turma.ano_letivo }} · {{ turma.get_etapa_display }} · {{ turma.get_turno_display }}</div></div>
+        <span class="badge text-bg-info">{{ turma.atribuicoes_ativas|length }} disciplina(s)</span>
+       </header>
+       <div class="disciplinas-turma">
+        {% for a in turma.atribuicoes_ativas %}
+         <div class="disciplina-destino {% if not a.professor_id %}pendente{% else %}preenchida{% endif %}" data-atribuicao-id="{{ a.pk }}" data-disciplina="{{ a.componente|escape }}">
+          <div class="disciplina-info"><strong>{{ a.componente }}</strong><div class="small text-muted">{{ a.aulas_semanais }} aula(s)/semana · {{ a.aulas_bimestre }} bimestre · {{ a.aulas_ano }} ano</div></div>
+          <div class="professor-atual">
+           {% if a.professor %}<span class="nome-atual">{{ a.professor.nome }}</span>{% else %}<span class="sem-professor">Arraste o professor para cá</span>{% endif %}
+          </div>
+          <button type="button" class="btn-remover" title="Remover professor" data-atribuicao-id="{{ a.pk }}" {% if not a.professor_id %}hidden{% endif %}>×</button>
+         </div>
+        {% empty %}<div class="small text-muted text-center py-3">Nenhuma disciplina cadastrada nesta turma.</div>{% endfor %}
+       </div>
+      </article>
+     </div>
+    {% empty %}
+     <div class="col-12"><div class="card border-0 shadow-sm rounded-4"><div class="card-body text-center text-muted py-5">Nenhuma turma possui disciplinas distribuídas. Primeiro monte o espelho na tela de atribuição de disciplinas.</div></div></div>
+    {% endfor %}
+   </div>
+  </section>
+ </div>
+ <div id="aviso-atribuicao" class="toast-message" role="status" aria-live="polite"></div>
 </div>
-<form id="post-drag" method="post" class="d-none">{% csrf_token %}<input name="acao" value="atribuir_professor"><input name="atribuicao_id"><input name="professor_id"></form>
+<form id="csrf-form" class="d-none">{% csrf_token %}</form>
 <script>
 document.addEventListener('DOMContentLoaded',()=>{
- const form=document.getElementById('post-drag');
- let selected=null;
- const submit=(row,pid)=>{
-  if(!row||!pid)return;
-  form.querySelector('[name=atribuicao_id]').value=row.dataset.atribuicaoId;
-  form.querySelector('[name=professor_id]').value=pid;
-  form.submit();
- };
- document.querySelectorAll('.professor-drag').forEach(btn=>{
-  btn.addEventListener('dragstart',e=>{selected=btn.dataset.professorId;e.dataTransfer.setData('text/plain',selected);e.dataTransfer.setData('application/x-geredu-professor',selected)});
-  btn.addEventListener('click',()=>{selected=btn.dataset.professorId;document.querySelectorAll('.professor-drag').forEach(x=>x.classList.remove('active','border-primary'));btn.classList.add('active','border-primary');document.querySelectorAll('.linha-drop').forEach(r=>r.classList.add('linha-selecionavel'))});
+ const csrf=document.querySelector('#csrf-form [name=csrfmiddlewaretoken]').value;
+ const toast=document.getElementById('aviso-atribuicao');
+ let selecionado=null, pendentes={{ pendentes|default:0 }};
+ function avisar(msg,erro=false){toast.textContent=msg;toast.classList.toggle('erro',erro);toast.classList.add('visivel');clearTimeout(window.gereduToastTimer);window.gereduToastTimer=setTimeout(()=>toast.classList.remove('visivel'),2800)}
+ function selecionar(botao){
+  document.querySelectorAll('.professor-card').forEach(b=>b.classList.remove('selecionado'));
+  selecionado=botao||null;
+  if(botao)botao.classList.add('selecionado');
+  document.getElementById('professor-selecionado').textContent=botao?botao.dataset.nome:'nenhum';
+  document.querySelectorAll('.disciplina-destino').forEach(el=>el.classList.toggle('pode-receber',!!botao));
+ }
+ async function enviar(atribuicaoId,professorId,remover=false){
+  const alvo=document.querySelector('.disciplina-destino[data-atribuicao-id="'+atribuicaoId+'"]');
+  if(!alvo)return;
+  alvo.classList.add('salvando');
+  const body=new URLSearchParams({csrfmiddlewaretoken:csrf,atribuicao_id:atribuicaoId,acao:remover?'remover_professor':'atribuir_professor'});
+  if(!remover)body.set('professor_id',professorId);
+  try{
+   const resp=await fetch(location.href,{method:'POST',headers:{'X-Requested-With':'XMLHttpRequest','Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'},body});
+   const data=await resp.json();
+   if(!resp.ok||!data.ok)throw new Error(data.erro||'Não foi possível salvar a atribuição.');
+   const destino=alvo.querySelector('.professor-atual');
+   destino.innerHTML=data.professor_nome?'<span class="nome-atual"></span>':'<span class="sem-professor">Arraste o professor para cá</span>';
+   if(data.professor_nome)destino.querySelector('.nome-atual').textContent=data.professor_nome;
+   alvo.classList.toggle('pendente',!data.professor_nome);
+   alvo.classList.toggle('preenchida',!!data.professor_nome);
+   alvo.querySelector('.btn-remover').hidden=!data.professor_nome;
+   if(remover)pendentes++;else if(alvo.dataset.tinhaProfessor!=='1')pendentes--;
+   alvo.dataset.tinhaProfessor=data.professor_nome?'1':'0';
+   document.getElementById('contador-pendentes').textContent=pendentes;
+   avisar(data.mensagem||'Atribuição atualizada.');
+  }catch(err){avisar(err.message,true)}
+  finally{alvo.classList.remove('salvando')}
+ }
+ document.querySelectorAll('.disciplina-destino').forEach(alvo=>{
+  alvo.dataset.tinhaProfessor=alvo.classList.contains('preenchida')?'1':'0';
+  alvo.addEventListener('dragover',e=>{e.preventDefault();alvo.classList.add('arrastando')});
+  alvo.addEventListener('dragleave',()=>alvo.classList.remove('arrastando'));
+  alvo.addEventListener('drop',e=>{
+   e.preventDefault();alvo.classList.remove('arrastando');
+   const pid=e.dataTransfer.getData('application/x-geredu-professor')||e.dataTransfer.getData('text/plain');
+   if(pid)enviar(alvo.dataset.atribuicaoId,pid,false);
+  });
+  alvo.addEventListener('click',e=>{
+   if(e.target.closest('.btn-remover'))return;
+   if(selecionado)enviar(alvo.dataset.atribuicaoId,selecionado.dataset.professorId,false);
+  });
  });
- document.querySelectorAll('.linha-drop').forEach(row=>{
-  row.addEventListener('dragover',e=>{e.preventDefault();row.classList.add('linha-hover')});
-  row.addEventListener('dragleave',()=>row.classList.remove('linha-hover'));
-  row.addEventListener('drop',e=>{e.preventDefault();row.classList.remove('linha-hover');const pid=e.dataTransfer.getData('application/x-geredu-professor')||e.dataTransfer.getData('text/plain')||selected;if(pid&&confirm('Atribuir este professor a '+row.querySelector('td:nth-child(2) strong').textContent+' nesta turma?'))submit(row,pid)});
-  row.addEventListener('click',e=>{if(selected&&!e.target.closest('button,form')){if(confirm('Atribuir o professor selecionado a esta disciplina/turma?'))submit(row,selected)}});
+ document.querySelectorAll('.professor-card').forEach(btn=>{
+  btn.addEventListener('dragstart',e=>{e.dataTransfer.setData('text/plain',btn.dataset.professorId);e.dataTransfer.setData('application/x-geredu-professor',btn.dataset.professorId);e.dataTransfer.effectAllowed='copy';selecionar(btn)});
+  btn.addEventListener('click',()=>selecionar(selecionado===btn?null:btn));
  });
- document.getElementById('busca-professor').addEventListener('input',e=>{const q=e.target.value.toLowerCase();document.querySelectorAll('.professor-drag').forEach(b=>b.hidden=!b.dataset.nome.toLowerCase().includes(q))});
+ document.querySelectorAll('.btn-remover').forEach(btn=>btn.addEventListener('click',e=>{e.stopPropagation();if(confirm('Remover o professor desta disciplina? A distribuição de aulas será preservada.'))enviar(btn.dataset.atribuicaoId,null,true)}));
+ document.getElementById('limpar-selecao').addEventListener('click',()=>selecionar(null));
+ document.getElementById('busca-professor').addEventListener('input',e=>{const q=e.target.value.toLocaleLowerCase('pt-BR');document.querySelectorAll('.professor-card').forEach(b=>b.hidden=!b.dataset.nome.toLocaleLowerCase('pt-BR').includes(q))});
+ document.getElementById('busca-turma').addEventListener('input',e=>{const q=e.target.value.toLocaleLowerCase('pt-BR');document.querySelectorAll('.turma-wrap').forEach(card=>card.hidden=!card.dataset.search.toLocaleLowerCase('pt-BR').includes(q))});
 });
 </script>
 <style>
-.professor-drag{cursor:grab;font-size:.88rem}.professor-drag:active{cursor:grabbing}
-.linha-drop{transition:background .15s,outline .15s}.linha-drop.linha-hover{background:#e8f3ff!important;outline:2px dashed #0d6efd;outline-offset:-3px}
-.linha-drop.linha-selecionavel{cursor:pointer}.professor-drag.active{background:#dbeafe!important}
+.professor-palette{position:sticky;top:1rem}
+.professor-card{display:flex;align-items:center;gap:.65rem;width:100%;padding:.65rem .75rem;border:1px solid #e1e7ef;border-radius:12px;background:#fff;text-align:left;color:#243247;transition:border-color .16s,background .16s,transform .16s;cursor:grab}
+.professor-card:hover{border-color:#36b9dc;background:#f2fbff;transform:translateY(-1px)}
+.professor-card:active{cursor:grabbing}.professor-card.selecionado{border:2px solid #1687c9;background:#eaf7ff}
+.avatar-professor{display:grid;place-items:center;width:32px;height:32px;flex:0 0 32px;border-radius:50%;background:#e2f5fb;color:#087ca6;font-weight:800}
+.nome-professor{font-weight:600;font-size:.9rem;flex:1}.drag-handle{font-size:1.2rem;color:#94a3b8}
+.turma-board{border:1px solid #e1e7ef;border-radius:18px;background:#fff;padding:1rem;box-shadow:0 3px 14px rgba(15,35,60,.04)}
+.turma-header{display:flex;justify-content:space-between;align-items:flex-start;gap:.75rem;padding:.1rem .1rem .85rem;border-bottom:1px solid #edf0f4}
+.turma-header strong{font-size:1.05rem}.disciplinas-turma{display:grid;gap:.6rem;padding-top:.8rem}
+.disciplina-destino{position:relative;display:flex;align-items:center;gap:.75rem;padding:.8rem .85rem;border:1px solid #e3e8ef;border-radius:13px;background:#fbfcfe;transition:border-color .15s,background .15s,box-shadow .15s}
+.disciplina-destino.pendente{border-style:dashed;background:#fffdf6}
+.disciplina-destino.pode-receber{cursor:pointer}.disciplina-destino.arrastando{border:2px dashed #0795c7;background:#eafaff;box-shadow:0 0 0 3px rgba(7,149,199,.1)}
+.disciplina-info{min-width:0;flex:1}.disciplina-info strong{display:block;color:#26364a}
+.professor-atual{min-width:130px;max-width:190px;font-size:.84rem;text-align:right}
+.nome-atual{display:inline-block;padding:.35rem .55rem;border-radius:9px;background:#e6f7ed;color:#187447;font-weight:700}
+.sem-professor{color:#b7791f;font-size:.78rem}.btn-remover{border:0;background:transparent;color:#a1aab5;font-size:1.35rem;line-height:1;padding:.2rem .35rem}.btn-remover:hover{color:#dc3545}
+.disciplina-destino.salvando{opacity:.65;pointer-events:none}
+.toast-message{position:fixed;right:24px;bottom:24px;z-index:1080;opacity:0;transform:translateY(10px);pointer-events:none;padding:.8rem 1rem;border-radius:12px;background:#17324d;color:white;box-shadow:0 8px 25px #0002;transition:.2s}
+.toast-message.visivel{opacity:1;transform:translateY(0)}.toast-message.erro{background:#a72d3c}
+@media(max-width:767px){.professor-palette{position:static}.disciplina-destino{flex-wrap:wrap}.professor-atual{width:100%;max-width:none;text-align:left;padding-left:0}}
 </style>
 {% endblock %}
