@@ -1,0 +1,49 @@
+GEREDU R60.32 — EXCLUSÃO DE LANÇAMENTOS E TELA SEPARADA DE ATRIBUIÇÃO DOCENTE
+Data: 04/12/2026
+Base: GerEdu R60.31 (projeto completo enviado/gerado na etapa anterior).
+
+ALTERAÇÕES
+1. Distribuição de disciplinas:
+   - Mantida como etapa independente em "Atribuições de disciplinas".
+   - Cada lançamento no espelho por turma agora apresenta botão Excluir.
+   - A exclusão é lógica: desativa o vínculo e preserva o histórico no banco.
+   - O formulário de edição continua disponível.
+
+2. Nova tela "Atribuição de professores":
+   - Separada da tela de distribuição das disciplinas.
+   - Exibe os professores disponíveis em cartões arrastáveis.
+   - Arrastar o professor para a linha da disciplina/turma salva o vínculo automaticamente após confirmação.
+   - Também é possível clicar no professor e depois clicar na linha de destino.
+   - Inclui busca de professor e ação para remover o docente do vínculo sem excluir a distribuição de aulas.
+   - Apresenta aulas semanais, bimestrais e anuais para conferência.
+
+3. Navegação:
+   - Botão "Atribuir professores" na central de distribuição.
+   - Botão de retorno à distribuição na tela de professores.
+
+BANCO DE DADOS
+- Nenhuma migration nova.
+- Usa AtribuicaoDisciplinaTurma já existente.
+- Excluir lançamento desativa (ativa=False), preservando registro e histórico.
+- Remover professor define professor=None, preservando a disciplina e a carga horária.
+
+VALIDAÇÃO
+- Compilação estática Python: OK.
+- Auditoria estática de referências URL dos templates alterados: OK.
+- ZIP íntegro: OK.
+- Django não está instalado neste ambiente; não foram executados manage.py check, testes HTTP nem teste integrado com PostgreSQL/Railway.
+- É necessário testar o arraste no navegador antes de publicar.
+
+TESTES LOCAIS RECOMENDADOS
+1. Abrir Monitoramento > Atribuições de disciplinas.
+2. Excluir uma disciplina lançada em uma turma e confirmar que desaparece do espelho ativo, sem apagar histórico.
+3. Abrir "Atribuir professores".
+4. Arrastar um professor para uma disciplina/turma; confirmar e atualizar a página para verificar persistência.
+5. Testar clicar no professor e depois na linha.
+6. Remover o professor e confirmar que a disciplina e aulas continuam.
+7. Executar:
+   python manage.py check
+   python manage.py makemigrations --check --dry-run
+   python manage.py test monitoramento_diario
+
+Não publicar no Railway antes de os testes locais passarem.

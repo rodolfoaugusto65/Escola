@@ -1,0 +1,69 @@
+{% extends 'core/base.html' %}
+{% block title %}Atribuição de professores | GerEdu{% endblock %}
+{% block content %}
+<div class="container-fluid py-4" style="max-width:1600px">
+ <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+  <div><h1 class="h3 fw-bold">Atribuição de professores</h1><p class="text-muted mb-0">Arraste o professor para a disciplina e turma. A vinculação será salva automaticamente.</p></div>
+  <a class="btn btn-outline-secondary" href="{% url 'monitoramento_diario:atribuicoes_disciplinas' %}">Voltar à distribuição de disciplinas</a>
+ </div>
+ <div class="row g-3 mb-4">
+  <div class="col-lg-3"><div class="card border-0 shadow-sm rounded-4 h-100"><div class="card-body"><div class="small text-muted">Vínculos cadastrados</div><div class="h2 fw-bold">{{ atribuicoes|length }}</div></div></div></div>
+  <div class="col-lg-3"><div class="card border-0 shadow-sm rounded-4 h-100"><div class="card-body"><div class="small text-muted">Aguardando professor</div><div class="h2 fw-bold text-warning">{{ pendentes }}</div></div></div></div>
+ </div>
+ <div class="card border-0 shadow-sm rounded-4 mb-4"><div class="card-body p-4">
+  <h2 class="h5 fw-bold">Professores disponíveis</h2><p class="small text-muted">Arraste um nome e solte sobre uma linha da turma. Também é possível clicar em um professor e depois selecionar a linha.</p>
+  <input id="busca-professor" class="form-control mb-3" style="max-width:360px" placeholder="Buscar professor...">
+  <div id="lista-professores" class="d-flex flex-wrap gap-2">
+   {% for p in professores %}<button type="button" class="badge rounded-pill text-bg-light border text-dark p-3 professor-drag" draggable="true" data-professor-id="{{ p.pk }}" data-nome="{{ p.nome|escape }}">{{ p.nome }}</button>{% endfor %}
+  </div>
+ </div></div>
+ <div class="card border-0 shadow-sm rounded-4"><div class="card-body p-4">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><h2 class="h5 fw-bold mb-0">Turmas e disciplinas</h2><span class="small text-muted">Carga semanal · bimestre · ano</span></div>
+  <div class="table-responsive mt-3"><table class="table table-hover align-middle">
+   <thead><tr><th>Turma</th><th>Disciplina</th><th>Aulas semanais</th><th>Professor atribuído</th><th>Ação</th></tr></thead>
+   <tbody>
+   {% for a in atribuicoes %}
+    <tr class="linha-drop {% if not a.professor_id %}table-warning-subtle{% endif %}" data-atribuicao-id="{{ a.pk }}">
+     <td><strong>{{ a.turma.ano_escolar }} {{ a.turma.nome }}</strong><div class="small text-muted">{{ a.turma.ano_letivo }} · {{ a.turma.get_etapa_display }} · {{ a.turma.get_turno_display }}</div></td>
+     <td><strong>{{ a.componente }}</strong><div class="small text-muted">{{ a.aulas_bimestre }} aulas/bimestre · {{ a.aulas_ano }} aulas/ano</div></td>
+     <td>{{ a.aulas_semanais }}</td>
+     <td class="destino-professor">{% if a.professor %}<span class="badge text-bg-success">{{ a.professor.nome }}</span>{% else %}<span class="text-warning fw-semibold">Arraste um professor para cá</span>{% endif %}</td>
+     <td>
+      <form method="post" class="form-atribuir d-inline">{% csrf_token %}<input type="hidden" name="acao" value="remover_professor"><input type="hidden" name="atribuicao_id" value="{{ a.pk }}"><button class="btn btn-sm btn-outline-secondary" type="submit" {% if not a.professor_id %}disabled{% endif %}>Remover</button></form>
+     </td>
+    </tr>
+   {% empty %}<tr><td colspan="5" class="text-center text-muted py-4">Nenhuma disciplina foi distribuída. Primeiro monte o espelho por turma.</td></tr>{% endfor %}
+   </tbody>
+  </table></div>
+ </div></div>
+</div>
+<form id="post-drag" method="post" class="d-none">{% csrf_token %}<input name="acao" value="atribuir_professor"><input name="atribuicao_id"><input name="professor_id"></form>
+<script>
+document.addEventListener('DOMContentLoaded',()=>{
+ const form=document.getElementById('post-drag');
+ let selected=null;
+ const submit=(row,pid)=>{
+  if(!row||!pid)return;
+  form.querySelector('[name=atribuicao_id]').value=row.dataset.atribuicaoId;
+  form.querySelector('[name=professor_id]').value=pid;
+  form.submit();
+ };
+ document.querySelectorAll('.professor-drag').forEach(btn=>{
+  btn.addEventListener('dragstart',e=>{selected=btn.dataset.professorId;e.dataTransfer.setData('text/plain',selected);e.dataTransfer.setData('application/x-geredu-professor',selected)});
+  btn.addEventListener('click',()=>{selected=btn.dataset.professorId;document.querySelectorAll('.professor-drag').forEach(x=>x.classList.remove('active','border-primary'));btn.classList.add('active','border-primary');document.querySelectorAll('.linha-drop').forEach(r=>r.classList.add('linha-selecionavel'))});
+ });
+ document.querySelectorAll('.linha-drop').forEach(row=>{
+  row.addEventListener('dragover',e=>{e.preventDefault();row.classList.add('linha-hover')});
+  row.addEventListener('dragleave',()=>row.classList.remove('linha-hover'));
+  row.addEventListener('drop',e=>{e.preventDefault();row.classList.remove('linha-hover');const pid=e.dataTransfer.getData('application/x-geredu-professor')||e.dataTransfer.getData('text/plain')||selected;if(pid&&confirm('Atribuir este professor a '+row.querySelector('td:nth-child(2) strong').textContent+' nesta turma?'))submit(row,pid)});
+  row.addEventListener('click',e=>{if(selected&&!e.target.closest('button,form')){if(confirm('Atribuir o professor selecionado a esta disciplina/turma?'))submit(row,selected)}});
+ });
+ document.getElementById('busca-professor').addEventListener('input',e=>{const q=e.target.value.toLowerCase();document.querySelectorAll('.professor-drag').forEach(b=>b.hidden=!b.dataset.nome.toLowerCase().includes(q))});
+});
+</script>
+<style>
+.professor-drag{cursor:grab;font-size:.88rem}.professor-drag:active{cursor:grabbing}
+.linha-drop{transition:background .15s,outline .15s}.linha-drop.linha-hover{background:#e8f3ff!important;outline:2px dashed #0d6efd;outline-offset:-3px}
+.linha-drop.linha-selecionavel{cursor:pointer}.professor-drag.active{background:#dbeafe!important}
+</style>
+{% endblock %}

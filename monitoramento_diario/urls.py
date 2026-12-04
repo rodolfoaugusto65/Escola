@@ -29,6 +29,7 @@ urlpatterns=[
     path('planejamento-aulas/',views.planejamento_aulas_professor,name='planejamento_aulas_professor'),
     path('fechamento-aulas/',views.painel_aulas_coord,name='painel_aulas_coord'),
     path('atribuicoes-disciplinas/',views.atribuicoes_disciplinas,name='atribuicoes_disciplinas'),
+    path('atribuicao-professores/',views.atribuicao_professores,name='atribuicao_professores'),
     path('aulas/<int:registro_id>/conferir/',views.conferir_aulas_bimestre,name='conferir_aulas_bimestre'),
     path('conferencia-ano/',views.conferencia_ano,name='conferencia_ano'),
     path('conferencia-ano/<int:pk>/salvar/',views.salvar_conferencia_ano,name='salvar_conferencia_ano'),

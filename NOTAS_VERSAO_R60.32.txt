@@ -1,0 +1,1 @@
+R60.32 — Adicionado botão de exclusão lógica no espelho por turma e criada tela separada para atribuição de professores com arraste e atribuição automática após confirmação. Sem migration nova.
