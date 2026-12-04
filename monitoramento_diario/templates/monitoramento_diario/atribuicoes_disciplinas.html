@@ -1,51 +1,96 @@
 {% extends 'core/base.html' %}
 {% block title %}Central de distribuição e atribuições | GerEdu{% endblock %}
 {% block content %}
-<div class="container-fluid py-4" style="max-width:1550px">
- <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3"><div><h1 class="h3 fw-bold">Central de distribuição e atribuições</h1><p class="text-muted mb-0">Primeiro distribua disciplinas e aulas por turma; depois vincule os professores responsáveis.</p></div><a class="btn btn-outline-primary" href="{% url 'monitoramento_diario:disciplinas_catalogo' %}">Gerenciar catálogo de disciplinas</a></div>
- <div class="row g-3 mb-4"><div class="col-md-4"><div class="card border-0 shadow-sm rounded-4 h-100"><div class="card-body"><div class="text-muted small">Vínculos cadastrados</div><div class="h2 fw-bold">{{ atribuicoes|length }}</div><div class="small text-muted">Distribuições por turma e disciplina</div></div></div></div><div class="col-md-4"><div class="card border-0 shadow-sm rounded-4 h-100"><div class="card-body"><div class="text-muted small">Professores disponíveis</div><div class="h2 fw-bold">{{ professores|length }}</div><div class="small text-muted">Podem ser vinculados após a distribuição</div></div></div></div><div class="col-md-4"><div class="card border-0 shadow-sm rounded-4 h-100"><div class="card-body"><div class="text-muted small">Turmas cadastradas</div><div class="h2 fw-bold">{{ turmas|length }}</div><div class="small text-muted">Selecione uma ou várias turmas</div></div></div></div></div>
- <div class="card border-0 shadow-sm rounded-4 mb-4"><div class="card-body p-4">
- <h2 class="h5 fw-bold">1. Distribuir disciplina e quantidade de aulas</h2><p class="text-muted small">O professor é opcional nesta etapa. Você poderá fazer o vínculo depois, na listagem por turma ou professor.</p>
- <form method="post">{% csrf_token %}<div class="row g-3">
- <div class="col-lg-4"><label class="form-label fw-semibold">Disciplina cadastrada</label><select name="disciplina" class="form-select" required><option value="">Selecione</option>{% for d in disciplinas %}<option value="{{ d.pk }}">{{ d.nome }}</option>{% endfor %}</select></div>
- <div class="col-lg-4"><label class="form-label fw-semibold">Professor responsável (opcional)</label><select name="professor" class="form-select"><option value="">Deixar sem atribuição por enquanto</option>{% for p in professores %}<option value="{{ p.pk }}">{{ p.nome }}{% if p.matricula %} — {{ p.matricula }}{% endif %}</option>{% endfor %}</select></div>
- <div class="col-lg-4"><label class="form-label fw-semibold">Aulas por semana</label><select name="aulas_semanais" class="form-select" required>{% for n in '123456' %}<option value="{{ n }}">{{ n }} aula(s)</option>{% endfor %}</select><div class="form-text">Estimativa: semanal × 10 por bimestre e × 40 no ano.</div></div>
- <div class="col-12"><label class="form-label fw-semibold">Turmas — marque quantas desejar</label><div class="border rounded-3 p-3" style="max-height:340px;overflow:auto"><div class="row g-2">{% for t in turmas %}<div class="col-md-4 col-lg-3"><label class="form-check border rounded-3 p-2 ps-5 h-100"><input class="form-check-input" type="checkbox" name="turmas" value="{{ t.pk }}"><span class="form-check-label">{{ t.ano_letivo }} · {{ t.get_etapa_display }} · {{ t.ano_escolar }} {{ t.nome }} · {{ t.get_turno_display }}</span></label></div>{% empty %}<p class="text-muted">Nenhuma turma cadastrada.</p>{% endfor %}</div></div><div class="form-text">Marque várias turmas para replicar a mesma disciplina e carga semanal. A etapa da disciplina será validada.</div></div>
- <div class="col-12"><button class="btn btn-primary">Salvar distribuição nas turmas selecionadas</button></div></div></form>
- </div></div>
- {% if editar %}<div class="card border-primary shadow-sm rounded-4 mb-4"><div class="card-body"><h2 class="h5">Editar vínculo #{{ editar.pk }}</h2><form method="post" class="row g-3 align-items-end">{% csrf_token %}<input type="hidden" name="acao" value="editar"><input type="hidden" name="atribuicao_id" value="{{ editar.pk }}"><div class="col-md-6"><label class="form-label">Professor</label><select name="professor" class="form-select"><option value="">Sem professor</option>{% for p in professores %}<option value="{{ p.pk }}" {% if editar.professor_id == p.pk %}selected{% endif %}>{{ p.nome }}</option>{% endfor %}</select></div><div class="col-md-3"><label class="form-label">Aulas por semana</label><select name="aulas_semanais" class="form-select">{% for n in '123456' %}<option value="{{ n }}" {% if editar.aulas_semanais|stringformat:'s' == n %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></div><div class="col-md-3"><button class="btn btn-primary">Salvar alterações</button> <a class="btn btn-link" href="{% url 'monitoramento_diario:atribuicoes_disciplinas' %}">Cancelar</a></div></form></div></div>{% endif %}
- <div class="card border-0 shadow-sm rounded-4 mb-4"><div class="card-body"><h2 class="h5 fw-bold">Atribuição rápida por arrastar e soltar</h2><p class="small text-muted">Arraste um professor para uma linha da distribuição para vincular ou substituir o responsável. Também é possível usar o botão Editar.</p><div class="d-flex flex-wrap gap-2">{% for p in professores %}<span class="badge rounded-pill text-bg-light border text-dark p-2 professor-arrastavel" draggable="true" data-professor-id="{{ p.pk }}">{{ p.nome }}</span>{% endfor %}</div></div></div>
- <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2"><h2 class="h5 fw-bold mb-0">2. Conferência das distribuições</h2><span class="small text-muted">Organizado por professor; pendências ficam em grupo separado.</span></div>
- {% for professor_nome, itens in grupos_atribuicoes %}<div class="card border-0 shadow-sm rounded-4 mb-3"><div class="card-header bg-white border-0 pt-3 px-4"><div class="d-flex justify-content-between align-items-center"><strong>{% if professor_nome == 'SEM PROFESSOR ATRIBUÍDO' %}{{ professor_nome }}{% else %}{{ professor_nome }}{% endif %}</strong><span class="badge text-bg-primary">{{ itens|length }} vínculo(s)</span></div></div><div class="table-responsive"><table class="table table-hover align-middle mb-0"><thead class="table-light"><tr><th>Ano</th><th>Turma</th><th>Disciplina</th><th>Aulas/semana</th><th>Bimestre</th><th>Ano letivo</th><th>Situação</th><th>Ações</th></tr></thead><tbody>{% for a in itens %}<tr class="linha-atribuicao-drop" data-atribuicao-id="{{ a.pk }}"><td>{{ a.turma.ano_letivo }}</td><td>{{ a.turma.ano_escolar }} {{ a.turma.nome }} · {{ a.turma.get_turno_display }}</td><td>{{ a.componente }}</td><td>{{ a.aulas_semanais }}</td><td>{{ a.aulas_bimestre }}</td><td>{{ a.aulas_ano }}</td><td>{% if a.ativa %}<span class="badge text-bg-success">Ativa</span>{% else %}<span class="badge text-bg-secondary">Inativa</span>{% endif %}</td><td><a class="btn btn-sm btn-outline-primary" href="?editar={{ a.pk }}">Editar</a><form method="post" class="d-inline">{% csrf_token %}<input type="hidden" name="acao" value="{% if a.ativa %}excluir{% else %}reativar{% endif %}"><input type="hidden" name="atribuicao_id" value="{{ a.pk }}"><button class="btn btn-sm btn-outline-{% if a.ativa %}danger{% else %}success{% endif %}">{% if a.ativa %}Desativar{% else %}Reativar{% endif %}</button></form></td></tr>{% endfor %}</tbody></table></div></div>{% empty %}<div class="alert alert-light border">Ainda não há distribuições cadastradas.</div>{% endfor %}
-</div>
-{% endblock %}
+<div class="container-fluid py-4" style="max-width:1600px">
+ <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+  <div><h1 class="h3 fw-bold">Central de distribuição e atribuições</h1><p class="text-muted mb-0">Monte o espelho de aulas por turma arrastando disciplinas. Depois arraste os professores para as disciplinas.</p></div>
+  <a class="btn btn-outline-primary" href="{% url 'monitoramento_diario:disciplinas_catalogo' %}">Gerenciar disciplinas</a>
+ </div>
+ <div class="row g-3 mb-4">
+  <div class="col-md-4"><div class="card border-0 shadow-sm rounded-4 h-100"><div class="card-body"><div class="text-muted small">Distribuições ativas</div><div class="h2 fw-bold">{{ atribuicoes|length }}</div></div></div></div>
+  <div class="col-md-4"><div class="card border-0 shadow-sm rounded-4 h-100"><div class="card-body"><div class="text-muted small">Professores disponíveis</div><div class="h2 fw-bold">{{ professores|length }}</div></div></div></div>
+  <div class="col-md-4"><div class="card border-0 shadow-sm rounded-4 h-100"><div class="card-body"><div class="text-muted small">Turmas cadastradas</div><div class="h2 fw-bold">{{ turmas|length }}</div></div></div></div>
+ </div>
 
+ <div class="card border-0 shadow-sm rounded-4 mb-4"><div class="card-body p-4">
+  <h2 class="h5 fw-bold">1. Espelho de lançamento por turma</h2>
+  <p class="small text-muted">Arraste uma disciplina do catálogo para a caixa da turma. Informe a quantidade de aulas semanais; o sistema calcula automaticamente o total semanal, bimestral e anual.</p>
+  <div class="row g-3">
+   <div class="col-lg-3">
+    <div class="border rounded-4 p-3 h-100 bg-light-subtle">
+     <h3 class="h6 fw-bold">Disciplinas disponíveis</h3>
+     <input id="filtro-disciplina" class="form-control form-control-sm mb-2" placeholder="Filtrar disciplina...">
+     <div id="paleta-disciplinas" class="d-grid gap-2">
+      {% for d in disciplinas %}<div class="disciplina-drag badge text-bg-primary p-3 text-start" draggable="true" data-id="{{ d.pk }}" data-nome="{{ d.nome|escape }}" data-etapas="{{ d.etapas|join:',' }}">{{ d.nome }}<small class="d-block fw-normal opacity-75">{{ d.etapas|join:" / " }}</small></div>{% endfor %}
+     </div>
+    </div>
+   </div>
+   <div class="col-lg-9">
+    <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+     <input id="filtro-turma" class="form-control form-control-sm" style="max-width:260px" placeholder="Localizar turma...">
+     <span class="small text-muted">Solte a disciplina na turma desejada.</span>
+    </div>
+    <div class="row g-3" id="quadro-turmas">
+     {% for t in turmas_quadro %}
+      <div class="col-xl-6 turma-board-wrap" data-search="{{ t.ano_letivo }} {{ t.get_etapa_display }} {{ t.ano_escolar }} {{ t.nome }} {{ t.get_turno_display }}">
+       <div class="turma-board border rounded-4 p-3 h-100" data-turma-id="{{ t.pk }}" data-etapa="{{ t.etapa }}">
+        <div class="d-flex justify-content-between align-items-start gap-2"><div><strong>{{ t.ano_escolar }} {{ t.nome }}</strong><div class="small text-muted">{{ t.ano_letivo }} · {{ t.get_etapa_display }} · {{ t.get_turno_display }}</div></div><span class="badge text-bg-info total-semanal" data-total="0">0 aulas/semana</span></div>
+        <div class="drop-disciplinas rounded-3 border border-2 border-dashed p-2 mt-3" style="min-height:100px">
+         {% for a in t.atribuicoes_componentes.all %}{% if a.ativa %}<div class="item-espelho d-flex justify-content-between align-items-center gap-2 border rounded-3 p-2 mb-2 bg-white" data-aulas="{{ a.aulas_semanais }}"><div><strong>{{ a.componente }}</strong><div class="small text-muted">{{ a.aulas_semanais }} semanal · {{ a.aulas_bimestre }} bimestre · {{ a.aulas_ano }} ano</div></div><a class="btn btn-sm btn-outline-secondary" href="?editar={{ a.pk }}">Editar</a></div>{% endif %}{% endfor %}
+         <div class="small text-muted text-center empty-drop">Arraste disciplinas para cá</div>
+        </div>
+       </div>
+      </div>
+     {% endfor %}
+    </div>
+   </div>
+  </div>
+ </div></div>
+
+ <div class="card border-0 shadow-sm rounded-4 mb-4"><div class="card-body p-4">
+  <h2 class="h5 fw-bold">2. Copiar ou migrar o espelho de uma turma</h2>
+  <p class="small text-muted">Copie toda a distribuição de uma turma para outras turmas da mesma série ou use a seleção para replicar em outra série compatível. Os vínculos de professor também são copiados quando existirem.</p>
+  <form method="post" class="row g-3">{% csrf_token %}<input type="hidden" name="acao" id="acao-copiar" value="copiar_turma">
+   <div class="col-lg-4"><label class="form-label">Turma de origem</label><select name="origem_turma_id" class="form-select" required><option value="">Selecione</option>{% for t in turmas %}<option value="{{ t.pk }}">{{ t.ano_letivo }} · {{ t.ano_escolar }} {{ t.nome }} · {{ t.get_turno_display }}</option>{% endfor %}</select></div>
+   <div class="col-lg-4"><label class="form-label">Operação</label><select id="modo-copia" class="form-select"><option value="copiar_turma">Copiar para a mesma série</option><option value="migrar_turma">Migrar para outras séries compatíveis</option></select></div><div class="col-lg-8"><label class="form-label">Turmas de destino</label><select name="destinos" class="form-select" multiple size="4" required>{% for t in turmas %}<option value="{{ t.pk }}">{{ t.ano_letivo }} · {{ t.get_etapa_display }} · {{ t.ano_escolar }} {{ t.nome }} · {{ t.get_turno_display }}</option>{% endfor %}</select><div class="form-text">Use Ctrl para selecionar várias turmas. A validação impede disciplinas incompatíveis com a etapa.</div></div>
+   <div class="col-12"><button class="btn btn-primary">Copiar distribuição selecionada</button></div>
+  </form>
+ </div></div>
+
+ {% if editar %}<div class="card border-primary shadow-sm rounded-4 mb-4"><div class="card-body"><h2 class="h5">Editar {{ editar.componente }} — {{ editar.turma }}</h2><form method="post" class="row g-3 align-items-end">{% csrf_token %}<input type="hidden" name="acao" value="editar"><input type="hidden" name="atribuicao_id" value="{{ editar.pk }}"><div class="col-md-5"><label class="form-label">Professor responsável</label><select name="professor" class="form-select"><option value="">Sem professor</option>{% for p in professores %}<option value="{{ p.pk }}" {% if editar.professor_id == p.pk %}selected{% endif %}>{{ p.nome }}</option>{% endfor %}</select></div><div class="col-md-3"><label class="form-label">Aulas por semana</label><select name="aulas_semanais" class="form-select">{% for n in '123456' %}<option value="{{ n }}" {% if editar.aulas_semanais|stringformat:'s' == n %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></div><div class="col-md-4"><button class="btn btn-primary">Salvar alterações</button> <a class="btn btn-link" href="{% url 'monitoramento_diario:atribuicoes_disciplinas' %}">Cancelar</a></div></form></div></div>{% endif %}
+
+ <div class="card border-0 shadow-sm rounded-4 mb-4"><div class="card-body p-4">
+  <h2 class="h5 fw-bold">3. Atribuir professor arrastando para a disciplina</h2><p class="small text-muted">Arraste o nome do professor para a linha correspondente. Também é possível editar manualmente.</p>
+  <div class="d-flex flex-wrap gap-2 mb-3">{% for p in professores %}<span class="badge rounded-pill text-bg-light border text-dark p-3 professor-arrastavel" draggable="true" data-professor-id="{{ p.pk }}">{{ p.nome }}</span>{% endfor %}</div>
+  <h2 class="h5 fw-bold">4. Espelho completo de atribuições</h2>
+  {% for professor_nome, itens in grupos_atribuicoes %}<div class="border rounded-4 mb-3 overflow-hidden"><div class="bg-light p-3 d-flex justify-content-between"><strong>{{ professor_nome }}</strong><span class="badge text-bg-primary">{{ itens|length }} vínculo(s)</span></div><div class="table-responsive"><table class="table table-hover align-middle mb-0"><thead><tr><th>Turma</th><th>Disciplina</th><th>Professor / destino do arraste</th><th>Aulas semanais</th><th>Bimestre</th><th>Ano</th><th>Ações</th></tr></thead><tbody>{% for a in itens %}<tr class="linha-atribuicao-drop" data-atribuicao-id="{{ a.pk }}"><td>{{ a.turma.ano_escolar }} {{ a.turma.nome }} · {{ a.turma.get_turno_display }}</td><td><strong>{{ a.componente }}</strong></td><td class="drop-professor">{% if a.professor %}{{ a.professor.nome }}{% else %}<span class="text-warning">Solte o professor aqui</span>{% endif %}</td><td>{{ a.aulas_semanais }}</td><td>{{ a.aulas_bimestre }}</td><td>{{ a.aulas_ano }}</td><td><a class="btn btn-sm btn-outline-primary" href="?editar={{ a.pk }}">Editar</a></td></tr>{% endfor %}</tbody></table></div></div>{% empty %}<div class="alert alert-light border">Ainda não há atribuições cadastradas.</div>{% endfor %}
+ </div></div>
+</div>
 <script>
-document.addEventListener('DOMContentLoaded', function () {
-  let professorId = null;
-  document.querySelectorAll('.professor-arrastavel').forEach(function (item) {
-    item.addEventListener('dragstart', function (event) {
-      professorId = item.dataset.professorId;
-      event.dataTransfer.setData('text/plain', professorId);
-    });
-  });
-  document.querySelectorAll('.linha-atribuicao-drop').forEach(function (linha) {
-    linha.addEventListener('dragover', function (event) { event.preventDefault(); linha.classList.add('table-primary'); });
-    linha.addEventListener('dragleave', function () { linha.classList.remove('table-primary'); });
-    linha.addEventListener('drop', function (event) {
-      event.preventDefault(); linha.classList.remove('table-primary');
-      const id = event.dataTransfer.getData('text/plain') || professorId;
-      if (!id || !confirm('Vincular este professor à disciplina e turma selecionadas?')) return;
-      const form = document.createElement('form'); form.method = 'post';
-      form.innerHTML = '<input name="csrfmiddlewaretoken" value="' + (document.querySelector('[name=csrfmiddlewaretoken]')?.value || '') + '">' +
-        '<input name="acao" value="atribuir_professor"><input name="atribuicao_id" value="' + linha.dataset.atribuicaoId + '">' +
-        '<input name="professor_id" value="' + id + '">';
-      document.body.appendChild(form); form.submit();
-    });
-  });
+document.addEventListener('DOMContentLoaded', function(){
+ let disciplina=null, professor=null;
+ const csrf=document.querySelector('[name=csrfmiddlewaretoken]')?.value||'';
+ function post(data){const f=document.createElement('form');f.method='post';f.action=location.pathname;Object.entries(data).forEach(([k,v])=>{const i=document.createElement('input');i.type='hidden';i.name=k;i.value=v;f.appendChild(i)});const c=document.createElement('input');c.type='hidden';c.name='csrfmiddlewaretoken';c.value=csrf;f.appendChild(c);document.body.appendChild(f);f.submit();}
+ document.querySelectorAll('.disciplina-drag').forEach(el=>el.addEventListener('dragstart',e=>{disciplina=el.dataset.id;e.dataTransfer.setData('text/plain',disciplina);e.dataTransfer.setData('application/x-geredu-disciplina',disciplina);}));
+ document.querySelectorAll('.turma-board').forEach(board=>{
+  const drop=board.querySelector('.drop-disciplinas');
+  drop.addEventListener('dragover',e=>{e.preventDefault();board.classList.add('drag-over')});
+  drop.addEventListener('dragleave',()=>board.classList.remove('drag-over'));
+  drop.addEventListener('drop',e=>{e.preventDefault();board.classList.remove('drag-over');const id=e.dataTransfer.getData('application/x-geredu-disciplina')||disciplina;if(!id)return;const nome=document.querySelector('.disciplina-drag[data-id="'+id+'"]')?.dataset.nome||'disciplina';const qtd=prompt('Quantas aulas por semana de '+nome+' nesta turma? (1 a 6)','2');if(qtd===null)return;const n=parseInt(qtd,10);if(!Number.isInteger(n)||n<1||n>6){alert('Informe um número entre 1 e 6.');return;}post({acao:'distribuir_quadro',turma_id:board.dataset.turmaId,disciplina_id:id,aulas_semanais:n});});
+ });
+ document.querySelectorAll('.professor-arrastavel').forEach(el=>el.addEventListener('dragstart',e=>{professor=el.dataset.professorId;e.dataTransfer.setData('text/plain',professor);e.dataTransfer.setData('application/x-geredu-professor',professor)}));
+ document.querySelectorAll('.linha-atribuicao-drop').forEach(row=>{row.addEventListener('dragover',e=>{e.preventDefault();row.classList.add('table-primary')});row.addEventListener('dragleave',()=>row.classList.remove('table-primary'));row.addEventListener('drop',e=>{e.preventDefault();row.classList.remove('table-primary');const id=e.dataTransfer.getData('application/x-geredu-professor')||professor;if(id&&confirm('Confirmar professor nesta disciplina e turma?'))post({acao:'atribuir_professor',atribuicao_id:row.dataset.atribuicaoId,professor_id:id});});});
+ document.getElementById('modo-copia')?.addEventListener('change',e=>{document.getElementById('acao-copiar').value=e.target.value});
+ document.getElementById('filtro-disciplina')?.addEventListener('input',e=>{const q=e.target.value.toLowerCase();document.querySelectorAll('.disciplina-drag').forEach(x=>x.hidden=!x.dataset.nome.toLowerCase().includes(q))});
+ document.getElementById('filtro-turma')?.addEventListener('input',e=>{const q=e.target.value.toLowerCase();document.querySelectorAll('.turma-board-wrap').forEach(x=>x.hidden=!x.dataset.search.toLowerCase().includes(q))});
+ function totais(){document.querySelectorAll('.turma-board').forEach(b=>{let n=0;b.querySelectorAll('.item-espelho').forEach(x=>n+=parseInt(x.dataset.aulas||0,10));b.querySelector('.total-semanal').textContent=n+' aulas/semana';b.querySelector('.total-semanal').dataset.total=n;});}
+ totais();
 });
 </script>
 <style>
-.professor-arrastavel{cursor:grab;font-size:.82rem}.professor-arrastavel:active{cursor:grabbing}
-.linha-atribuicao-drop{transition:background .15s ease}.linha-atribuicao-drop.table-primary{outline:2px dashed #0d6efd;outline-offset:-3px}
+.disciplina-drag{cursor:grab;white-space:normal;text-align:left}.disciplina-drag:active,.professor-arrastavel:active{cursor:grabbing}
+.turma-board{background:#fff;transition:border-color .15s,background .15s}.turma-board.drag-over{border-color:#0d6efd!important;background:#eef6ff}
+.drop-disciplinas{background:#f8fafc;border-style:dashed!important}.professor-arrastavel{cursor:grab;font-size:.84rem}
+.linha-atribuicao-drop{transition:background .15s}.linha-atribuicao-drop.table-primary{outline:2px dashed #0d6efd;outline-offset:-3px}
 </style>
+{% endblock %}

@@ -1,0 +1,1 @@
+R60.31 — Quadro de lançamento por turma com disciplinas arrastáveis, quantidade de aulas semanais, totalização por turma, cópia por mesma série e migração para outras séries compatíveis. Mantido arraste de professor para disciplina/turma. Sem migration nova.

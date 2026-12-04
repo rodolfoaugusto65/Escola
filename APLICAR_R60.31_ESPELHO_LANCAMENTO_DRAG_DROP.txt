@@ -1,0 +1,42 @@
+GEREDU R60.31 — ESPELHO DE LANÇAMENTO POR TURMA E QUADRO DRAG-AND-DROP
+Data: 04/12/2026
+Base: Escola(9).zip / pacote funcional R60.30.
+
+MELHORIAS
+1. A central agora apresenta um quadro por turma. O catálogo de disciplinas fica em uma paleta lateral.
+2. Arraste a disciplina para a caixa da turma e informe de 1 a 6 aulas semanais.
+3. O quadro soma automaticamente as aulas semanais por turma e exibe as quantidades por bimestre (semanal x 10) e ano (semanal x 40) em cada componente.
+4. Incluída busca de disciplinas e turmas.
+5. Incluída cópia do espelho para turmas da mesma etapa, série e ano letivo.
+6. Incluída opção de migração/replicação para outras séries, mantendo validação de compatibilidade da etapa curricular.
+7. Mantido o arraste do nome do professor para a linha de disciplina/turma para registrar ou substituir o responsável.
+8. Mantidas as opções de edição manual, distribuição existente, catálogo e histórico.
+
+REGRAS
+- A cópia rápida só aceita mesma etapa, série e ano letivo.
+- A migração para outras séries verifica se a disciplina está habilitada na etapa de destino.
+- A migração replica o espelho; não apaga a origem.
+- Se já houver a disciplina ativa no destino, atualiza carga e professor do vínculo existente para evitar duplicação.
+- Cada disciplina adicionada ao quadro exige quantidade semanal entre 1 e 6.
+
+VALIDAÇÃO
+- Compilação Python do app monitoramento_diario: OK.
+- Sintaxe JavaScript do quadro e arraste: OK (Node --check).
+- Não foi possível executar Django check, testes funcionais HTTP nem migrações: Django/dependências não estão instalados neste ambiente e não há acesso ao banco PostgreSQL/Railway.
+- O arraste e as ações precisam ser testados no navegador do ambiente local antes de publicar.
+
+APLICAÇÃO SEGURA
+1. Faça backup do código e do PostgreSQL.
+2. Descompacte o pacote preservando a pasta Escola.
+3. No ambiente virtual, execute:
+   python manage.py check
+   python manage.py makemigrations --check --dry-run
+   python manage.py migrate
+4. Acesse Monitoramento > Disciplinas e atribuições.
+5. Arraste uma disciplina para uma turma, informe as aulas semanais e confirme o espelho.
+6. Copie para turmas da mesma série; depois teste a migração para outra série compatível.
+7. Arraste um professor para uma linha e confira a atribuição.
+8. Só publique no Railway depois de os testes locais passarem.
+
+BANCO
+- Nenhuma nova migration foi necessária; as estruturas existentes suportam as operações.

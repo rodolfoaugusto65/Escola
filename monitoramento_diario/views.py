@@ -1516,6 +1516,65 @@ def atribuicoes_disciplinas(request):
     from turmas.models import Turma
     if request.method == 'POST':
         acao = request.POST.get('acao', 'salvar')
+        if acao == 'distribuir_quadro':
+            turma = get_object_or_404(Turma, pk=request.POST.get('turma_id'))
+            disciplina = get_object_or_404(DisciplinaCatalogo, pk=request.POST.get('disciplina_id'), ativa=True)
+            try:
+                semanal = int(request.POST.get('aulas_semanais') or 0)
+            except (TypeError, ValueError):
+                semanal = 0
+            if semanal not in range(1, 7):
+                messages.error(request, 'Informe de 1 a 6 aulas semanais.')
+            elif turma.etapa in ('EF', 'EM') and turma.etapa not in (disciplina.etapas or []):
+                messages.error(request, 'Esta disciplina não está habilitada para a etapa da turma.')
+            else:
+                existente = AtribuicaoDisciplinaTurma.objects.filter(
+                    turma=turma, componente__iexact=disciplina.nome, ativa=True
+                ).first()
+                if existente:
+                    existente.aulas_semanais = semanal
+                    existente.save(update_fields=['aulas_semanais', 'atualizado_em'])
+                    messages.success(request, f'{disciplina.nome} atualizada em {turma}.')
+                else:
+                    AtribuicaoDisciplinaTurma.objects.create(
+                        turma=turma, professor=None, componente=disciplina.nome,
+                        aulas_semanais=semanal, ativa=True, criado_por=request.user
+                    )
+                    messages.success(request, f'{disciplina.nome} adicionada a {turma}.')
+            return redirect('monitoramento_diario:atribuicoes_disciplinas')
+        if acao in ('copiar_turma', 'migrar_turma'):
+            origem = get_object_or_404(Turma, pk=request.POST.get('origem_turma_id'))
+            destinos = list(Turma.objects.filter(pk__in=request.POST.getlist('destinos')))
+            if not destinos:
+                messages.error(request, 'Selecione ao menos uma turma de destino.')
+            elif acao == 'copiar_turma' and any(
+                d.etapa != origem.etapa or d.ano_escolar != origem.ano_escolar or d.ano_letivo != origem.ano_letivo
+                for d in destinos
+            ):
+                messages.error(request, 'A cópia rápida aceita somente turmas da mesma etapa, série e ano letivo. Para outras séries, use Migrar espelho.')
+            else:
+                base = AtribuicaoDisciplinaTurma.objects.filter(turma=origem, ativa=True)
+                total = 0
+                for destino in destinos:
+                    for item in base:
+                        disciplina = DisciplinaCatalogo.objects.filter(nome__iexact=item.componente, ativa=True).first()
+                        if disciplina and destino.etapa in ('EF', 'EM') and destino.etapa not in (disciplina.etapas or []):
+                            continue
+                        obj = AtribuicaoDisciplinaTurma.objects.filter(
+                            turma=destino, componente__iexact=item.componente, ativa=True
+                        ).first()
+                        if obj:
+                            obj.professor = item.professor
+                            obj.aulas_semanais = item.aulas_semanais
+                            obj.save(update_fields=['professor', 'aulas_semanais', 'atualizado_em'])
+                        else:
+                            AtribuicaoDisciplinaTurma.objects.create(
+                                turma=destino, componente=item.componente, professor=item.professor,
+                                aulas_semanais=item.aulas_semanais, ativa=True, criado_por=request.user
+                            )
+                        total += 1
+                messages.success(request, f'{total} distribuição(ões) copiadas para {len(destinos)} turma(s).')
+            return redirect('monitoramento_diario:atribuicoes_disciplinas')
         if acao == 'atribuir_professor':
             atribuicao = get_object_or_404(AtribuicaoDisciplinaTurma, pk=request.POST.get('atribuicao_id'))
             atribuicao.professor = get_object_or_404(ProfessorMonitorado, pk=request.POST.get('professor_id'))
@@ -1575,6 +1634,7 @@ def atribuicoes_disciplinas(request):
         'disciplinas': DisciplinaCatalogo.objects.filter(ativa=True),
         'atribuicoes': atribuicoes, 'grupos_atribuicoes': grupos.items(),
         'editar': AtribuicaoDisciplinaTurma.objects.filter(pk=request.GET.get('editar')).select_related('professor').first() if request.GET.get('editar') else None,
+        'turmas_quadro': Turma.objects.prefetch_related('atribuicoes_componentes').order_by('-ano_letivo', 'etapa', 'ano_escolar', 'nome'),
     })
 
 
