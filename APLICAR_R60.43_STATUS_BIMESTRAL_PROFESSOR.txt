@@ -1,0 +1,43 @@
+GEREDU R60.43 — STATUS DE CONFERÊNCIA POR BIMESTRE (PROFESSOR)
+
+Objetivo
+- Exibir claramente ao professor a situação individual de cada bimestre.
+- Separar cor de identificação do bimestre e cor do status do lançamento.
+- Permitir enviar um ou vários bimestres selecionados sem alterar os demais.
+
+Alterações
+1. Na tela "Meus lançamentos e conferências", cada cartão de bimestre exibe:
+   - Pendente/Rascunho: cinza.
+   - Enviado: azul.
+   - Validado: verde, com identificação da coordenação e data quando disponíveis.
+   - Devolvido para ajuste: laranja, com o retorno da coordenação.
+2. As cores-base dos períodos foram preservadas:
+   - 1º bimestre: azul.
+   - 2º bimestre: verde.
+   - 3º bimestre: laranja.
+   - 4º bimestre: roxo.
+3. Cada cartão não aprovado apresenta uma caixa "Enviar somente este bimestre".
+4. O botão "Enviar selecionados" encaminha apenas os bimestres marcados.
+5. Os bimestres não selecionados mantêm o status atual. A aprovação continua individual por bimestre.
+6. Salvar rascunhos sem alterar os dados de um bimestre não rebaixa o status de enviado/devolvido. Quando há edição efetiva, somente aquele bimestre volta a rascunho.
+
+Arquivos alterados
+- monitoramento_diario/views.py
+- monitoramento_diario/templates/monitoramento_diario/planejamento_aulas_professor.html
+
+Compatibilidade
+- Não foi criada migração.
+- Não foram removidos campos, registros, atribuições ou históricos.
+- A carga semanal e as metas já existentes foram mantidas.
+
+Aplicação
+- Fazer backup antes de atualizar.
+- Substituir os dois arquivos pelos correspondentes da versão.
+- Executar os testes/checks do projeto no ambiente com as variáveis de ambiente já configuradas.
+- Publicar e entrar com uma conta de professor para conferir os quatro cartões.
+- Testar envio de apenas um bimestre e confirmar na coordenação que os outros três não mudaram.
+
+Validação realizada nesta preparação
+- views.py passou na compilação sintática do Python.
+- O ZIP completo foi preservado e atualizado.
+- Não foi possível executar testes funcionais no Railway nem validar uma sessão real de professor nesta preparação.

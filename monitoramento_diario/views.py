@@ -1637,11 +1637,20 @@ def planejamento_aulas_professor(request):
                     plan.aulas_semanais = semanal_oficial
                     plan.save(update_fields=['aulas_semanais', 'atualizado_em'])
 
+                acao = request.POST.get('acao') or ('enviar' if request.POST.get('enviar') else 'salvar')
+                selecionados = {
+                    int(valor) for valor in request.POST.getlist('enviar_bimestre')
+                    if str(valor).isdigit() and 1 <= int(valor) <= 4
+                }
                 registros_alterados = []
                 bimestres_enviados = []
                 for b in range(1, 5):
                     campo = f'b{b}'
                     if campo not in request.POST:
+                        continue
+                    # Ao enviar, somente os bimestres marcados pelo professor
+                    # entram na fila. Os demais mantêm integralmente seu status.
+                    if acao == 'enviar' and b not in selecionados:
                         continue
                     try:
                         valor = int(request.POST.get(campo) or 0)
@@ -1649,27 +1658,37 @@ def planejamento_aulas_professor(request):
                         raise ValueError(f'Informe um número válido de aulas no {b}º bimestre.')
                     if valor < 0:
                         raise ValueError('A quantidade de aulas lançadas não pode ser negativa.')
-                    reg, _ = RegistroAulasBimestre.objects.select_for_update().get_or_create(
+                    reg, criado = RegistroAulasBimestre.objects.select_for_update().get_or_create(
                         planejamento=plan, bimestre=b
                     )
                     if reg.status_conferencia == 'APROVADO':
-                        # A aprovação é imutável para o professor.
                         continue
-                    reg.aulas_lancadas = valor
-                    reg.justificativa = (request.POST.get(f'justificativa{b}') or '').strip()
-                    reg.status_conferencia = 'RASCUNHO'
-                    reg.save(update_fields=['aulas_lancadas', 'justificativa', 'status_conferencia', 'atualizado_em'])
-                    registros_alterados.append(reg)
-                    bimestres_enviados.append(b)
+                    justificativa = (request.POST.get(f'justificativa{b}') or '').strip()
+                    alterado = criado or reg.aulas_lancadas != valor or reg.justificativa != justificativa
+                    if alterado:
+                        reg.aulas_lancadas = valor
+                        reg.justificativa = justificativa
+                        # Uma edição posterior a envio/devolução retorna somente
+                        # este bimestre para rascunho; os demais não são afetados.
+                        if acao == 'salvar':
+                            reg.status_conferencia = 'RASCUNHO'
+                        reg.save(update_fields=['aulas_lancadas', 'justificativa', 'status_conferencia', 'atualizado_em'])
+                        registros_alterados.append(reg)
+                    if acao == 'enviar':
+                        reg.status_conferencia = 'ENVIADO'
+                        reg.save(update_fields=['status_conferencia', 'atualizado_em'])
+                        bimestres_enviados.append(b)
 
-                acao = request.POST.get('acao') or ('enviar' if request.POST.get('enviar') else 'salvar')
                 if acao == 'enviar':
-                    # O modelo desta versão não possui enviado_em; atualizar somente
-                    # campos reais evita FieldError no clique de envio.
-                    plan.bimestres.exclude(status_conferencia='APROVADO').update(status_conferencia='ENVIADO')
-                    messages.success(request, 'Lançamentos enviados à coordenação para conferência.')
+                    if not selecionados:
+                        messages.error(request, 'Marque pelo menos um bimestre para enviar à coordenação.')
+                    elif not bimestres_enviados:
+                        messages.warning(request, 'Nenhum dos bimestres selecionados pôde ser enviado. Verifique se já estão aprovados.')
+                    else:
+                        lista = ', '.join(f'{b}º' for b in bimestres_enviados)
+                        messages.success(request, f'{lista} bimestre(s) enviado(s) à coordenação. Os demais permaneceram com seus status atuais.')
                 else:
-                    messages.success(request, 'Lançamentos salvos como rascunho.')
+                    messages.success(request, 'Rascunhos salvos. Os bimestres enviados ou aprovados sem alterações mantiveram seus status.')
         except ValueError as exc:
             messages.error(request, str(exc))
         return redirect(f'{request.path}?ano={ano}')

@@ -1,0 +1,25 @@
+GerEdu R60.42 — Identificação visual dos bimestres no lançamento do professor
+
+Base: pacote completo R60.41.
+
+AJUSTES
+- Cada bimestre agora tem uma cor própria e discreta: 1º azul, 2º verde, 3º laranja e 4º roxo.
+- A legenda identifica as cores para reduzir confusão durante o preenchimento.
+- O cabeçalho de cada turma/disciplina ganhou destaque visual, mantendo as informações e os controles existentes.
+- Os cartões têm realce leve ao passar o mouse, sem alterar o fluxo de lançamento.
+- Foram preservados os campos, nomes POST, regras de aprovação, cálculo de carga semanal, status e dados existentes.
+
+ARQUIVO ALTERADO
+- monitoramento_diario/templates/monitoramento_diario/planejamento_aulas_professor.html
+
+MIGRAÇÕES
+Nenhuma migration.
+
+APLICAÇÃO
+1. Faça backup do projeto e do banco.
+2. Substitua o template pelo arquivo do pacote PATCH, respeitando o caminho.
+3. Limpe o cache de arquivos estáticos/navegador se necessário e publique no Railway.
+
+VALIDAÇÃO
+- Conferência estrutural do template e preservação dos campos do formulário realizada.
+- Não foi executado teste de navegador, teste Django/PostgreSQL ou validação no Railway neste ambiente.
