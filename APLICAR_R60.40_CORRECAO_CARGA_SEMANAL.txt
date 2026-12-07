@@ -1,0 +1,32 @@
+GEREDU R60.40 — CORREÇÃO DA CARGA SEMANAL DE AULAS
+
+Problema corrigido
+- O cadastro de disciplinas por turma e o lançamento do professor limitavam
+  aulas_semanais a 1..6, embora esse campo represente a quantidade TOTAL
+  de aulas daquela disciplina por semana na turma.
+- A validação bloqueava cargas semanais legítimas (por exemplo, 7, 8 ou mais).
+
+Alterações
+- Limite ampliado para 1..40 aulas semanais nas atribuições e planejamentos.
+- A validação do servidor foi atualizada nos três pontos de gravação.
+- A interação de arrastar disciplina para a turma agora aceita 1..40.
+- As escolhas do modelo Django foram atualizadas.
+- Cálculos existentes foram preservados: semanal x 10 por bimestre e
+  semanal x 40 por ano letivo.
+- Não altera lançamentos já registrados, aprovações, devoluções ou histórico.
+
+APLICAÇÃO
+1. Faça backup do banco e do projeto atual.
+2. Substitua os arquivos do projeto pela versão R60.40 ou aplique o patch.
+3. Execute:
+   python manage.py migrate
+   python manage.py check
+4. Teste uma disciplina com 8 aulas semanais e outra com 10.
+5. Confirme que o espelho mostra 80/100 aulas por bimestre e
+   320/400 aulas no ano, respectivamente.
+
+Observação
+- O limite superior de 40 é uma proteção ampla para a carga semanal total.
+  Se a rede tiver uma matriz que exija um teto institucional diferente,
+  ajuste esse teto antes de publicar.
+- Não foi possível executar testes Django/PostgreSQL neste ambiente.

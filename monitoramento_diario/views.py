@@ -1581,8 +1581,8 @@ def planejamento_aulas_professor(request):
             turma = (request.POST.get('turma') or '').strip()
             componente = (request.POST.get('componente') or '').strip()
             semanal = int(request.POST.get('aulas_semanais') or 0)
-            if not turma or not componente or semanal not in range(1, 7):
-                raise ValueError('Preencha turma, disciplina e aulas semanais (1 a 6).')
+            if not turma or not componente or semanal not in range(1, 41):
+                raise ValueError('Preencha turma, disciplina e aulas semanais (1 a 40).')
             plan, created = PlanejamentoAulasProfessor.objects.get_or_create(
                 professor=professor, ano=ano, turma=turma, componente=componente,
                 defaults={'aulas_semanais': semanal}
@@ -1706,8 +1706,8 @@ def atribuicoes_disciplinas(request):
                 semanal = int(request.POST.get('aulas_semanais') or 0)
             except (TypeError, ValueError):
                 semanal = 0
-            if semanal not in range(1, 7):
-                messages.error(request, 'Informe de 1 a 6 aulas semanais.')
+            if semanal not in range(1, 41):
+                messages.error(request, 'Informe de 1 a 40 aulas semanais.')
             elif turma.etapa in ('EF', 'EM') and turma.etapa not in (disciplina.etapas or []):
                 messages.error(request, 'Esta disciplina não está habilitada para a etapa da turma.')
             else:
@@ -1788,8 +1788,8 @@ def atribuicoes_disciplinas(request):
         except (TypeError, ValueError):
             semanal = 0
         turmas_validas = list(Turma.objects.filter(pk__in=turma_ids))
-        if not turmas_validas or semanal not in range(1, 7):
-            messages.error(request, 'Selecione ao menos uma turma e informe de 1 a 6 aulas semanais.')
+        if not turmas_validas or semanal not in range(1, 41):
+            messages.error(request, 'Selecione ao menos uma turma e informe de 1 a 40 aulas semanais.')
         elif any(t.etapa in ('EF', 'EM') and t.etapa not in (disciplina.etapas or []) for t in turmas_validas):
             messages.error(request, 'A disciplina não está habilitada para a etapa de uma ou mais turmas.')
         else:
