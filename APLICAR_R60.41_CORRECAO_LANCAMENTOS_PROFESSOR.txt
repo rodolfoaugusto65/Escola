@@ -1,0 +1,46 @@
+GerEdu R60.41 — Correção do lançamento de aulas pelo professor
+
+Base: GerEdu R60.40.
+
+PROBLEMAS CORRIGIDOS
+1. O formulário de lançamentos enviava apenas o ID do planejamento e os valores dos bimestres, mas a view exigia também turma, disciplina e aulas_semanais. Isso fazia a validação rejeitar o lançamento mesmo quando a atribuição já estava cadastrada.
+2. A view tentava gravar/atualizar o campo enviado_em, que não existe no modelo RegistroAulasBimestre desta versão. O clique em “Enviar para conferência” podia gerar FieldError.
+3. O botão de envio enviava name="enviar", enquanto a view verificava acao="enviar". Assim, o pedido era interpretado como rascunho.
+
+COMPORTAMENTO NOVO
+- O professor envia somente o ID da atribuição/planejamento e os valores dos quatro bimestres.
+- Turma, disciplina e aulas semanais são obtidas da atribuição oficial ativa cadastrada pela coordenação.
+- A carga semanal nunca é confiada ao valor do navegador; é sincronizada a partir de AtribuicaoDisciplinaTurma.
+- O professor visualiza apenas atribuições ativas vinculadas a ele. Planejamentos antigos não são apagados; ficam preservados no banco.
+- Salvar rascunho grava os valores sem enviar.
+- Enviar para conferência altera o status dos registros para ENVIADO, usando somente campos existentes no modelo.
+- Bimestres aprovados permanecem bloqueados para edição do professor.
+
+ARQUIVOS ALTERADOS
+- monitoramento_diario/views.py
+- monitoramento_diario/templates/monitoramento_diario/planejamento_aulas_professor.html
+
+MIGRAÇÕES
+Nenhuma migration nova. A migration 0044 (ampliação de 1 a 40 aulas semanais) já pertence à base R60.40 e deve continuar aplicada normalmente.
+
+APLICAÇÃO
+1. Faça backup do banco e do projeto atual.
+2. Substitua os dois arquivos pelos correspondentes deste pacote, mantendo o restante do projeto.
+3. Execute:
+   python manage.py check
+   python manage.py test monitoramento_diario
+4. Publique no Railway após os testes locais.
+
+TESTE FUNCIONAL OBRIGATÓRIO
+1. Entre com um usuário professor que tenha atribuições ativas.
+2. Abra “Meus lançamentos e conferências”.
+3. Confira se a carga semanal de cada disciplina corresponde exatamente à aba de atribuições.
+4. Informe valores em um ou mais bimestres e clique “Salvar rascunho”. Reabra a tela e confirme a persistência.
+5. Clique “Enviar para conferência” e confirme que os registros aparecem no painel da coordenação como “Enviado para conferência”.
+6. Teste uma disciplina com 2 aulas semanais e outra com 6 ou mais, confirmando que a previsão usa aulas semanais × 10 por bimestre e × 40 por ano.
+
+VALIDAÇÃO DESTA ENTREGA
+- Compilação sintática de views.py: realizada.
+- Conferência do formulário e dos nomes POST: realizada.
+- Conferência de campos usados no modelo RegistroAulasBimestre: realizada.
+- Testes Django/PostgreSQL/Railway: não executados neste ambiente.

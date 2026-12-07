@@ -1566,7 +1566,12 @@ def exportar_monitoramento_csv(request):
 
 @login_required
 def planejamento_aulas_professor(request):
-    """Área do professor: lançamentos rápidos e acompanhamento da conferência."""
+    """Área do professor: lança somente nas atribuições oficiais da coordenação.
+
+    A carga semanal é sempre obtida de AtribuicaoDisciplinaTurma. O formulário
+    não precisa reenviar turma, disciplina ou aulas_semanais: envia apenas o ID
+    do planejamento e os valores dos bimestres.
+    """
     if request.user.perfil != 'MONITORAMENTO':
         if coordenacao(request.user):
             return redirect('monitoramento_diario:painel_aulas_coord')
@@ -1574,52 +1579,106 @@ def planejamento_aulas_professor(request):
     professor = getattr(request.user, 'monitoramento_professor', None)
     if not professor:
         return render(request, 'monitoramento_diario/sem_vinculo.html')
-    ano = int(request.GET.get('ano') or timezone.localdate().year)
+    try:
+        ano = int(request.GET.get('ano') or timezone.localdate().year)
+    except (TypeError, ValueError):
+        ano = timezone.localdate().year
+
+    # Atribuição oficial é a fonte de verdade para turma, disciplina e carga semanal.
+    atribuicoes = list(AtribuicaoDisciplinaTurma.objects.filter(
+        professor=professor, ativa=True, turma__ano_letivo=ano
+    ).select_related('turma').order_by('turma__ano_escolar', 'turma__nome', 'componente'))
+    chaves_ativas = set()
+    planos_existentes = {
+        (p.turma, p.componente): p
+        for p in PlanejamentoAulasProfessor.objects.filter(professor=professor, ano=ano)
+    }
+    criar = []
+    atualizar = []
+    for atribuicao in atribuicoes:
+        turma_nome = str(atribuicao.turma)
+        chave = (turma_nome, atribuicao.componente)
+        chaves_ativas.add(chave)
+        plano = planos_existentes.get(chave)
+        if plano is None:
+            criar.append(PlanejamentoAulasProfessor(
+                professor=professor, ano=ano, turma=turma_nome,
+                componente=atribuicao.componente,
+                aulas_semanais=atribuicao.aulas_semanais,
+            ))
+        elif plano.aulas_semanais != atribuicao.aulas_semanais:
+            plano.aulas_semanais = atribuicao.aulas_semanais
+            plano.atualizado_em = timezone.now()
+            atualizar.append(plano)
+    if criar:
+        PlanejamentoAulasProfessor.objects.bulk_create(criar, ignore_conflicts=True, batch_size=300)
+    if atualizar:
+        PlanejamentoAulasProfessor.objects.bulk_update(atualizar, ['aulas_semanais', 'atualizado_em'], batch_size=300)
 
     if request.method == 'POST':
         try:
-            turma = (request.POST.get('turma') or '').strip()
-            componente = (request.POST.get('componente') or '').strip()
-            semanal = int(request.POST.get('aulas_semanais') or 0)
-            if not turma or not componente or semanal not in range(1, 41):
-                raise ValueError('Preencha turma, disciplina e aulas semanais (1 a 40).')
-            plan, created = PlanejamentoAulasProfessor.objects.get_or_create(
-                professor=professor, ano=ano, turma=turma, componente=componente,
-                defaults={'aulas_semanais': semanal}
-            )
-            if not created and request.POST.get('planejamento'):
-                plan.aulas_semanais = semanal
-                plan.save(update_fields=['aulas_semanais', 'atualizado_em'])
+            planejamento_id = request.POST.get('planejamento')
+            if not planejamento_id:
+                raise ValueError('Não foi identificada a atribuição que será lançada. Atualize a página e tente novamente.')
+            with transaction.atomic():
+                plan = get_object_or_404(
+                    PlanejamentoAulasProfessor.objects.select_for_update(),
+                    pk=planejamento_id, professor=professor, ano=ano,
+                )
+                chave = (plan.turma, plan.componente)
+                atribuicao = next((a for a in atribuicoes
+                    if (str(a.turma), a.componente) == chave), None)
+                if atribuicao is None:
+                    raise ValueError('Esta turma/disciplina não possui atribuição ativa para você. Solicite a conferência à coordenação.')
 
-            for b in range(1, 5):
-                if f'b{b}' not in request.POST:
-                    continue
-                reg, _ = RegistroAulasBimestre.objects.get_or_create(planejamento=plan, bimestre=b)
-                if reg.status_conferencia == 'APROVADO':
-                    messages.error(request, f'O {b}º bimestre já foi confirmado. Solicite reabertura à coordenação.')
-                    continue
-                val = int(request.POST.get(f'b{b}') or 0)
-                if val < 0:
-                    raise ValueError('A quantidade de aulas não pode ser negativa.')
-                reg.aulas_lancadas = val
-                reg.justificativa = (request.POST.get(f'justificativa{b}') or '').strip()
-                reg.status_conferencia = 'RASCUNHO'
-                reg.enviado_em = None
-                reg.save()
+                # Não aceitar carga horária enviada pelo navegador: usar o valor oficial.
+                semanal_oficial = int(atribuicao.aulas_semanais)
+                if plan.aulas_semanais != semanal_oficial:
+                    plan.aulas_semanais = semanal_oficial
+                    plan.save(update_fields=['aulas_semanais', 'atualizado_em'])
 
-            if request.POST.get('acao') == 'enviar':
-                regs = plan.bimestres.exclude(status_conferencia='APROVADO')
-                regs.update(status_conferencia='ENVIADO', enviado_em=timezone.now())
-                messages.success(request, 'Lançamentos enviados à coordenação para conferência.')
-            else:
-                messages.success(request, 'Lançamentos salvos como rascunho.')
-        except (ValueError, TypeError) as exc:
+                registros_alterados = []
+                bimestres_enviados = []
+                for b in range(1, 5):
+                    campo = f'b{b}'
+                    if campo not in request.POST:
+                        continue
+                    try:
+                        valor = int(request.POST.get(campo) or 0)
+                    except (TypeError, ValueError):
+                        raise ValueError(f'Informe um número válido de aulas no {b}º bimestre.')
+                    if valor < 0:
+                        raise ValueError('A quantidade de aulas lançadas não pode ser negativa.')
+                    reg, _ = RegistroAulasBimestre.objects.select_for_update().get_or_create(
+                        planejamento=plan, bimestre=b
+                    )
+                    if reg.status_conferencia == 'APROVADO':
+                        # A aprovação é imutável para o professor.
+                        continue
+                    reg.aulas_lancadas = valor
+                    reg.justificativa = (request.POST.get(f'justificativa{b}') or '').strip()
+                    reg.status_conferencia = 'RASCUNHO'
+                    reg.save(update_fields=['aulas_lancadas', 'justificativa', 'status_conferencia', 'atualizado_em'])
+                    registros_alterados.append(reg)
+                    bimestres_enviados.append(b)
+
+                acao = request.POST.get('acao') or ('enviar' if request.POST.get('enviar') else 'salvar')
+                if acao == 'enviar':
+                    # O modelo desta versão não possui enviado_em; atualizar somente
+                    # campos reais evita FieldError no clique de envio.
+                    plan.bimestres.exclude(status_conferencia='APROVADO').update(status_conferencia='ENVIADO')
+                    messages.success(request, 'Lançamentos enviados à coordenação para conferência.')
+                else:
+                    messages.success(request, 'Lançamentos salvos como rascunho.')
+        except ValueError as exc:
             messages.error(request, str(exc))
         return redirect(f'{request.path}?ano={ano}')
 
     planos = list(PlanejamentoAulasProfessor.objects.filter(
         professor=professor, ano=ano
-    ).prefetch_related('bimestres'))
+    ).prefetch_related('bimestres').order_by('turma', 'componente'))
+    # Não exibir planejamentos órfãos/inativos no formulário, mas preservar seus dados.
+    planos = [p for p in planos if (p.turma, p.componente) in chaves_ativas]
     total_previstas = total_lancadas = total_confirmadas = 0
     aguardando = devolvidos = 0
     alertas_turmas = {}
