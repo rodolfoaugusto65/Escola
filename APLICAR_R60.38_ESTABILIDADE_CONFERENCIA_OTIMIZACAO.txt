@@ -1,0 +1,25 @@
+GEREDU R60.38 — ESTABILIDADE, CONFERÊNCIA E OTIMIZAÇÃO
+
+BASE
+Atualização aplicada sobre o projeto completo R60.37 enviado pelo usuário.
+
+ALTERAÇÕES
+1. Conferência da coordenação: sincronização dos planejamentos em lote (bulk_create/bulk_update), removendo update_or_create individual por atribuição a cada abertura.
+2. Consulta da conferência: carrega planos com select_related/prefetch_related e filtra pelas atribuições oficiais ativas do ano selecionado. Todas as atribuições ativas continuam visíveis mesmo sem lançamento.
+3. Conferência única: o endereço legado /conferencia-ano/ redireciona funcionalmente para a conferência oficial por professor; links de menu e painéis foram apontados para a tela oficial. Não foram apagados modelos nem registros históricos.
+4. Relatório de professores: nova exportação CSV com vínculos ativos, professor/matrícula/e-mail cadastrado, turma/disciplina, carga prevista, lançamentos, aprovados, aguardando, devolvidos e percentuais.
+5. Perfil do professor: exibe foto do pré-cadastro aprovado e permite enviar outra imagem JPG/PNG/WEBP até 5 MB. Não há opção para remover foto.
+6. Login: exibe mensagens do Django no próprio formulário para apresentar CPF/senha incorretos em vez de falha silenciosa.
+
+CUIDADOS
+- Nenhum dado foi apagado.
+- Nenhuma migration foi criada.
+- A foto nova substitui a foto anterior somente após envio explícito.
+- A otimização reduz consultas repetitivas; a velocidade final depende também do banco, região e plano Railway.
+
+VALIDAÇÃO
+Executar no ambiente do projeto: python manage.py check; python manage.py test monitoramento_diario; python manage.py test usuarios. Depois validar em homologação com uma atribuição sem lançamento e outra com bimestres aprovados/devolvidos.
+- Não foi possível executar testes Django/PostgreSQL/Railway neste ambiente; portanto não se declara validação integrada.
+
+PUBLICAÇÃO
+Fazer backup do banco e do projeto; substituir pelo projeto desta versão; executar os comandos de validação antes de promover para produção.

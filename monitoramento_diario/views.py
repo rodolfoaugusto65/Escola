@@ -233,6 +233,21 @@ def meu_painel(request):
     registros=RegistroAtribuicaoMonitoramento.objects.filter(importacao=batch,professor=professor) if batch else RegistroAtribuicaoMonitoramento.objects.none()
     inconsistencias=[(r, r.inconsistencias) for r in registros if r.inconsistencias]
     cadastro_vinculado=PreCadastroProfessor.objects.filter(professor=professor,status='APROVADO').order_by('-analisado_em','-criado_em').first()
+    if request.method == 'POST' and request.POST.get('acao') == 'atualizar_foto':
+        arquivo = request.FILES.get('foto')
+        if not cadastro_vinculado:
+            messages.error(request, 'O vínculo do seu pré-cadastro ainda não está disponível. Solicite apoio à coordenação.')
+        elif not arquivo:
+            messages.error(request, 'Selecione uma imagem antes de enviar.')
+        elif arquivo.size > 5 * 1024 * 1024:
+            messages.error(request, 'A imagem deve ter no máximo 5 MB.')
+        elif arquivo.content_type not in ('image/jpeg', 'image/png', 'image/webp'):
+            messages.error(request, 'Envie uma imagem JPG, PNG ou WEBP.')
+        else:
+            cadastro_vinculado.foto = arquivo
+            cadastro_vinculado.save(update_fields=['foto'])
+            messages.success(request, 'Foto do perfil atualizada. A foto anterior foi substituída.')
+        return redirect('monitoramento_diario:meu_painel')
     matricula_cadastro=(cadastro_vinculado.matricula or '').strip() if cadastro_vinculado else ''
     matricula_importacao=(professor.matricula or '').strip()
     matricula_divergente=bool(cadastro_vinculado and matricula_importacao and matricula_cadastro and matricula_cadastro != matricula_importacao)
@@ -240,9 +255,10 @@ def meu_painel(request):
     NotaProfessor.objects.filter(professor=professor,lida_em__isnull=True).update(lida_em=timezone.now())
     alertas_campos_qs=AlertaCampoDiario.objects.filter(professor=professor).order_by('-importado_em')
     alertas_campos_nao_lidos=alertas_campos_qs.filter(lida_em__isnull=True).count()
+    # Agrega os totais no banco sem carregar todos os alertas para a memória.
     alertas_nivel={'URGENTE':0,'ATENCAO':0,'INFO':0}
-    for alerta in alertas_campos_qs:
-        alertas_nivel[alerta.nivel]=alertas_nivel.get(alerta.nivel,0)+1
+    for item in alertas_campos_qs.values('nivel').annotate(total=Count('id')):
+        alertas_nivel[item['nivel']]=item['total']
     flags_resumo={}
     for registro,flags in inconsistencias:
         for flag in flags:
@@ -273,7 +289,7 @@ def meu_painel(request):
     aulas_confirmadas_ano=sum(sum(r.aulas_lancadas for r in p.bimestres.all() if r.status_conferencia=='APROVADO') for p in planos_aulas)
     pendencias_conferencia=sum(1 for p in planos_aulas for r in p.bimestres.all() if r.status_conferencia in ('ENVIADO','AJUSTE'))
     return render(request,'monitoramento_diario/meu_painel.html',{
-        'professor':professor,'registros':registros,'inconsistencias':inconsistencias,'batch':batch,
+        'professor':professor,'cadastro_vinculado':cadastro_vinculado,'registros':registros,'inconsistencias':inconsistencias,'batch':batch,
         'importacao_csv_atual':importacao_csv_atual,'total_alertas_csv':total_alertas_csv,
         'sem_registros_monitoramento':sem_registros_monitoramento,'sem_alertas_csv':sem_alertas_csv,
         'total_registros':total,'vigentes':vigentes_count,'sem_lancamento':sem_lancamento,
@@ -1961,16 +1977,35 @@ def painel_aulas_coord(request):
         ativa=True, professor__isnull=False, turma__ano_letivo=ano
     ).select_related('professor', 'turma').order_by(
         'professor__nome', 'turma__ano_escolar', 'turma__nome', 'componente'))
-    with transaction.atomic():
-        for a in atribuicoes.iterator():
-            PlanejamentoAulasProfessor.objects.update_or_create(
-                professor=a.professor, ano=ano, turma=str(a.turma), componente=a.componente,
-                defaults={'aulas_semanais': a.aulas_semanais})
-    planos = list(PlanejamentoAulasProfessor.objects.filter(
-        ano=ano, professor__atribuicoes_componentes__ativa=True,
-        professor__atribuicoes_componentes__turma__ano_letivo=ano
-    ).select_related('professor').prefetch_related('bimestres').distinct().order_by(
-        'professor__nome', 'turma', 'componente'))
+    # Sincronização em lote: evita um UPDATE/SELECT por atribuição a cada
+    # abertura da tela (principal causa de carregamento prolongado).
+    atribuicoes_lista = list(atribuicoes)
+    planos_existentes = {
+        (p.professor_id, p.turma, p.componente): p
+        for p in PlanejamentoAulasProfessor.objects.filter(ano=ano)
+    }
+    novos_planos = []
+    planos_alterados = []
+    for a in atribuicoes_lista:
+        chave = (a.professor_id, str(a.turma), a.componente)
+        atual = planos_existentes.get(chave)
+        if atual is None:
+            novos_planos.append(PlanejamentoAulasProfessor(
+                professor_id=a.professor_id, ano=ano, turma=str(a.turma),
+                componente=a.componente, aulas_semanais=a.aulas_semanais))
+        elif atual.aulas_semanais != a.aulas_semanais:
+            atual.aulas_semanais = a.aulas_semanais
+            atual.atualizado_em = timezone.now()
+            planos_alterados.append(atual)
+    if novos_planos:
+        PlanejamentoAulasProfessor.objects.bulk_create(novos_planos, ignore_conflicts=True, batch_size=500)
+    if planos_alterados:
+        PlanejamentoAulasProfessor.objects.bulk_update(planos_alterados, ['aulas_semanais', 'atualizado_em'], batch_size=500)
+    chaves_ativas = {(a.professor_id, str(a.turma), a.componente) for a in atribuicoes_lista}
+    planos = list(PlanejamentoAulasProfessor.objects.filter(ano=ano)
+        .select_related('professor').prefetch_related('bimestres')
+        .order_by('professor__nome', 'turma', 'componente'))
+    planos = [p for p in planos if (p.professor_id, p.turma, p.componente) in chaves_ativas]
     grupos = {}
     turmas = {}
     total_prev = total_lanc = total_confirmadas = total_enviados = total_ajustes = 0
@@ -2047,6 +2082,41 @@ def painel_aulas_coord(request):
         'total_sem_envio': sum(g['sem_envio'] for g in professores),
         'total_ajustes': total_ajustes, 'total_enviados': total_enviados,
     })
+
+
+@login_required
+def relatorio_professores_aulas(request):
+    """Relatório operacional de vínculos e situação dos lançamentos por professor."""
+    if not coordenacao(request.user):
+        return HttpResponseForbidden('Acesso restrito à coordenação.')
+    import csv
+    from django.http import HttpResponse
+    ano = int(request.GET.get('ano') or timezone.localdate().year)
+    atribuicoes = list(AtribuicaoDisciplinaTurma.objects.filter(
+        ativa=True, professor__isnull=False, turma__ano_letivo=ano
+    ).select_related('professor', 'turma').order_by('professor__nome', 'turma__nome', 'componente'))
+    planos = PlanejamentoAulasProfessor.objects.filter(ano=ano).select_related('professor').prefetch_related('bimestres')
+    por_chave = {(p.professor_id, p.turma, p.componente): p for p in planos}
+    cadastros = {}
+    for cadastro in PreCadastroProfessor.objects.filter(status='APROVADO', professor_id__in={a.professor_id for a in atribuicoes}).order_by('-analisado_em'):
+        cadastros.setdefault(cadastro.professor_id, cadastro)
+    response = HttpResponse(content_type='text/csv; charset=utf-8-sig')
+    response['Content-Disposition'] = f'attachment; filename="geredu_professores_diarios_{ano}.csv"'
+    writer = csv.writer(response, delimiter=';')
+    writer.writerow(['Ano','Professor','Matrícula','E-mail cadastrado','Vínculo ativo','Turma','Disciplina','Aulas semanais','Previstas no ano','Lançadas','Confirmadas','Aguardando conferência','Devolvidas para ajuste','Bimestres sem envio','Percentual lançado','Percentual confirmado'])
+    for a in atribuicoes:
+        turma = str(a.turma)
+        p = por_chave.get((a.professor_id, turma, a.componente))
+        regs = list(p.bimestres.all()) if p else []
+        lancadas = sum(r.aulas_lancadas for r in regs)
+        confirmadas = sum(r.aulas_lancadas for r in regs if r.status_conferencia == 'APROVADO')
+        aguardando = sum(r.status_conferencia == 'ENVIADO' for r in regs)
+        ajustes = sum(r.status_conferencia == 'AJUSTE' for r in regs)
+        sem_envio = max(0, 4-len(regs)) + sum(r.status_conferencia == 'RASCUNHO' for r in regs)
+        previstas = a.aulas_semanais * 40
+        cadastro = cadastros.get(a.professor_id)
+        writer.writerow([ano,a.professor.nome,a.professor.matricula or '',cadastro.email if cadastro else '', 'Ativo',turma,a.componente,a.aulas_semanais,previstas,lancadas,confirmadas,aguardando,ajustes,sem_envio,round(lancadas*100/previstas,1) if previstas else 0,round(confirmadas*100/previstas,1) if previstas else 0])
+    return response
 
 
 @login_required

@@ -1,0 +1,1 @@
+R60.38 — Otimização de conferência, relatório por professor, foto de perfil sem remoção e feedback explícito no login. Sem remoção de módulos, dados ou histórico; sem migrations.
