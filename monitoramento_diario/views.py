@@ -726,7 +726,9 @@ def professor_detalhe(request, pk):
             detalhes.append((flag,acompanhamento))
         total_alertas+=len(detalhes)
         itens.append((r,detalhes))
-    planos_professor = PlanejamentoAulasProfessor.objects.filter(professor=professor, ano=timezone.localdate().year).prefetch_related('bimestres').order_by('turma','componente')
+    ano_consulta = int(request.GET.get('ano') or timezone.localdate().year)
+    planos_professor = (PlanejamentoAulasProfessor.objects.filter(professor=professor, ano=ano_consulta)
+        .select_related('professor').prefetch_related('bimestres').order_by('turma','componente'))
     planejamento_detalhado = []
     totais_bimestres = {b: {'previstas': 0, 'lancadas': 0, 'enviados': 0, 'ajustes': 0, 'aprovados': 0, 'rascunhos': 0} for b in range(1,5)}
     for plano in planos_professor:
@@ -745,7 +747,7 @@ def professor_detalhe(request, pk):
             elif status == 'RASCUNHO': totais_bimestres[b]['rascunhos'] += 1
             blocos.append({'numero': b, 'previstas': previsto, 'lancadas': lancado, 'percentual': round(lancado * 100 / previsto, 1) if previsto else 0, 'status': status, 'registro': reg_bim})
         planejamento_detalhado.append({'plano': plano, 'bimestres': blocos, 'previstas_ano': plano.aulas_previstas_ano, 'lancadas_ano': plano.aulas_lancadas_ano, 'percentual_ano': plano.percentual_ano})
-    return render(request,'monitoramento_diario/professor_detalhe.html',{'professor':professor,'registros':registros,'itens':itens,'batch':batch,'modo_professor':request.user.perfil=='MONITORAMENTO','vigentes_count':registros.filter(atribuicao_vigente=True).count(),'sem_lancamento_count':registros.filter(teve_lancamento=False).count(),'vigentes_sem_lancamento_count':registros.filter(atribuicao_vigente=True,teve_lancamento=False).count(),'com_lancamento_count':registros.filter(teve_lancamento=True).count(),'percentual_lancamento':round(registros.filter(teve_lancamento=True).count()*100/registros.count()) if registros.count() else None,'total_alertas':total_alertas,'matricula_divergente':matricula_divergente,'matricula_nao_validada':matricula_nao_validada,'matricula_cadastro':matricula_cadastro,'score':score_consistencia(registros),'notas':NotaProfessor.objects.filter(professor=professor).select_related('enviada_por'),'importacao_csv_atual':importacao_csv_atual,'registros_csv_professor':registros_csv_professor,'alertas_csv_professor':alertas_csv_professor,'planejamento_detalhado':planejamento_detalhado,'totais_bimestres':totais_bimestres})
+    return render(request,'monitoramento_diario/professor_detalhe.html',{'professor':professor,'registros':registros,'itens':itens,'batch':batch,'modo_professor':request.user.perfil=='MONITORAMENTO','vigentes_count':registros.filter(atribuicao_vigente=True).count(),'sem_lancamento_count':registros.filter(teve_lancamento=False).count(),'vigentes_sem_lancamento_count':registros.filter(atribuicao_vigente=True,teve_lancamento=False).count(),'com_lancamento_count':registros.filter(teve_lancamento=True).count(),'percentual_lancamento':round(registros.filter(teve_lancamento=True).count()*100/registros.count()) if registros.count() else None,'total_alertas':total_alertas,'matricula_divergente':matricula_divergente,'matricula_nao_validada':matricula_nao_validada,'matricula_cadastro':matricula_cadastro,'score':score_consistencia(registros),'notas':NotaProfessor.objects.filter(professor=professor).select_related('enviada_por'),'importacao_csv_atual':importacao_csv_atual,'registros_csv_professor':registros_csv_professor,'alertas_csv_professor':alertas_csv_professor,'planejamento_detalhado':planejamento_detalhado,'totais_bimestres':totais_bimestres,'ano_consulta':ano_consulta})
 
 @login_required
 def importar(request):

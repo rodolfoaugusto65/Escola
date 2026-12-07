@@ -1,0 +1,39 @@
+GEREDU R60.39 — CONFERÊNCIA INDIVIDUAL E LIMPEZA DE ACESSOS
+
+Base: GerEdu_R60.38_ESTABILIDADE_OTIMIZACAO_COMPLETO.zip
+
+CORREÇÕES
+1. Na tela de Conferência de lançamentos, o nome do professor agora abre a ficha individual existente (professor_detalhe), com o ano letivo selecionado preservado na URL.
+2. A ficha individual consulta o planejamento do ano selecionado, em vez de fixar sempre o ano corrente.
+3. Adicionado atalho para voltar à conferência geral a partir da ficha individual.
+4. Removido o link duplicado de Conferência de lançamentos na barra lateral.
+5. Removido o segundo botão redundante que abria a mesma tela na dashboard operacional.
+6. Mantido o botão principal para abrir a conferência dos professores.
+
+PRESERVAÇÃO
+- Nenhum model foi removido ou alterado.
+- Nenhuma migration foi criada.
+- Nenhum dado, histórico, aprovação ou atribuição foi apagado.
+- Rotas antigas foram preservadas para compatibilidade.
+- As otimizações de consultas da R60.38 permanecem na base.
+
+ARQUIVOS ALTERADOS
+- monitoramento_diario/views.py
+- monitoramento_diario/templates/monitoramento_diario/painel_aulas_coord.html
+- monitoramento_diario/templates/monitoramento_diario/professor_detalhe.html
+- monitoramento_diario/templates/monitoramento_diario/dashboard_operacional.html
+- core/templates/core/base.html
+
+VALIDAÇÃO EXECUTADA
+- python -m py_compile monitoramento_diario/views.py: OK.
+- Verificação estática dos links: uma entrada de conferência na barra lateral e um botão para a tela na dashboard operacional.
+- Não foi possível executar Django check, testes integrados ou teste com PostgreSQL/Railway neste ambiente. Faça homologação antes do deploy.
+
+APLICAÇÃO
+1. Faça backup do banco PostgreSQL e do código atual.
+2. Extraia o projeto completo ou aplique o patch mantendo os caminhos relativos.
+3. Execute: python manage.py check
+4. Execute: python manage.py test monitoramento_diario
+5. Confirme com uma conta de coordenação: abra Monitoramento > Conferência de lançamentos, clique no nome de um professor e confira as turmas, disciplinas e bimestres.
+6. Confirme que a barra lateral e a dashboard operacional exibem apenas um acesso principal à conferência.
+7. Publique no Railway somente após os testes locais/homologação.
