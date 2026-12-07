@@ -10,6 +10,20 @@
     <div class="tp-badge">{% if batch %}Dados atualizados em {{ batch.importado_em|date:'d/m/Y H:i' }}{% else %}Aguardando atualização da coordenação{% endif %}</div>
   </header>
   <div class="mb-3 d-flex justify-content-end"><a class="btn btn-outline-primary" href="{% url 'monitoramento_diario:atualizar_atuacao' %}">Conferir / atualizar disciplinas e turmas</a></div>
+  <section class="tp-section">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <div><h2>📚 Lançamentos e conferências dos diários</h2><p class="tp-muted mb-0">Atalho para registrar aulas, enviar para conferência e acompanhar os retornos.</p></div>
+      <a class="btn btn-primary" href="{% url 'monitoramento_diario:planejamento_aulas_professor' %}">Acessar lançamentos →</a>
+    </div>
+    <div class="tp-grid mt-3" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">
+      <div class="tp-metric"><small>Previstas no ano</small><strong>{{ aulas_previstas_ano }}</strong><span>Conforme atribuições</span></div>
+      <div class="tp-metric"><small>Lançadas</small><strong>{{ aulas_lancadas_ano }}</strong><span>{{ percentual_aulas_lancadas }}% do previsto</span></div>
+      <div class="tp-metric"><small>Confirmadas</small><strong class="text-success">{{ aulas_confirmadas_ano }}</strong><span>{{ percentual_aulas_confirmadas }}% do previsto</span></div>
+      <div class="tp-metric"><small>Aguardando / ajustes</small><strong class="text-warning">{{ pendencias_conferencia }}</strong><span>Precisam de acompanhamento</span></div>
+    </div>
+    <div class="tp-progress"><span style="width:{% if percentual_aulas_lancadas > 100 %}100{% else %}{{ percentual_aulas_lancadas }}{% endif %}%"></span></div>
+    <small class="tp-muted">O percentual confirmado considera somente os registros aprovados pela coordenação.</small>
+  </section>
   {% if not professor.matricula %}<div class="alert alert-warning rounded-4"><strong>Matrícula funcional pendente.</strong> Solicite à coordenação a conferência do seu cadastro.</div>{% elif matricula_divergente or matricula_nao_validada %}<div class="alert alert-warning rounded-4"><strong>Precisamos conferir sua matrícula.</strong> {% if matricula_nao_validada %}O cadastro aprovado não contém matrícula, mas a importação informa {{ professor.matricula }}.{% else %}O cadastro informa {{ matricula_cadastro }} e a importação atual informa {{ professor.matricula }}.{% endif %} Entre em contato com a coordenação; não tente alterar esse dado por conta própria.</div>{% endif %}
   <section class="tp-grid" aria-label="Resumo do acompanhamento">
     <div class="tp-metric"><small>Turmas/componentes</small><strong>{{ total_registros }}</strong><span>Total de atribuições encontradas</span></div>

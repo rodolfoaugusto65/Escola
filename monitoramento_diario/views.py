@@ -257,6 +257,21 @@ def meu_painel(request):
     total_alertas_csv=linhas_csv_prof.count()
     sem_registros_monitoramento=bool(batch and total==0)
     sem_alertas_csv=bool(importacao_csv_atual and total_alertas_csv==0)
+    ano_atual=timezone.localdate().year
+    atribuicoes_aulas=AtribuicaoDisciplinaTurma.objects.filter(
+        professor=professor, ativa=True, turma__ano_letivo=ano_atual
+    ).select_related('turma')
+    for atribuicao in atribuicoes_aulas:
+        PlanejamentoAulasProfessor.objects.update_or_create(
+            professor=professor, ano=ano_atual, turma=str(atribuicao.turma),
+            componente=atribuicao.componente,
+            defaults={'aulas_semanais': atribuicao.aulas_semanais}
+        )
+    planos_aulas=list(PlanejamentoAulasProfessor.objects.filter(professor=professor,ano=ano_atual).prefetch_related('bimestres'))
+    aulas_previstas_ano=sum(p.aulas_previstas_ano for p in planos_aulas)
+    aulas_lancadas_ano=sum(p.aulas_lancadas_ano for p in planos_aulas)
+    aulas_confirmadas_ano=sum(sum(r.aulas_lancadas for r in p.bimestres.all() if r.status_conferencia=='APROVADO') for p in planos_aulas)
+    pendencias_conferencia=sum(1 for p in planos_aulas for r in p.bimestres.all() if r.status_conferencia in ('ENVIADO','AJUSTE'))
     return render(request,'monitoramento_diario/meu_painel.html',{
         'professor':professor,'registros':registros,'inconsistencias':inconsistencias,'batch':batch,
         'importacao_csv_atual':importacao_csv_atual,'total_alertas_csv':total_alertas_csv,
@@ -270,6 +285,10 @@ def meu_painel(request):
         'alertas_campos':alertas_campos_qs,'alertas_campos_nao_lidos':alertas_campos_nao_lidos,
         'alertas_nivel':alertas_nivel,'flags_resumo':sorted(flags_resumo.items(),key=lambda item:(-item[1],item[0])),
         'total_pontos_atencao':sum(len(flags) for _,flags in inconsistencias),
+        'aulas_previstas_ano':aulas_previstas_ano,'aulas_lancadas_ano':aulas_lancadas_ano,
+        'aulas_confirmadas_ano':aulas_confirmadas_ano,'pendencias_conferencia':pendencias_conferencia,
+        'percentual_aulas_lancadas':round(aulas_lancadas_ano*100/aulas_previstas_ano,1) if aulas_previstas_ano else 0,
+        'percentual_aulas_confirmadas':round(aulas_confirmadas_ano*100/aulas_previstas_ano,1) if aulas_previstas_ano else 0,
     })
 
 @login_required
@@ -1529,52 +1548,94 @@ def exportar_monitoramento_csv(request):
 
 @login_required
 def planejamento_aulas_professor(request):
-    """Tela do professor: somente atribuições cadastradas pela coordenação."""
-    if coordenacao(request.user):
-        return redirect('monitoramento_diario:painel_aulas_coord')
-    if request.user.perfil not in ('MONITORAMENTO', 'PROF'):
-        return HttpResponseForbidden('Acesso restrito ao professor.')
-    professor = professor_monitorado_usuario(request.user)
+    """Área do professor: lançamentos rápidos e acompanhamento da conferência."""
+    if request.user.perfil != 'MONITORAMENTO':
+        if coordenacao(request.user):
+            return redirect('monitoramento_diario:painel_aulas_coord')
+        return HttpResponseForbidden('Acesso restrito.')
+    professor = getattr(request.user, 'monitoramento_professor', None)
     if not professor:
         return render(request, 'monitoramento_diario/sem_vinculo.html')
-    ano = int(request.GET.get('ano') or timezone.now().year)
-    atribuicoes = AtribuicaoDisciplinaTurma.objects.filter(professor=professor, ativa=True, turma__ano_letivo=ano).select_related('turma')
-    planos = []
-    for atribuicao in atribuicoes:
-        plan, _ = PlanejamentoAulasProfessor.objects.get_or_create(
-            professor=professor, ano=ano, turma=str(atribuicao.turma), componente=atribuicao.componente,
-            defaults={'aulas_semanais': atribuicao.aulas_semanais})
-        if plan.aulas_semanais != atribuicao.aulas_semanais:
-            plan.aulas_semanais = atribuicao.aulas_semanais
-            plan.save(update_fields=['aulas_semanais', 'atualizado_em'])
-        planos.append(plan)
+    ano = int(request.GET.get('ano') or timezone.localdate().year)
+
     if request.method == 'POST':
-        plan = get_object_or_404(PlanejamentoAulasProfessor, pk=request.POST.get('planejamento'), professor=professor, ano=ano)
-        for b in range(1, 5):
-            if f'b{b}' in request.POST:
-                try:
-                    val = int(request.POST.get(f'b{b}') or 0)
-                    if val < 0: raise ValueError
-                except ValueError:
-                    messages.error(request, 'Informe uma quantidade válida e não negativa.')
-                    return redirect(f'{request.path}?ano={ano}')
+        try:
+            turma = (request.POST.get('turma') or '').strip()
+            componente = (request.POST.get('componente') or '').strip()
+            semanal = int(request.POST.get('aulas_semanais') or 0)
+            if not turma or not componente or semanal not in range(1, 7):
+                raise ValueError('Preencha turma, disciplina e aulas semanais (1 a 6).')
+            plan, created = PlanejamentoAulasProfessor.objects.get_or_create(
+                professor=professor, ano=ano, turma=turma, componente=componente,
+                defaults={'aulas_semanais': semanal}
+            )
+            if not created and request.POST.get('planejamento'):
+                plan.aulas_semanais = semanal
+                plan.save(update_fields=['aulas_semanais', 'atualizado_em'])
+
+            for b in range(1, 5):
+                if f'b{b}' not in request.POST:
+                    continue
                 reg, _ = RegistroAulasBimestre.objects.get_or_create(planejamento=plan, bimestre=b)
                 if reg.status_conferencia == 'APROVADO':
-                    messages.error(request, f'O {b}º bimestre já foi aprovado. Solicite reabertura à coordenação.')
+                    messages.error(request, f'O {b}º bimestre já foi confirmado. Solicite reabertura à coordenação.')
                     continue
+                val = int(request.POST.get(f'b{b}') or 0)
+                if val < 0:
+                    raise ValueError('A quantidade de aulas não pode ser negativa.')
                 reg.aulas_lancadas = val
-                reg.justificativa = request.POST.get(f'justificativa{b}', '').strip()
+                reg.justificativa = (request.POST.get(f'justificativa{b}') or '').strip()
                 reg.status_conferencia = 'RASCUNHO'
+                reg.enviado_em = None
                 reg.save()
-        if request.POST.get('enviar') == '1':
-            for reg in plan.bimestres.exclude(status_conferencia='APROVADO'):
-                reg.status_conferencia = 'ENVIADO'; reg.save(update_fields=['status_conferencia', 'atualizado_em'])
-        messages.success(request, 'Lançamentos salvos. Use “Enviar para conferência” quando concluir.')
+
+            if request.POST.get('acao') == 'enviar':
+                regs = plan.bimestres.exclude(status_conferencia='APROVADO')
+                regs.update(status_conferencia='ENVIADO', enviado_em=timezone.now())
+                messages.success(request, 'Lançamentos enviados à coordenação para conferência.')
+            else:
+                messages.success(request, 'Lançamentos salvos como rascunho.')
+        except (ValueError, TypeError) as exc:
+            messages.error(request, str(exc))
         return redirect(f'{request.path}?ano={ano}')
+
+    planos = list(PlanejamentoAulasProfessor.objects.filter(
+        professor=professor, ano=ano
+    ).prefetch_related('bimestres'))
+    total_previstas = total_lancadas = total_confirmadas = 0
+    aguardando = devolvidos = 0
+    alertas_turmas = {}
     for plan in planos:
-        regs = {r.bimestre: r for r in plan.bimestres.all()}
-        plan.bimestre_items = [(b, regs.get(b)) for b in range(1, 5)]
-    return render(request, 'monitoramento_diario/planejamento_aulas_professor.html', {'professor': professor, 'planos': planos, 'ano': ano})
+        registros = {r.bimestre: r for r in plan.bimestres.all()}
+        plan.registros = registros
+        plan.bimestre_items = [(b, registros.get(b)) for b in range(1, 5)]
+        plan.total_lancado = sum(r.aulas_lancadas for r in registros.values())
+        plan.total_confirmado = sum(r.aulas_lancadas for r in registros.values() if r.status_conferencia == 'APROVADO')
+        plan.percentual = round(plan.total_lancado * 100 / plan.aulas_previstas_ano, 1) if plan.aulas_previstas_ano else 0
+        plan.percentual_confirmado = round(plan.total_confirmado * 100 / plan.aulas_previstas_ano, 1) if plan.aulas_previstas_ano else 0
+        plan.status_resumo = 'AJUSTE' if any(r.status_conferencia == 'AJUSTE' for r in registros.values()) else ('ENVIADO' if any(r.status_conferencia == 'ENVIADO' for r in registros.values()) else ('APROVADO' if len([r for r in registros.values() if r.status_conferencia == 'APROVADO']) == 4 else 'RASCUNHO'))
+        total_previstas += plan.aulas_previstas_ano
+        total_lancadas += plan.total_lancado
+        total_confirmadas += plan.total_confirmado
+        aguardando += sum(r.status_conferencia == 'ENVIADO' for r in registros.values())
+        devolvidos += sum(r.status_conferencia == 'AJUSTE' for r in registros.values())
+        alertas_turmas.setdefault(plan.turma, {'previstas': 0, 'lancadas': 0})
+        alertas_turmas[plan.turma]['previstas'] += plan.aulas_previstas_ano
+        alertas_turmas[plan.turma]['lancadas'] += plan.total_lancado
+    for turma, dados in alertas_turmas.items():
+        dados['percentual'] = round(dados['lancadas'] * 100 / dados['previstas'], 1) if dados['previstas'] else 0
+    from busca_ativa.models import CalendarioEscolar
+    calendario = CalendarioEscolar.objects.filter(ativo=True).order_by('-data_fim_letivo').first()
+    return render(request, 'monitoramento_diario/planejamento_aulas_professor.html', {
+        'professor': professor, 'planos': planos, 'ano': ano, 'calendario': calendario,
+        'total_previstas': total_previstas, 'total_lancadas': total_lancadas,
+        'total_confirmadas': total_confirmadas,
+        'percentual_lancado': round(total_lancadas * 100 / total_previstas, 1) if total_previstas else 0,
+        'percentual_confirmado': round(total_confirmadas * 100 / total_previstas, 1) if total_previstas else 0,
+        'aguardando': aguardando, 'devolvidos': devolvidos,
+        'alertas_turmas': [(nome, dados) for nome, dados in alertas_turmas.items() if dados['percentual'] < 85],
+    })
+
 
 
 @login_required
@@ -1892,127 +1953,101 @@ def conferir_aulas_bimestre(request, registro_id):
 
 @login_required
 def painel_aulas_coord(request):
-    """Painel da coordenação: lista TODAS as atribuições com professor, mesmo sem envio."""
+    """Painel da coordenação: todas as atribuições, agrupadas por professor."""
     if not coordenacao(request.user):
         return HttpResponseForbidden('Acesso restrito à coordenação.')
-
     ano = int(request.GET.get('ano') or timezone.localdate().year)
-
-    # A fonte oficial da atribuição é AtribuicaoDisciplinaTurma.
-    # Criamos/sincronizamos o planejamento a partir dela para que a ausência
-    # de envio do professor apareça como "Aguardando lançamento", e não suma.
-    atribuicoes = (
-        AtribuicaoDisciplinaTurma.objects
-        .filter(ativa=True, professor__isnull=False, turma__ano_letivo=ano)
-        .select_related('professor', 'turma')
-        .order_by('professor__nome', 'turma__ano_escolar', 'turma__nome', 'componente')
-    )
-
+    atribuicoes = (AtribuicaoDisciplinaTurma.objects.filter(
+        ativa=True, professor__isnull=False, turma__ano_letivo=ano
+    ).select_related('professor', 'turma').order_by(
+        'professor__nome', 'turma__ano_escolar', 'turma__nome', 'componente'))
     with transaction.atomic():
-        for atribuicao in atribuicoes.iterator():
+        for a in atribuicoes.iterator():
             PlanejamentoAulasProfessor.objects.update_or_create(
-                professor=atribuicao.professor,
-                ano=ano,
-                turma=str(atribuicao.turma),
-                componente=atribuicao.componente,
-                defaults={'aulas_semanais': atribuicao.aulas_semanais},
-            )
-
-    planos = list(
-        PlanejamentoAulasProfessor.objects
-        .filter(ano=ano, professor__atribuicoes_componentes__ativa=True,
-                professor__atribuicoes_componentes__turma__ano_letivo=ano)
-        .select_related('professor')
-        .prefetch_related('bimestres')
-        .distinct()
-        .order_by('professor__nome', 'turma', 'componente')
-    )
-
+                professor=a.professor, ano=ano, turma=str(a.turma), componente=a.componente,
+                defaults={'aulas_semanais': a.aulas_semanais})
+    planos = list(PlanejamentoAulasProfessor.objects.filter(
+        ano=ano, professor__atribuicoes_componentes__ativa=True,
+        professor__atribuicoes_componentes__turma__ano_letivo=ano
+    ).select_related('professor').prefetch_related('bimestres').distinct().order_by(
+        'professor__nome', 'turma', 'componente'))
     grupos = {}
-    total_prev = total_lanc = 0
+    turmas = {}
+    total_prev = total_lanc = total_confirmadas = total_enviados = total_ajustes = 0
     for plano in planos:
         registros = {r.bimestre: r for r in plano.bimestres.all()}
         lancadas = sum(r.aulas_lancadas for r in registros.values())
+        confirmadas = sum(r.aulas_lancadas for r in registros.values() if r.status_conferencia == 'APROVADO')
         previstas = plano.aulas_previstas_ano
         percentual = round(lancadas * 100 / previstas, 1) if previstas else 0
-        total_prev += previstas
-        total_lanc += lancadas
-
+        perc_confirmado = round(confirmadas * 100 / previstas, 1) if previstas else 0
         itens_bimestre = []
-        for bimestre in range(1, 5):
-            registro = registros.get(bimestre)
+        for b in range(1, 5):
+            reg = registros.get(b)
             itens_bimestre.append({
-                'numero': bimestre,
-                'registro': registro,
-                'previstas': plano.aulas_previstas_bimestre,
-                'lancadas': registro.aulas_lancadas if registro else 0,
-                'percentual': registro.percentual if registro else 0,
-                'status': registro.status_conferencia if registro else 'NAO_ENVIADO',
-                'status_label': registro.get_status_conferencia_display() if registro else 'Aguardando lançamento',
-                'justificativa': registro.justificativa if registro else '',
-                'observacao': registro.observacao_coordenacao if registro else '',
+                'numero': b, 'registro': reg, 'previstas': plano.aulas_previstas_bimestre,
+                'lancadas': reg.aulas_lancadas if reg else 0,
+                'percentual': reg.percentual if reg else 0,
+                'status': reg.status_conferencia if reg else 'NAO_ENVIADO',
+                'status_label': reg.get_status_conferencia_display() if reg else 'Aguardando lançamento',
+                'justificativa': reg.justificativa if reg else '',
+                'observacao': reg.observacao_coordenacao if reg else '',
             })
-
-        if any(r.status_conferencia == 'AJUSTE' for r in registros.values()):
-            situacao = 'AJUSTE'
-            situacao_label = 'Devolvido para ajuste'
-        elif any(r.status_conferencia == 'ENVIADO' for r in registros.values()):
-            situacao = 'AGUARDANDO'
-            situacao_label = 'Aguardando conferência'
-        elif all(registros.get(b) and registros[b].status_conferencia == 'APROVADO' for b in range(1, 5)):
-            situacao = 'APROVADO'
-            situacao_label = 'Conferência concluída'
-        elif any(r.aulas_lancadas for r in registros.values()):
-            situacao = 'PARCIAL'
-            situacao_label = 'Lançamento parcial'
-        else:
-            situacao = 'SEM_ENVIO'
-            situacao_label = 'Ainda não enviou'
-
-        item = {
-            'plano': plano, 'lancadas': lancadas, 'previstas': previstas,
-            'percentual': percentual, 'fechamento_ok': percentual >= 85,
-            'bimestre_items': itens_bimestre, 'situacao': situacao,
-            'situacao_label': situacao_label,
-        }
-        grupo = grupos.setdefault(plano.professor_id, {
-            'professor': plano.professor, 'itens': [], 'previstas': 0,
-            'lancadas': 0, 'atribuicoes': 0, 'sem_envio': 0,
-            'em_ajuste': 0, 'aguardando': 0, 'aprovadas': 0,
-        })
-        grupo['itens'].append(item)
-        grupo['previstas'] += previstas
-        grupo['lancadas'] += lancadas
-        grupo['atribuicoes'] += 1
-        if situacao == 'SEM_ENVIO': grupo['sem_envio'] += 1
-        elif situacao == 'AJUSTE': grupo['em_ajuste'] += 1
-        elif situacao == 'AGUARDANDO': grupo['aguardando'] += 1
-        elif situacao == 'APROVADO': grupo['aprovadas'] += 1
-
+        situacao = ('AJUSTE' if any(r.status_conferencia == 'AJUSTE' for r in registros.values())
+            else 'AGUARDANDO' if any(r.status_conferencia == 'ENVIADO' for r in registros.values())
+            else 'APROVADO' if all(registros.get(b) and registros[b].status_conferencia == 'APROVADO' for b in range(1,5))
+            else 'PARCIAL' if lancadas else 'SEM_ENVIO')
+        situacao_label = {'AJUSTE':'Devolvido para ajuste','AGUARDANDO':'Aguardando conferência',
+            'APROVADO':'Conferência concluída','PARCIAL':'Lançamento parcial',
+            'SEM_ENVIO':'Aguardando lançamento'}.get(situacao, 'Em acompanhamento')
+        item = {'plano': plano, 'lancadas': lancadas, 'previstas': previstas,
+            'confirmadas': confirmadas, 'percentual': percentual,
+            'percentual_confirmado': perc_confirmado, 'fechamento_ok': percentual >= 85,
+            'bimestre_items': itens_bimestre, 'situacao': situacao, 'situacao_label': situacao_label}
+        g = grupos.setdefault(plano.professor_id, {
+            'professor': plano.professor, 'itens': [], 'previstas': 0, 'lancadas': 0,
+            'confirmadas': 0, 'atribuicoes': 0, 'turmas': set(),
+            'sem_envio': 0, 'em_ajuste': 0, 'aguardando': 0, 'aprovadas': 0})
+        g['itens'].append(item); g['previstas'] += previstas; g['lancadas'] += lancadas
+        g['confirmadas'] += confirmadas; g['atribuicoes'] += 1; g['turmas'].add(str(plano.turma))
+        g['sem_envio'] += sum(1 for b in itens_bimestre if b['status'] == 'NAO_ENVIADO')
+        g['em_ajuste'] += sum(r.status_conferencia == 'AJUSTE' for r in registros.values())
+        g['aguardando'] += sum(r.status_conferencia == 'ENVIADO' for r in registros.values())
+        g['aprovadas'] += sum(r.status_conferencia == 'APROVADO' for r in registros.values())
+        t = turmas.setdefault(str(plano.turma), {'previstas': 0, 'lancadas': 0, 'confirmadas': 0})
+        t['previstas'] += previstas; t['lancadas'] += lancadas; t['confirmadas'] += confirmadas
+        total_prev += previstas; total_lanc += lancadas; total_confirmadas += confirmadas
+        total_enviados += sum(r.status_conferencia == 'ENVIADO' for r in registros.values())
+        total_ajustes += sum(r.status_conferencia == 'AJUSTE' for r in registros.values())
     professores = []
-    for grupo in grupos.values():
-        grupo['percentual'] = round(grupo['lancadas'] * 100 / grupo['previstas'], 1) if grupo['previstas'] else 0
-        if grupo['em_ajuste']:
-            grupo['situacao'] = 'AJUSTE'; grupo['situacao_label'] = 'Possui ajustes'
-        elif grupo['sem_envio']:
-            grupo['situacao'] = 'SEM_ENVIO'; grupo['situacao_label'] = 'Possui atribuições sem envio'
-        elif grupo['aguardando']:
-            grupo['situacao'] = 'AGUARDANDO'; grupo['situacao_label'] = 'Aguardando conferência'
-        else:
-            grupo['situacao'] = 'REGULAR'; grupo['situacao_label'] = 'Em dia'
-        professores.append(grupo)
-
+    for g in grupos.values():
+        g['total_turmas'] = len(g['turmas'])
+        g['percentual'] = round(g['lancadas'] * 100 / g['previstas'], 1) if g['previstas'] else 0
+        g['percentual_confirmado'] = round(g['confirmadas'] * 100 / g['previstas'], 1) if g['previstas'] else 0
+        g['situacao'] = ('AJUSTE' if g['em_ajuste'] else 'SEM_ENVIO' if g['sem_envio']
+            else 'AGUARDANDO' if g['aguardando'] else 'REGULAR')
+        g['situacao_label'] = {'AJUSTE':'Possui ajustes','SEM_ENVIO':'Possui bimestres sem envio',
+            'AGUARDANDO':'Aguardando conferência','REGULAR':'Em dia'}[g['situacao']]
+        g['turmas'] = sorted(g['turmas'])
+        professores.append(g)
     professores.sort(key=lambda x: x['professor'].nome.casefold())
+    turmas_resumo = []
+    for nome, dados in sorted(turmas.items()):
+        dados['percentual'] = round(dados['lancadas'] * 100 / dados['previstas'], 1) if dados['previstas'] else 0
+        dados['percentual_confirmado'] = round(dados['confirmadas'] * 100 / dados['previstas'], 1) if dados['previstas'] else 0
+        turmas_resumo.append({'nome': nome, **dados})
     percentual = round(total_lanc * 100 / total_prev, 1) if total_prev else 0
+    percentual_confirmado = round(total_confirmadas * 100 / total_prev, 1) if total_prev else 0
     return render(request, 'monitoramento_diario/painel_aulas_coord.html', {
-        'professores': professores, 'ano': ano,
+        'professores': professores, 'turmas_resumo': turmas_resumo, 'ano': ano,
         'total_previstas': total_prev, 'total_lancadas': total_lanc,
-        'percentual_geral': percentual,
-        'total_professores': len(professores),
-        'total_atribuicoes': len(planos),
+        'total_confirmadas': total_confirmadas, 'percentual_geral': percentual,
+        'percentual_confirmado': percentual_confirmado,
+        'total_professores': len(professores), 'total_atribuicoes': len(planos),
         'total_sem_envio': sum(g['sem_envio'] for g in professores),
-        'total_ajustes': sum(g['em_ajuste'] for g in professores),
+        'total_ajustes': total_ajustes, 'total_enviados': total_enviados,
     })
+
 
 @login_required
 @require_POST

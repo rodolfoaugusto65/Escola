@@ -1,0 +1,64 @@
+GEREDU R60.37 — ACESSO RÁPIDO DO PROFESSOR E MONITORAMENTO DE LANÇAMENTOS
+
+OBJETIVO
+Melhorar o acesso do professor aos lançamentos e conferências dos diários e ampliar a visão da coordenação, preservando a estrutura e o visual principal já existentes.
+
+ALTERAÇÕES
+1. Painel inicial do professor
+- Adicionado acesso direto à tela de lançamentos e conferências.
+- Indicadores anuais de aulas previstas, lançadas e confirmadas.
+- Percentuais de lançamento e de confirmação.
+- Resumo de registros aguardando conferência ou devolvidos para ajuste.
+- O índice de consistência e o monitoramento da importação foram preservados.
+
+2. Tela do professor — Lançamentos e conferências
+- Resumo geral de aulas previstas, lançadas e confirmadas.
+- Percentual de cumprimento anual.
+- Alertas de turmas abaixo de 85% da carga prevista, com ressalva de que o indicador é anual e deve ser lido conforme os bimestres transcorridos.
+- Detalhamento por turma/disciplina e bimestre.
+- Situações exibidas: rascunho, enviado, aprovado e devolvido para ajuste.
+- Justificativas e retorno da coordenação visíveis no mesmo cartão.
+- Bimestres aprovados permanecem bloqueados para edição pelo professor.
+
+3. Painel da coordenação
+- Mantido o agrupamento por professor e a expansão das turmas/disciplinas.
+- Acrescentados total e percentual de aulas confirmadas.
+- Acrescentado resumo do cumprimento da carga prevista por turma.
+- Detalhamento bimestral com justificativa e observação da coordenação.
+- Ações rápidas para aprovar ou devolver registros enviados.
+- Busca de professor e filtro por ano foram preservados.
+
+REGRAS DOS INDICADORES
+- Aulas previstas no ano: aulas semanais atribuídas × 40.
+- Aulas previstas por bimestre: aulas semanais atribuídas × 10.
+- Percentual lançado: aulas lançadas ÷ aulas previstas × 100.
+- Percentual confirmado: aulas lançadas em bimestres aprovados ÷ aulas previstas × 100.
+- Cumprimento por turma: soma dos lançamentos das disciplinas atribuídas à turma ÷ soma das previsões dessas disciplinas × 100.
+- O indicador de cumprimento é operacional e não mede aprendizagem, frequência ou desempenho dos estudantes.
+- Alertas abaixo de 85% usam o parâmetro de fechamento já adotado no GerEdu; considerar o período letivo transcorrido.
+
+PRESERVAÇÃO
+- Não foram alterados modelos, campos ou dados existentes.
+- Não foi criada migration: os campos de conferência já existem na versão recebida.
+- Não foram alterados o índice de consistência, a importação CSV, o cadastro de disciplinas ou as atribuições.
+- Alterações concentradas nas views e templates ativos do app monitoramento_diario.
+
+VALIDAÇÃO REALIZADA
+- Compilação sintática Python dos arquivos alterados.
+- Conferência da existência das rotas usadas pelos templates.
+- Conferência estática dos campos de contexto usados nos templates.
+- O ambiente de execução desta análise não possui Django instalado; portanto não foi possível executar manage.py check, testes Django, renderização real dos templates ou teste integrado com PostgreSQL/Railway.
+
+APLICAÇÃO
+1. Faça backup do projeto e do banco antes de publicar.
+2. Substitua os arquivos pelo conteúdo deste pacote, preservando os demais arquivos.
+3. Não execute makemigrations/migrate por causa desta atualização: ela não altera o schema.
+4. Execute no ambiente com dependências instaladas:
+   python manage.py check
+   python manage.py test monitoramento_diario
+5. Teste com um professor que tenha atribuições e registros em rascunho, enviados, aprovados e devolvidos.
+6. Teste com a coordenação a aprovação e a devolução com observação.
+7. Confirme os percentuais com uma turma real antes de considerar o painel validado em produção.
+
+VERSÃO
+R60.37 — 07/12/2026
