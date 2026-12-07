@@ -1638,10 +1638,21 @@ def planejamento_aulas_professor(request):
                     plan.save(update_fields=['aulas_semanais', 'atualizado_em'])
 
                 acao = request.POST.get('acao') or ('enviar' if request.POST.get('enviar') else 'salvar')
-                selecionados = {
-                    int(valor) for valor in request.POST.getlist('enviar_bimestre')
+                # A seleção agora é explícita por exclusão: todos os bimestres
+                # editáveis são enviados, exceto aqueles marcados como 'Não enviar'.
+                # Isso evita exigir que o professor marque manualmente cada período.
+                nao_enviar = {
+                    int(valor) for valor in request.POST.getlist('nao_enviar_bimestre')
                     if str(valor).isdigit() and 1 <= int(valor) <= 4
                 }
+                bimestres_editaveis = set()
+                for numero in range(1, 5):
+                    registro_atual = RegistroAulasBimestre.objects.filter(
+                        planejamento_id=planejamento_id, bimestre=numero
+                    ).only('status_conferencia').first()
+                    if not registro_atual or registro_atual.status_conferencia != 'APROVADO':
+                        bimestres_editaveis.add(numero)
+                selecionados = bimestres_editaveis - nao_enviar
                 registros_alterados = []
                 bimestres_enviados = []
                 for b in range(1, 5):
@@ -1681,7 +1692,7 @@ def planejamento_aulas_professor(request):
 
                 if acao == 'enviar':
                     if not selecionados:
-                        messages.error(request, 'Marque pelo menos um bimestre para enviar à coordenação.')
+                        messages.error(request, "Todos os bimestres estão marcados como Não enviar. Desmarque pelo menos um para encaminhar.")
                     elif not bimestres_enviados:
                         messages.warning(request, 'Nenhum dos bimestres selecionados pôde ser enviado. Verifique se já estão aprovados.')
                     else:

@@ -1,0 +1,30 @@
+GEREDU R60.44 — SELEÇÃO SIMPLIFICADA DE ENVIO POR BIMESTRE
+Base: R60.43
+
+ALTERAÇÃO
+- A opção passou a ser “Não enviar este bimestre”.
+- Bimestres com quantidade lançada maior que zero ficam liberados para envio por padrão (opção “Não enviar” desmarcada).
+- Bimestres sem lançamento ou com zero ficam automaticamente marcados como “Não enviar”.
+- Para excluir um período do envio, basta manter/marcar “Não enviar”. Para incluir, desmarque essa opção.
+- Bimestres já aprovados continuam bloqueados e não são reenviados.
+- O envio continua independente por bimestre; os demais status não são alterados.
+
+ARQUIVOS ALTERADOS
+- monitoramento_diario/views.py
+- monitoramento_diario/templates/monitoramento_diario/planejamento_aulas_professor.html
+
+BANCO DE DADOS
+- Nenhuma migration.
+- Nenhum registro existente é apagado.
+
+VALIDAÇÃO EXECUTADA
+- py_compile em monitoramento_diario/views.py: OK.
+- Verificação de integridade do pacote ZIP: executar após download.
+- Teste integrado Django/PostgreSQL/Railway: não executado neste ambiente.
+
+APLICAÇÃO
+1. Faça backup do projeto e banco.
+2. Substitua os dois arquivos mantendo os caminhos indicados.
+3. Execute python manage.py check no ambiente configurado.
+4. Teste professor com bimestre > 0 (deve ficar incluído por padrão) e bimestre = 0 (deve aparecer marcado como Não enviar).
+5. Envie e confirme que apenas os períodos incluídos foram encaminhados.

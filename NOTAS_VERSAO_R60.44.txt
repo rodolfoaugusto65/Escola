@@ -1,0 +1,2 @@
+R60.44 — Simplificação do envio de lançamentos por bimestre.
+A seleção passa a ser por exclusão: “Não enviar este bimestre”. Períodos zerados iniciam marcados; períodos com aulas lançadas ficam incluídos por padrão. Aprovações individuais e histórico são preservados. Sem migration.
