@@ -72,10 +72,18 @@ def localizar_turma(row, turmas):
 @login_required
 @importacao_required
 def painel(request):
+    from django.db.models import Sum
     lotes = list(LoteImportacaoAlunos.objects.select_related("criado_por")[:20])
     for lote in lotes:
         lote.turmas_resumo = sorted({f"{r.get('ano_escolar','')} {r.get('turma_nome','')} · {r.get('turno_origem','')}".strip() for r in (lote.dados or []) if r.get('turma_nome')})
-    return render(request, "importacao_alunos/painel.html", {"lotes": lotes})
+    totais = LoteImportacaoAlunos.objects.aggregate(
+        registros=Sum('total_extraidos'), novos=Sum('total_novos'), atualizados=Sum('total_atualizados')
+    )
+    return render(request, "importacao_alunos/painel.html", {
+        "lotes": lotes, "total_lotes": LoteImportacaoAlunos.objects.count(),
+        "total_registros": totais['registros'] or 0, "total_novos": totais['novos'] or 0,
+        "total_atualizados": totais['atualizados'] or 0,
+    })
 
 
 @login_required

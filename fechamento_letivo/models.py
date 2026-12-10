@@ -1,10 +1,11 @@
+import uuid
 from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
 
 class LoteFechamento(models.Model):
-    STATUS = [('IMPORTADO','Importado'),('EM_CONFERENCIA','Em conferência'),('CONCLUIDO','Concluído')]
+    STATUS = [('RECEBIDO','Recebido'),('PROCESSANDO','Processando'),('EM_CONFERENCIA','Em conferência'),('ERRO','Erro na leitura'),('IMPORTADO','Importado'),('CONCLUIDO','Concluído')]
     ano_letivo = models.PositiveIntegerField(default=timezone.localdate().year, db_index=True)
     turma = models.ForeignKey('turmas.Turma', on_delete=models.PROTECT, related_name='lotes_fechamento')
     arquivo = models.FileField(upload_to='fechamento_letivo/%Y/%m/')
@@ -16,6 +17,16 @@ class LoteFechamento(models.Model):
     total_vinculados = models.PositiveIntegerField(default=0)
     total_divergencias = models.PositiveIntegerField(default=0)
     observacoes = models.TextField(blank=True)
+    processo_id = models.UUIDField(null=True, blank=True, db_index=True)
+    turmas_selecionadas = models.JSONField(default=list, blank=True)
+    paginas_processadas = models.PositiveIntegerField(default=0)
+    etapa_processamento = models.CharField(max_length=80, blank=True)
+    erro_processamento = models.TextField(blank=True)
+    processo_id = models.UUIDField(null=True, blank=True, db_index=True)
+    turmas_selecionadas = models.JSONField(default=list, blank=True)
+    paginas_processadas = models.PositiveIntegerField(default=0)
+    etapa_processamento = models.CharField(max_length=80, blank=True)
+    erro_processamento = models.TextField(blank=True)
 
     class Meta:
         ordering = ['-enviado_em']
@@ -163,3 +174,28 @@ class HistoricoDecisaoConselhoFinal(models.Model):
         ordering = ['-criado_em']
         verbose_name = 'Histórico de decisão do Conselho Final'
         verbose_name_plural = 'Históricos de decisões do Conselho Final'
+
+
+class SessaoUploadFechamento(models.Model):
+    STATUS = [('RECEBENDO','Recebendo arquivo'),('CONCLUIDO','Arquivo montado'),('ERRO','Erro')]
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    nome_arquivo = models.CharField(max_length=255)
+    tamanho_bytes = models.PositiveBigIntegerField(default=0)
+    total_partes = models.PositiveIntegerField(default=0)
+    partes_recebidas = models.JSONField(default=list, blank=True)
+    ano_letivo = models.PositiveIntegerField()
+    turmas_ids = models.JSONField(default=list, blank=True)
+    status = models.CharField(max_length=15, choices=STATUS, default='RECEBENDO')
+    criado_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
+    criado_em = models.DateTimeField(auto_now_add=True)
+
+
+class ParteUploadFechamento(models.Model):
+    sessao = models.ForeignKey(SessaoUploadFechamento, on_delete=models.CASCADE, related_name='partes')
+    indice = models.PositiveIntegerField()
+    arquivo = models.FileField(upload_to='fechamento_letivo/temporarios/%Y/%m/')
+    criado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['sessao','indice'], name='uniq_parte_upload_fechamento')]
+        ordering = ['indice']

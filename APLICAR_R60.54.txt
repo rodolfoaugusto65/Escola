@@ -1,0 +1,22 @@
+APLICAR GEREDU R60.54
+
+ANTES DE PUBLICAR
+- Faça backup do PostgreSQL e dos arquivos do Cloudflare R2.
+- Preserve a R60.53 para rollback.
+
+PUBLICAÇÃO
+1. Substitua o código pelo conteúdo da versão R60.54.
+2. Execute no Railway: python manage.py migrate
+3. Reinicie/republique o serviço.
+
+TESTE RECOMENDADO
+1. Abra Fechamento do Ano Letivo.
+2. Selecione uma turma e envie um PDF pequeno.
+3. Confirme o progresso do envio em partes, montagem do PDF e leitura em blocos.
+4. Confira quantidade de páginas, fichas, divergências e disciplinas sem nota.
+5. Envie um PDF com mais de uma turma e confira se cada página foi vinculada à turma correta.
+6. Só depois utilize arquivos grandes e turmas adicionais.
+
+MIGRAÇÕES NOVAS
+- fechamento_letivo.0003_processamento_em_lotes
+- fechamento_letivo.0004_upload_em_partes

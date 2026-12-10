@@ -1,0 +1,34 @@
+GEREDU R60.54 — IMPORTAÇÃO ROBUSTA DE FICHAS
+
+Base: R60.53_COMPLETO_PAINEL_FECHAMENTO
+
+MELHORIAS
+1. Upload real em partes de 5 MB por PDF, com envio sequencial e indicador de progresso.
+2. Cada PDF é enviado individualmente; vários arquivos são processados um após o outro.
+3. O servidor confere a quantidade e o tamanho total das partes antes de montar o PDF.
+4. Após a montagem, o PDF é validado e o número de páginas é identificado.
+5. A leitura das fichas ocorre em blocos de até 5 páginas por requisição HTTP.
+6. Cada bloco é gravado em transação; a página processada e a etapa ficam registradas no lote.
+7. Em falha de leitura, o arquivo final fica preservado e o lote recebe status de erro para diagnóstico.
+8. As fichas são direcionadas por ano escolar e turma impressos. Se não houver correspondência inequívoca, a ficha é encaminhada para a turma-base selecionada com divergência explícita, exigindo conferência manual.
+9. O painel passa a mostrar a etapa e a quantidade de páginas processadas.
+10. A área de base de estudantes apresenta totais reais de lotes, registros analisados, novos cadastros e atualizações, com aviso de que reimportações podem repetir registros.
+
+MIGRAÇÕES
+- fechamento_letivo.0003_processamento_em_lotes
+- fechamento_letivo.0004_upload_em_partes
+
+APLICAÇÃO
+1. Faça backup do banco PostgreSQL e dos arquivos do bucket R2.
+2. Publique o conteúdo do pacote completo (ou aplique o patch sobre a R60.53).
+3. No Railway, execute: python manage.py migrate
+4. Reinicie/republique o serviço web.
+5. Teste inicialmente com um PDF de uma turma e depois com um PDF contendo várias turmas.
+6. Confira divergências e fichas antes de abrir o Conselho Final.
+
+OBSERVAÇÕES IMPORTANTES
+- O limite por PDF nesta tela é 450 MB; cada parte de upload tem até 5 MB.
+- O processamento das páginas ocorre em blocos de 5 para reduzir o tempo de cada requisição e evitar timeout em PDFs extensos.
+- O upload depende também dos limites de tamanho/tempo do proxy e do Railway. O fluxo em partes reduz o risco, mas não permite prometer disponibilidade absoluta do ambiente.
+- O painel não altera cadastros de estudantes: apenas cria fichas de fechamento. A importação/atualização da base de alunos continua sendo um fluxo separado, com revisão e confirmação.
+- O sistema não foi executado integralmente com Django neste ambiente, pois Django não está instalado aqui. A sintaxe Python foi compilada, o JavaScript passou em verificação sintática e os PDFs de exemplo foram lidos com o parser do projeto.
