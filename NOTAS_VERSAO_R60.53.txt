@@ -1,0 +1,28 @@
+GEREDU R60.53 — PAINEL E ESPELHO VISUAL DO FECHAMENTO
+
+Base: GerEdu R60.52.
+
+Melhorias:
+- Painel principal do fechamento reorganizado como dashboard de acompanhamento por turma.
+- Indicadores gerais e por turma: aptos, transferidos, dependências e pendências.
+- Atalhos por turma para conferência, Conselho Final e impressão.
+- Importação de fichas integrada ao painel e histórico de lotes mantido.
+- Conselho Final com sinalização visual forte para situação preliminar e decisão final.
+- Decisão final com cores automáticas: aprovado (verde), transferido/retenção (vermelho), dependência/reclassificação (azul) e sem resultado (amarelo).
+- Espelho individual com notas finais em caixas coloridas: abaixo de 6,0 (vermelho), 6,0 ou mais (verde), sem nota (amarelo).
+- A média geral permanece informativa; a análise visual destaca as médias por disciplina.
+
+Banco de dados:
+- Nenhuma alteração de modelo ou migração nesta versão.
+- Nenhum dado existente é apagado pela atualização dos arquivos.
+
+Validação:
+- Compilação sintática dos módulos Python do fechamento executada.
+- Integridade dos arquivos ZIP verificada após empacotamento.
+- A validação de templates e execução Django depende de ambiente com Django e banco configurados; não declarar validação de runtime sem executar manage.py check e testes no ambiente da escola.
+
+Aplicação recomendada:
+1. Faça backup do projeto e do banco de dados.
+2. Atualize os arquivos pelo pacote completo ou aplique o PATCH sobre a R60.52.
+3. Reinicie o serviço no Railway.
+4. Confira uma turma de teste e valide situações, disciplinas e impressão antes de usar em todos os conselhos.

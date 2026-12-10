@@ -1,0 +1,12 @@
+APLICAÇÃO GEREDU R60.53
+
+Base recomendada: R60.52.
+
+1. Faça backup do projeto e do PostgreSQL antes da atualização.
+2. Para atualização completa, substitua os arquivos do projeto pelo conteúdo deste pacote, preservando variáveis de ambiente e configurações específicas do Railway.
+3. Para atualização seletiva, aplique o conteúdo do PATCH sobre a R60.52.
+4. Não é necessária migração de banco nesta versão.
+5. Faça novo deploy e abra Fechamento do Ano Letivo.
+6. Valide primeiro uma turma: situação preliminar, decisão final, histórico, notas por disciplina e impressão.
+
+Atenção: as cores são recursos de conferência visual. A classificação acadêmica deve ser validada pela equipe gestora com base nas regras vigentes da rede e nos dados oficiais da ficha.

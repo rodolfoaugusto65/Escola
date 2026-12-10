@@ -54,8 +54,23 @@ def painel(request):
         'pendentes': fichas.exclude(situacao_preliminar__in=['APROVACAO','TRANSFERIDO']).count(),
         'conselhos': ConselhoFinal.objects.filter(ano_letivo=ano).select_related('turma'),
         'turmas': Turma.objects.filter(ano_letivo=ano).order_by('ano_escolar','nome','turno'),
-        'resumo_turmas': [dict(turma=t, total=FichaEstudanteFechamento.objects.filter(lote__turma=t,lote__ano_letivo=ano).count(), pendentes=FichaEstudanteFechamento.objects.filter(lote__turma=t,lote__ano_letivo=ano).exclude(situacao_preliminar__in=['APROVACAO','TRANSFERIDO','RECLASSIFICADO']).count(), lote=LoteFechamento.objects.filter(turma=t,ano_letivo=ano).order_by('-enviado_em').first(), conselho=ConselhoFinal.objects.filter(turma=t,ano_letivo=ano).first()) for t in Turma.objects.filter(ano_letivo=ano).order_by('ano_escolar','nome','turno') if LoteFechamento.objects.filter(turma=t,ano_letivo=ano).exists()],
+        'resumo_turmas': [],
     }
+    for turma in contexto['turmas']:
+        qs = FichaEstudanteFechamento.objects.filter(lote__turma=turma, lote__ano_letivo=ano)
+        total = qs.count()
+        if not total:
+            continue
+        contexto['resumo_turmas'].append({
+            'turma': turma, 'total': total,
+            'aprovados': qs.filter(situacao_preliminar='APROVACAO').count(),
+            'transferidos': qs.filter(situacao_preliminar='TRANSFERIDO').count(),
+            'dependencias': qs.filter(situacao_preliminar='DEPENDENCIA').count(),
+            'pendentes': qs.filter(situacao_preliminar__in=['PENDENCIA_NOTA','PENDENCIA_FREQUENCIA','PENDENCIA_AMBOS','SEM_DADOS']).count(),
+            'sem_dados': qs.filter(situacao_preliminar='SEM_DADOS').count(),
+            'lote': LoteFechamento.objects.filter(turma=turma,ano_letivo=ano).order_by('-enviado_em').first(),
+            'conselho': ConselhoFinal.objects.filter(turma=turma,ano_letivo=ano).first(),
+        })
     return render(request,'fechamento_letivo/painel.html',contexto)
 
 
