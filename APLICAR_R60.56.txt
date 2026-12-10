@@ -1,0 +1,9 @@
+APLICAÇÃO R60.56
+
+1. Faça backup do banco PostgreSQL e dos arquivos.
+2. Publique os arquivos do ZIP completo ou aplique o patch sobre a R60.55.
+3. Não há migração nova.
+4. Abra Fechamento do Ano Letivo > Importar fichas.
+5. Marque duas ou mais turmas clicando em cada caixa. Não é necessário Ctrl.
+6. Use Selecionar todas, Limpar seleção e a busca para facilitar.
+7. Se deixar tudo desmarcado, a identificação automática continuará ativa.

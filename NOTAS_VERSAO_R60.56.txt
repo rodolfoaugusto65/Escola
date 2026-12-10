@@ -1,0 +1,18 @@
+GEREDU R60.56 — SELEÇÃO MÚLTIPLA DE TURMAS NO FECHAMENTO
+
+Base: R60.55.
+
+Correção:
+- Removido o seletor HTML de múltipla seleção, que exigia Ctrl/Shift em muitos navegadores.
+- Substituído por lista de caixas de seleção independentes: é possível marcar várias turmas clicando normalmente em cada uma.
+- Adicionados botões Selecionar todas e Limpar seleção.
+- Adicionado campo de busca por ano, turma ou turno.
+- Indicador de quantidade de turmas selecionadas.
+- Nenhuma turma marcada mantém o modo de detecção automática para todas as turmas do ano.
+- O formulário continua enviando o parâmetro repetido `turmas`, compatível com request.POST.getlist('turmas') do backend.
+
+Validação:
+- JavaScript validado com node --check.
+- Python validado com compileall.
+- Não há alteração de banco nem migração.
+- Não foi possível executar testes Django/integração neste ambiente.
