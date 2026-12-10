@@ -1,0 +1,13 @@
+APLICAR R60.50 — CORREÇÃO DO ERRO DE INICIALIZAÇÃO
+
+1. Faça backup do banco PostgreSQL no Railway.
+2. Publique o projeto completo desta versão no repositório conectado ao Railway.
+3. Confirme que escola/settings.py contém:
+   "fechamento_letivo.apps.FechamentoLetivoConfig",
+   dentro de INSTALLED_APPS.
+4. Faça o deploy.
+5. Verifique os logs: o erro 'doesn't declare an explicit app_label' deve desaparecer.
+6. Somente após o servidor iniciar, execute 'python manage.py migrate' se houver migrações pendentes.
+
+A correção não apaga nem modifica os dados existentes. Não execute flush nem recrie o banco.
+A verificação completa do Django depende do ambiente de deploy, pois Django não está instalado no ambiente de montagem deste pacote.

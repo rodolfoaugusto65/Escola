@@ -1,0 +1,24 @@
+GEREDU R60.50 — CORREÇÃO DE INICIALIZAÇÃO DO FECHAMENTO LETIVO
+
+Correção:
+- O Railway inicia o projeto com DJANGO_SETTINGS_MODULE=escola.settings.
+- O aplicativo fechamento_letivo estava registrado no settings.py da raiz, mas ausente de escola/settings.py.
+- O aplicativo foi registrado no arquivo efetivamente carregado: escola/settings.py.
+- Mantido também o registro no settings.py da raiz para consistência entre configurações.
+
+Impacto:
+- Corrige o RuntimeError informando que LoteFechamento não pertence a um aplicativo instalado.
+- Não altera modelos, tabelas, migrações ou dados existentes.
+- Não executa migrações automaticamente.
+
+Validação realizada:
+- Compilação sintática dos arquivos Python do projeto concluída.
+- A verificação Django (manage.py check) não pôde ser executada neste ambiente porque Django não está instalado no runtime de trabalho.
+- Portanto, ainda é necessário validar o boot no Railway após o deploy.
+
+Deploy:
+1. Faça backup do PostgreSQL antes de atualizar.
+2. Substitua o código pelo conteúdo deste pacote ou envie o projeto ao Git usado pelo Railway.
+3. Aguarde o novo deploy e confirme que o container inicia sem o RuntimeError.
+4. Só depois, se houver migrações pendentes, execute: python manage.py migrate
+5. Não use flush, não apague tabelas e não recrie o banco.

@@ -1,0 +1,255 @@
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required, user_passes_test
+from django.db import transaction
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+from alunos.models import Aluno
+from turmas.models import Turma
+from .models import LoteImportacaoAlunos
+from .services import prepare_import
+
+
+def pode_importar(user):
+    return user.is_authenticated and (
+        user.is_superuser or (
+            user.pode_gerenciar_area("alunos") and user.pode_gerenciar_area("turmas")
+        )
+    )
+
+
+importacao_required = user_passes_test(pode_importar)
+
+
+def normaliza_ano(value):
+    import re
+    m = re.search(r"\d+", str(value or ""))
+    return m.group(0) if m else ""
+
+
+def normaliza_turno(value):
+    value = (value or "").upper()
+    if value in ("VES", "VESPERTINO"):
+        return "VES"
+    if value in ("NOT", "NOTURNO"):
+        return "NOT"
+    if value in ("MAT", "MATUTINO"):
+        return "MAT"
+    if value in ("INT", "INTEGRAL"):
+        return "INT"
+    return value
+
+
+def etapa_por_ano(ano):
+    numero = int(normaliza_ano(ano) or 0)
+    if 1 <= numero <= 3:
+        return "EM"
+    if 6 <= numero <= 9:
+        return "EF"
+    return ""
+
+
+def localizar_turma(row, turmas):
+    ano = str(row.get("ano_letivo") or "")
+    grade = normaliza_ano(row.get("ano_escolar"))
+    nome = (row.get("turma_nome") or "").strip().upper()
+    turno = normaliza_turno(row.get("turno_origem"))
+    etapa = etapa_por_ano(grade)
+    for turma in turmas:
+        if (
+            str(turma.ano_letivo) == ano
+            and normaliza_ano(turma.ano_escolar) == grade
+            and turma.nome.strip().upper() == nome
+            and turma.turno == turno
+            and (not etapa or turma.etapa == etapa)
+        ):
+            return turma
+    return None
+
+
+@login_required
+@importacao_required
+def painel(request):
+    lotes = LoteImportacaoAlunos.objects.select_related("criado_por")[:20]
+    return render(request, "importacao_alunos/painel.html", {"lotes": lotes})
+
+
+@login_required
+@importacao_required
+@require_POST
+def analisar(request):
+    fichas = request.FILES.get("pdf_fichas")
+    responsaveis = request.FILES.get("pdf_responsaveis")
+    if not fichas or not responsaveis:
+        messages.error(request, "Envie os dois PDFs: Ficha Individual e Pais e Filhos.")
+        return redirect("importacao_alunos:painel")
+    if not fichas.name.lower().endswith(".pdf") or not responsaveis.name.lower().endswith(".pdf"):
+        messages.error(request, "Os dois arquivos precisam estar no formato PDF.")
+        return redirect("importacao_alunos:painel")
+    lote = LoteImportacaoAlunos.objects.create(
+        pdf_fichas=fichas,
+        pdf_responsaveis=responsaveis,
+        criado_por=request.user,
+        status="ANALISADO",
+    )
+    try:
+        with lote.pdf_fichas.open("rb") as f1, lote.pdf_responsaveis.open("rb") as f2:
+            dados, resumo = prepare_import(f1, f2)
+        lote.dados = dados
+        lote.resumo = resumo
+        lote.total_extraidos = len(dados)
+        lote.log = "Análise concluída. Nenhum aluno foi gravado ainda."
+        lote.save(update_fields=["dados", "resumo", "total_extraidos", "log"])
+        messages.success(request, f"Análise concluída: {len(dados)} registros preparados. Revise antes de importar.")
+    except Exception as exc:
+        lote.status = "ERRO"
+        lote.log = f"{type(exc).__name__}: {exc}"
+        lote.save(update_fields=["status", "log"])
+        messages.error(request, "Não foi possível analisar os PDFs. O lote e os arquivos foram preservados para diagnóstico.")
+    return redirect("importacao_alunos:revisao", lote_id=lote.pk)
+
+
+@login_required
+@importacao_required
+def revisao(request, lote_id):
+    lote = get_object_or_404(LoteImportacaoAlunos, pk=lote_id)
+    turmas = list(Turma.objects.all())
+    rows = []
+    codigos = [str(x.get("codigo") or "").strip() for x in lote.dados if x.get("codigo")]
+    existentes = {a.matricula: a for a in Aluno.objects.filter(matricula__in=codigos)}
+    for row in lote.dados:
+        turma = localizar_turma(row, turmas)
+        aluno = existentes.get(str(row.get("codigo") or "").strip())
+        pendencias = []
+        if not row.get("codigo"): pendencias.append("Sem código/matrícula")
+        if not row.get("nome"): pendencias.append("Sem nome")
+        if not row.get("data_nascimento"): pendencias.append("Data de nascimento ausente/inválida")
+        if not row.get("data_matricula") and not aluno: pendencias.append("Data de matrícula ausente")
+        if not turma: pendencias.append("Turma não cadastrada ou não correspondente")
+        if row.get("vinculo_responsavel") == "NAO_ENCONTRADO": pendencias.append("Responsáveis não localizados")
+        rows.append({
+            "row": row, "aluno_existente": bool(aluno), "turma": turma,
+            "pendencias": pendencias,
+        })
+    faltam_turmas = sorted({
+        f'{r["row"].get("ano_letivo")} · {r["row"].get("ano_escolar")} {r["row"].get("turma_nome")} · {r["row"].get("turno_origem")}'
+        for r in rows if not r["turma"]
+    })
+    pode_confirmar = lote.status == "ANALISADO" and not any(
+        not x["row"].get("codigo") or not x["row"].get("nome") or
+        not x["row"].get("data_nascimento") or not x["turma"] or
+        (not x["row"].get("data_matricula") and not x["aluno_existente"])
+        for x in rows
+    )
+    return render(request, "importacao_alunos/revisao.html", {
+        "lote": lote, "rows": rows, "resumo": lote.resumo,
+        "faltam_turmas": faltam_turmas, "pode_confirmar": pode_confirmar,
+    })
+
+
+@login_required
+@importacao_required
+@require_POST
+def confirmar(request, lote_id):
+    lote = get_object_or_404(LoteImportacaoAlunos, pk=lote_id)
+    if lote.status != "ANALISADO":
+        messages.error(request, "Este lote não está disponível para importação.")
+        return redirect("importacao_alunos:revisao", lote_id=lote.pk)
+    turmas = list(Turma.objects.all())
+    rows = lote.dados
+    codigos = [str(x.get("codigo") or "").strip() for x in rows if x.get("codigo")]
+    existentes = {a.matricula: a for a in Aluno.objects.filter(matricula__in=codigos)}
+    erros = []
+    for row in rows:
+        if not row.get("codigo") or not row.get("nome") or not row.get("data_nascimento"):
+            erros.append(row.get("nome") or row.get("codigo") or "Registro sem identificação")
+        if not localizar_turma(row, turmas):
+            erros.append(f'{row.get("nome")}: turma não localizada')
+        if not row.get("data_matricula") and row.get("codigo") not in existentes:
+            erros.append(f'{row.get("nome")}: data de matrícula ausente')
+    if erros:
+        messages.error(request, "Importação bloqueada. Corrija as pendências antes de confirmar.")
+        return redirect("importacao_alunos:revisao", lote_id=lote.pk)
+
+    novos = atualizados = 0
+    with transaction.atomic():
+        for row in rows:
+            matricula = str(row["codigo"]).strip()
+            turma = localizar_turma(row, turmas)
+            aluno = existentes.get(matricula)
+            transferido = bool(row.get("transferido"))
+            historico_partes = []
+            situacao = row.get("situacao") or "CURSANDO"
+            if situacao == "TRANSFERIDO DA ESCOLA":
+                historico_partes.append(
+                    f"Transferido da escola em {row['data_transferencia']}."
+                    if row.get("data_transferencia") else "Transferido da escola."
+                )
+            if situacao == "TRANSFERIDO DA TURMA":
+                historico_partes.append(
+                    f"Transferido de turma em {row['data_transferencia']}."
+                    if row.get("data_transferencia") else "Transferido de turma."
+                )
+            if row.get("reclassificado"):
+                historico_partes.append("Aluno reclassificado.")
+            if row.get("observacao"):
+                historico_partes.append(row["observacao"])
+            historico_novo = "\n".join(historico_partes)
+
+            campos = {
+                "nome": row["nome"][:150],
+                "data_nascimento": row["data_nascimento"],
+                "data_matricula": row.get("data_matricula") or aluno.data_matricula,
+                "turma": turma,
+                "turma_ano_letivo": turma.ano_letivo,
+                "turma_etapa": turma.etapa,
+                "turma_ano_escolar": turma.ano_escolar,
+                "turma_nome": turma.nome,
+                "email": f"e{matricula}@edu.mt.gov.br",
+                "nome_pai": row.get("nome_pai") or "",
+                "nome_mae": row.get("nome_mae") or "CAMPO VAZIO SIGEDUCA",
+                "telefone_responsavel": row.get("telefone1") or "",
+                "nome_telefone_responsavel": row.get("responsavel") or "",
+                "telefone_responsavel2": row.get("telefone2") or "",
+                "nome_telefone_responsavel2": row.get("responsavel") or "",
+                "situacao": situacao,
+                "transferido": transferido,
+                "data_transferencia": row.get("data_transferencia"),
+                "reclassificado": bool(row.get("reclassificado")),
+            }
+            if aluno:
+                # Preserva flags pedagógicas e dados de acompanhamento já mantidos no GerEdu.
+                for campo, valor in campos.items():
+                    setattr(aluno, campo, valor)
+                if historico_novo:
+                    atual = (aluno.historico or "").strip()
+                    if historico_novo not in atual:
+                        aluno.historico = "\n".join(x for x in [atual, historico_novo] if x)
+                aluno.atualizado_por = request.user
+                aluno.save()
+                atualizados += 1
+            else:
+                aluno = Aluno(
+                    matricula=matricula,
+                    **campos,
+                    historico=historico_novo,
+                    criado_por=request.user,
+                    atualizado_por=request.user,
+                    possui_dependencia=False,
+                    aluno_trabalhador=False,
+                    aluno_paed=False,
+                    observacao_paed="",
+                    aluno_busca_ativa=False,
+                    recomposicao=False,
+                )
+                aluno.save()
+                novos += 1
+    lote.status = "IMPORTADO"
+    lote.total_novos = novos
+    lote.total_atualizados = atualizados
+    lote.total_ignorados = 0
+    lote.processado_em = timezone.now()
+    lote.log = f"Importação concluída por {request.user}: {novos} novos, {atualizados} atualizados."
+    lote.save(update_fields=["status", "total_novos", "total_atualizados", "total_ignorados", "processado_em", "log"])
+    messages.success(request, f"Importação concluída: {novos} novos e {atualizados} atualizados.")
+    return redirect("importacao_alunos:revisao", lote_id=lote.pk)
