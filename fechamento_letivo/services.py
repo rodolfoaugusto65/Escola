@@ -77,8 +77,8 @@ def extrair_ficha(texto):
     soma_curs = sum((_decimal(x['carga_cursada']) or Decimal('0')) for x in disciplinas)
     if ch_prev and ch_prev > 0 and ch_curs is not None:
         frequencia = (ch_curs / ch_prev * Decimal('100')).quantize(Decimal('0.01'))
-    elif soma_prev > 0:
-        frequencia = (ch_curs / ch_prev * Decimal('100')).quantize(Decimal('0.01'))
+    elif soma_prev > 0 and soma_curs >= 0:
+        frequencia = (soma_curs / soma_prev * Decimal('100')).quantize(Decimal('0.01'))
     else:
         frequencia = None
     divergencias = []

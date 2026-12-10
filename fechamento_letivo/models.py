@@ -102,6 +102,8 @@ class ConselhoFinal(models.Model):
     local = models.CharField(max_length=180, blank=True)
     participantes = models.TextField(blank=True)
     resumo = models.TextField(blank=True)
+    coordenador_nome = models.CharField(max_length=180, blank=True)
+    disciplinas_selecionadas = models.JSONField(default=list, blank=True)
     status = models.CharField(max_length=15, choices=STATUS, default='RASCUNHO')
     criado_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='conselhos_finais_criados')
     finalizado_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='conselhos_finais_finalizados')

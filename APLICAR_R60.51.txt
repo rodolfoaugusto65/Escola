@@ -1,0 +1,11 @@
+GEREDU R60.51 — APLICAÇÃO
+
+1. Faça backup do banco PostgreSQL e dos arquivos de mídia.
+2. Substitua o código pela versão completa R60.51 (ou aplique o patch sobre a R60.50 correspondente).
+3. Confira as dependências pdfplumber e Unidecode no requirements.txt; o deploy deve instalá-las.
+4. Execute: python manage.py migrate
+5. Reinicie o serviço web.
+6. Entre em Fechamento do Ano > Importar estudantes (2 PDFs), envie Ficha Individual e Pais e Filhos, confira a prévia e somente então confirme.
+7. Para o Conselho Final, confira as atribuições ativas dos professores por turma/disciplina. A ata só consegue preencher os docentes que estiverem cadastrados nessas atribuições.
+
+Atenção: o nome do coordenador é sugerido pelo usuário autenticado e pode ser ajustado no formulário do conselho. O sistema não inventa um nome de coordenador.

@@ -70,6 +70,7 @@ INSTALLED_APPS = [
     "mapeamento_aprendizagem",
     "monitoramento_diario",
     "fechamento_letivo.apps.FechamentoLetivoConfig",
+    "importacao_alunos.apps.ImportacaoAlunosConfig",
     "horarios",
 ]
 

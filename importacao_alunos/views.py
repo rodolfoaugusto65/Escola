@@ -40,8 +40,10 @@ def normaliza_turno(value):
     return value
 
 
-def etapa_por_ano(ano):
+def etapa_por_ano(ano, turma_nome=""):
     numero = int(normaliza_ano(ano) or 0)
+    if "EPT" in str(turma_nome).upper() or "TÉCN" in str(turma_nome).upper() or "TECN" in str(turma_nome).upper():
+        return "TEC"
     if 1 <= numero <= 3:
         return "EM"
     if 6 <= numero <= 9:
@@ -54,7 +56,7 @@ def localizar_turma(row, turmas):
     grade = normaliza_ano(row.get("ano_escolar"))
     nome = (row.get("turma_nome") or "").strip().upper()
     turno = normaliza_turno(row.get("turno_origem"))
-    etapa = etapa_por_ano(grade)
+    etapa = etapa_por_ano(grade, nome)
     for turma in turmas:
         if (
             str(turma.ano_letivo) == ano
@@ -173,6 +175,10 @@ def confirmar(request, lote_id):
 
     novos = atualizados = 0
     with transaction.atomic():
+        lote = LoteImportacaoAlunos.objects.select_for_update().get(pk=lote.pk)
+        if lote.status != "ANALISADO":
+            messages.error(request, "Este lote já foi processado por outro envio.")
+            return redirect("importacao_alunos:revisao", lote_id=lote.pk)
         for row in rows:
             matricula = str(row["codigo"]).strip()
             turma = localizar_turma(row, turmas)
@@ -205,13 +211,12 @@ def confirmar(request, lote_id):
                 "turma_etapa": turma.etapa,
                 "turma_ano_escolar": turma.ano_escolar,
                 "turma_nome": turma.nome,
-                "email": f"e{matricula}@edu.mt.gov.br",
-                "nome_pai": row.get("nome_pai") or "",
-                "nome_mae": row.get("nome_mae") or "CAMPO VAZIO SIGEDUCA",
-                "telefone_responsavel": row.get("telefone1") or "",
-                "nome_telefone_responsavel": row.get("responsavel") or "",
-                "telefone_responsavel2": row.get("telefone2") or "",
-                "nome_telefone_responsavel2": row.get("responsavel") or "",
+                "nome_pai": row.get("nome_pai") or (aluno.nome_pai if aluno else ""),
+                "nome_mae": row.get("nome_mae") or (aluno.nome_mae if aluno else ""),
+                "telefone_responsavel": row.get("telefone1") or (aluno.telefone_responsavel if aluno else ""),
+                "nome_telefone_responsavel": row.get("responsavel") or (aluno.nome_telefone_responsavel if aluno else ""),
+                "telefone_responsavel2": row.get("telefone2") or (aluno.telefone_responsavel2 if aluno else ""),
+                "nome_telefone_responsavel2": row.get("responsavel") or (aluno.nome_telefone_responsavel2 if aluno else ""),
                 "situacao": situacao,
                 "transferido": transferido,
                 "data_transferencia": row.get("data_transferencia"),

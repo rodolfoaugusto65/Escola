@@ -2,7 +2,7 @@
 {% block title %}Fechamento do Ano Letivo | GerEdu{% endblock %}
 {% block content %}
 <div class="container-fluid py-4">
- <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4"><div><div class="small fw-bold text-primary">GEREDU · ENCERRAMENTO ESCOLAR</div><h1 class="h3 fw-bold mb-1">Fechamento do Ano Letivo</h1><p class="text-muted mb-0">Importação de fichas, análise de resultados e Conselho de Classe Final.</p></div><span class="badge text-bg-primary fs-6">Ano {{ ano }}</span></div>
+ <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4"><div><div class="small fw-bold text-primary">GEREDU · ENCERRAMENTO ESCOLAR</div><h1 class="h3 fw-bold mb-1">Fechamento do Ano Letivo</h1><p class="text-muted mb-0">Importação de fichas, análise de resultados e Conselho de Classe Final.</p></div><div class="d-flex gap-2 align-items-center"><a class="btn btn-outline-primary btn-sm" href="{% url 'importacao_alunos:painel' %}">Importar estudantes (2 PDFs)</a><span class="badge text-bg-primary fs-6">Ano {{ ano }}</span></div></div>
  {% if messages %}{% for message in messages %}<div class="alert alert-{{ message.tags|default:'info' }}">{{ message }}</div>{% endfor %}{% endif %}
  <div class="row g-3 mb-4">
   <div class="col-6 col-xl-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><small class="text-muted">Fichas importadas</small><div class="fs-2 fw-bold">{{ total_fichas }}</div></div></div></div>

@@ -125,7 +125,7 @@ def enrich_guardians(students, guardians):
             s["vinculo_responsavel"] = "CODIGO" if g else "NAO_ENCONTRADO"
         g = g or {}
         s.update({
-            "nome_mae": g.get("mae") or "CAMPO VAZIO SIGEDUCA",
+            "nome_mae": g.get("mae") or "",
             "nome_pai": g.get("pai") or "",
             "responsavel": g.get("responsavel") or "",
             "telefone1": g.get("telefone1") or "",

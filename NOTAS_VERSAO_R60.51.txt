@@ -1,0 +1,25 @@
+GerEdu R60.51 — Conselho final detalhado e importação assistida de estudantes
+
+1. Conselho de Classe Final
+- Nome do estudante abre o espelho individual de notas e resultados.
+- Tooltip do nome apresenta a média final de cada disciplina.
+- Alertas individuais e no relatório para disciplinas com média final abaixo de 6,0 ou sem média final.
+- Relatório de correções passa a considerar também as pendências por disciplina; CSV inclui as disciplinas abaixo da média e sem nota.
+- Seleção das disciplinas discutidas consulta as atribuições ativas da turma e inclui os docentes correspondentes na ata.
+- Campo editável para coordenador(a), sugerido inicialmente pelo usuário autenticado.
+- Cabeçalho da ata com identificação e endereço da Escola Estadual Rodolfo Augusto Trechaud Curvo.
+
+2. Importação assistida de estudantes
+- Nova opção dentro do grupo Fechamento do Ano.
+- Exige os dois PDFs: Ficha Individual e Pais e Filhos.
+- Lê os PDFs, cruza responsáveis primeiro pelo código e, quando o nome é único, como alternativa.
+- Mostra prévia de novos/atualizados, turmas não localizadas e pendências.
+- Não grava cadastros até confirmação explícita por usuário autorizado.
+- Usa ORM e transação atômica; preserva e-mail, foto e indicadores pedagógicos existentes que não são fornecidos pelos PDFs.
+- Não usa SQL direto nem credenciais embutidas.
+
+3. Migrações novas
+- fechamento_letivo.0002_conselhofinal_ata_docentes
+- importacao_alunos.0001_initial
+
+Antes de publicar: faça backup do banco e execute `python manage.py migrate` no ambiente de implantação. Não execute flush nem recrie o banco.

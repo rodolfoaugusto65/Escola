@@ -162,7 +162,15 @@ def conselho_final(request, turma_id):
     turma=get_object_or_404(Turma,pk=turma_id)
     ano=int(request.GET.get('ano') or turma.ano_letivo)
     conselho,created=ConselhoFinal.objects.get_or_create(turma=turma,ano_letivo=ano,defaults={'criado_por':request.user})
-    fichas=FichaEstudanteFechamento.objects.filter(lote__turma=turma,lote__ano_letivo=ano).select_related('aluno').order_by('nome_extraido')
+    fichas=list(FichaEstudanteFechamento.objects.filter(lote__turma=turma,lote__ano_letivo=ano).select_related('aluno').prefetch_related('disciplinas').order_by('nome_extraido'))
+    from monitoramento_diario.models import AtribuicaoDisciplinaTurma
+    atribuicoes=list(AtribuicaoDisciplinaTurma.objects.filter(turma=turma,ativa=True).select_related('professor').order_by('componente','professor__nome'))
+    professores_por_disciplina={}
+    for atribuicao in atribuicoes:
+        professores_por_disciplina.setdefault(atribuicao.componente.strip().casefold(), [])
+        if atribuicao.professor_id and atribuicao.professor.nome not in professores_por_disciplina[atribuicao.componente.strip().casefold()]:
+            professores_por_disciplina[atribuicao.componente.strip().casefold()].append(atribuicao.professor.nome)
+    disciplinas_disponiveis=sorted({a.componente for a in atribuicoes}, key=str.casefold)
     if request.method=='POST':
         if conselho.status=='FINALIZADO':
             messages.error(request,'Este conselho já foi finalizado. Reabra mediante procedimento administrativo.')
@@ -171,6 +179,9 @@ def conselho_final(request, turma_id):
         conselho.local=request.POST.get('local','')
         conselho.participantes=request.POST.get('participantes','')
         conselho.resumo=request.POST.get('resumo','')
+        conselho.coordenador_nome=(request.POST.get('coordenador_nome') or '').strip() or request.user.get_full_name() or request.user.get_username()
+        selecionadas=[x for x in request.POST.getlist('disciplinas_selecionadas') if x in disciplinas_disponiveis]
+        conselho.disciplinas_selecionadas=selecionadas
         conselho.save()
         invalidos=[]
         for ficha in fichas:
@@ -196,8 +207,18 @@ def conselho_final(request, turma_id):
         return redirect('fechamento_letivo:conselho_final',turma_id=turma.pk)
     decisoes={d.ficha_id:d for d in conselho.decisoes.select_related('ficha')}
     padroes={'APROVACAO':'APROVADO','PENDENCIA_NOTA':'RETIDO_NOTA','PENDENCIA_FREQUENCIA':'RETIDO_FREQUENCIA','PENDENCIA_AMBOS':'RETIDO_AMBOS','TRANSFERIDO':'TRANSFERIDO','RECLASSIFICADO':'RECLASSIFICADO','SEM_DADOS':'SEM_RESULTADO'}
-    linhas=[{'ficha':f,'decisao':decisoes.get(f.pk),'sugestao':padroes.get(f.situacao_preliminar,'SEM_RESULTADO')} for f in fichas]
-    return render(request,'fechamento_letivo/conselho.html',{'turma':turma,'ano':ano,'conselho':conselho,'linhas':linhas})
+    linhas=[]
+    for f in fichas:
+        disciplinas=list(f.disciplinas.all())
+        abaixo=[d.nome for d in disciplinas if d.media_anual is not None and d.media_anual < 6]
+        sem_nota=[d.nome for d in disciplinas if d.media_anual is None]
+        resumo_tooltip=' | '.join(f"{d.nome}: {d.media_anual if d.media_anual is not None else 'SEM NOTA'}" for d in disciplinas)
+        linhas.append({'ficha':f,'decisao':decisoes.get(f.pk),'sugestao':padroes.get(f.situacao_preliminar,'SEM_RESULTADO'),'abaixo':abaixo,'sem_nota':sem_nota,'tooltip':resumo_tooltip,'alerta':bool(abaixo or sem_nota)})
+    professores_ata=[]
+    for disciplina in conselho.disciplinas_selecionadas:
+        nomes=professores_por_disciplina.get(disciplina.strip().casefold(), [])
+        professores_ata.append({'disciplina':disciplina,'professores':nomes})
+    return render(request,'fechamento_letivo/conselho.html',{'turma':turma,'ano':ano,'conselho':conselho,'linhas':linhas,'disciplinas_disponiveis':disciplinas_disponiveis,'professores_ata':professores_ata,'coordenador_sugerido':conselho.coordenador_nome or request.user.get_full_name() or request.user.get_username()})
 
 
 @login_required
@@ -218,9 +239,14 @@ def finalizar_conselho(request, turma_id):
 def relatorio_correcao(request):
     ano=int(request.GET.get('ano') or timezone.localdate().year)
     fichas=FichaEstudanteFechamento.objects.filter(lote__ano_letivo=ano).filter(
-        Q(aluno__isnull=True) | Q(situacao_preliminar__in=['PENDENCIA_NOTA','PENDENCIA_FREQUENCIA','PENDENCIA_AMBOS','SEM_DADOS']) | ~Q(divergencias=[])
-    ).select_related('aluno','lote','lote__turma').order_by('lote__turma','nome_extraido')
-    return render(request,'fechamento_letivo/correcao.html',{'ano':ano,'fichas':fichas})
+        Q(aluno__isnull=True) | Q(situacao_preliminar__in=['PENDENCIA_NOTA','PENDENCIA_FREQUENCIA','PENDENCIA_AMBOS','SEM_DADOS']) | ~Q(divergencias=[]) | Q(disciplinas__media_anual__lt=6) | Q(disciplinas__media_anual__isnull=True)
+    ).select_related('aluno','lote','lote__turma').distinct().order_by('lote__turma','nome_extraido')
+    linhas=[]
+    for f in fichas.prefetch_related('disciplinas'):
+        abaixo=[d.nome for d in f.disciplinas.all() if d.media_anual is not None and d.media_anual < 6]
+        sem_nota=[d.nome for d in f.disciplinas.all() if d.media_anual is None]
+        linhas.append({'ficha':f,'abaixo':abaixo,'sem_nota':sem_nota})
+    return render(request,'fechamento_letivo/correcao.html',{'ano':ano,'linhas':linhas})
 
 
 @login_required
@@ -228,57 +254,85 @@ def relatorio_correcao(request):
 def relatorio_correcao_csv(request):
     ano=int(request.GET.get('ano') or timezone.localdate().year)
     fichas=FichaEstudanteFechamento.objects.filter(lote__ano_letivo=ano).filter(
-        Q(aluno__isnull=True) | Q(situacao_preliminar__in=['PENDENCIA_NOTA','PENDENCIA_FREQUENCIA','PENDENCIA_AMBOS','SEM_DADOS']) | ~Q(divergencias=[])
-    ).select_related('lote','lote__turma').order_by('lote__turma','nome_extraido')
+        Q(aluno__isnull=True) | Q(situacao_preliminar__in=['PENDENCIA_NOTA','PENDENCIA_FREQUENCIA','PENDENCIA_AMBOS','SEM_DADOS']) | ~Q(divergencias=[]) | Q(disciplinas__media_anual__lt=6) | Q(disciplinas__media_anual__isnull=True)
+    ).select_related('lote','lote__turma').prefetch_related('disciplinas').distinct().order_by('lote__turma','nome_extraido')
     response=HttpResponse(content_type='text/csv; charset=utf-8')
     response['Content-Disposition']=f'attachment; filename="estudantes_para_correcao_{ano}.csv"'
     response.write('\\ufeff')
     writer=csv.writer(response,delimiter=';')
-    writer.writerow(['Turma','Estudante','Matrícula','Média anual','Faltas','Frequência (%)','Situação preliminar','Divergências'])
+    writer.writerow(['Turma','Estudante','Matrícula','Média anual','Faltas','Frequência (%)','Situação preliminar','Disciplinas abaixo de 6,0','Disciplinas sem nota','Divergências'])
     for f in fichas:
-        writer.writerow([str(f.lote.turma),f.nome_extraido,f.matricula_extraida,f.media_anual or '',f.faltas_total if f.faltas_total is not None else '',f.frequencia_percentual or '',f.get_situacao_preliminar_display(),' | '.join(f.divergencias or [])])
+        ds=list(f.disciplinas.all()); abaixo=' | '.join(d.nome for d in ds if d.media_anual is not None and d.media_anual < 6); sem_nota=' | '.join(d.nome for d in ds if d.media_anual is None); writer.writerow([str(f.lote.turma),f.nome_extraido,f.matricula_extraida,f.media_anual if f.media_anual is not None else '',f.faltas_total if f.faltas_total is not None else '',f.frequencia_percentual if f.frequencia_percentual is not None else '',f.get_situacao_preliminar_display(),abaixo,sem_nota,' | '.join(f.divergencias or [])])
     return response
 
 
 @login_required
 @coordenacao_required
 def ata(request, conselho_id):
+    from monitoramento_diario.models import AtribuicaoDisciplinaTurma
     conselho=get_object_or_404(ConselhoFinal.objects.select_related('turma'),pk=conselho_id)
-    return render(request,'fechamento_letivo/ata.html',{'conselho':conselho})
+    atribuicoes=AtribuicaoDisciplinaTurma.objects.filter(turma=conselho.turma,ativa=True,componente__in=conselho.disciplinas_selecionadas).select_related('professor')
+    mapa={}
+    for a in atribuicoes:
+        mapa.setdefault(a.componente,[])
+        if a.professor_id and a.professor.nome not in mapa[a.componente]: mapa[a.componente].append(a.professor.nome)
+    professores_ata=[{'disciplina':d,'professores':mapa.get(d,[])} for d in conselho.disciplinas_selecionadas]
+    return render(request,'fechamento_letivo/ata.html',{'conselho':conselho,'professores_ata':professores_ata})
 
 
 @login_required
 @coordenacao_required
 def ata_pdf(request, conselho_id):
+    import html
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
     from reportlab.lib.enums import TA_CENTER
     from reportlab.lib import colors
-    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, KeepTogether
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
     from reportlab.lib.units import cm
+    from monitoramento_diario.models import AtribuicaoDisciplinaTurma
     conselho=get_object_or_404(ConselhoFinal.objects.select_related('turma'),pk=conselho_id)
     buffer=io.BytesIO()
-    doc=SimpleDocTemplate(buffer,pagesize=A4,rightMargin=1.7*cm,leftMargin=1.7*cm,topMargin=1.6*cm,bottomMargin=1.6*cm)
+    doc=SimpleDocTemplate(buffer,pagesize=A4,rightMargin=1.5*cm,leftMargin=1.5*cm,topMargin=1.3*cm,bottomMargin=1.3*cm)
     styles=getSampleStyleSheet()
-    title=ParagraphStyle('AtaTitle',parent=styles['Title'],alignment=TA_CENTER,fontSize=14,leading=18)
-    story=[Paragraph('ATA DO CONSELHO DE CLASSE FINAL',title),Spacer(1,12)]
-    turma=str(conselho.turma)
-    story.append(Paragraph(f'<b>Ano letivo:</b> {conselho.ano_letivo} &nbsp;&nbsp; <b>Turma:</b> {turma}',styles['BodyText']))
-    story.append(Paragraph(f'<b>Data:</b> {conselho.data_conselho:%d/%m/%Y} &nbsp;&nbsp; <b>Local:</b> {conselho.local or "Não informado"}',styles['BodyText']))
+    title=ParagraphStyle('AtaTitle',parent=styles['Title'],alignment=TA_CENTER,fontSize=13,leading=16)
+    small=ParagraphStyle('AtaSmall',parent=styles['BodyText'],fontSize=8,leading=10)
+    safe=lambda value: html.escape(str('—' if value is None or value == '' else value)).replace('\n','<br/>')
+    story=[Paragraph('ESCOLA ESTADUAL RODOLFO AUGUSTO TRECHAUD CURVO',title),
+        Paragraph('E.E.C.M. Rodolfo Augusto T. Curvo · Rua J, Quadra 09, nº 25 — Residencial Paiaguás — Cuiabá/MT — CEP 78.048-090',small),
+        Paragraph('Código INEP: 51036533 · Telefone: (65) 3623-6967',small),Spacer(1,8),
+        Paragraph('ATA DO CONSELHO DE CLASSE FINAL',title),Spacer(1,10)]
+    story.append(Paragraph(f'<b>Ano letivo:</b> {conselho.ano_letivo} &nbsp;&nbsp; <b>Turma:</b> {safe(conselho.turma)}',styles['BodyText']))
+    story.append(Paragraph(f'<b>Data:</b> {conselho.data_conselho:%d/%m/%Y} &nbsp;&nbsp; <b>Local:</b> {safe(conselho.local or "Escola Estadual Rodolfo Augusto Trechaud Curvo")}',styles['BodyText']))
+    story.append(Paragraph(f'<b>Coordenador(a):</b> {safe(conselho.coordenador_nome)}',styles['BodyText']))
+    story.append(Spacer(1,6))
+    story.append(Paragraph('<b>Participantes:</b> '+safe(conselho.participantes),styles['BodyText']))
+    story.append(Paragraph('<b>Resumo e encaminhamentos:</b> '+safe(conselho.resumo),styles['BodyText']))
     story.append(Spacer(1,8))
-    story.append(Paragraph('<b>Participantes:</b> '+(conselho.participantes or 'Não informado').replace('\\n','<br/>'),styles['BodyText']))
-    story.append(Spacer(1,8))
-    story.append(Paragraph('<b>Resumo e encaminhamentos:</b> '+(conselho.resumo or 'Sem observações registradas.').replace('\\n','<br/>'),styles['BodyText']))
-    story.append(Spacer(1,12))
-    data=[['Estudante','Média','Freq.','Situação final']]
-    for d in conselho.decisoes.select_related('ficha').order_by('ficha__nome_extraido'):
-        data.append([d.ficha.nome_extraido, str(d.ficha.media_anual or '—'), f'{d.ficha.frequencia_percentual or "—"}%', d.get_situacao_final_display()])
-    table=Table(data,colWidths=[7.0*cm,2.0*cm,2.0*cm,6.0*cm],repeatRows=1)
-    table.setStyle(TableStyle([('BACKGROUND',(0,0),(-1,0),colors.HexColor('#e8eef5')),('GRID',(0,0),(-1,-1),.35,colors.HexColor('#cbd5e1')),('FONTNAME',(0,0),(-1,0),'Helvetica-Bold'),('FONTSIZE',(0,0),(-1,-1),8),('VALIGN',(0,0),(-1,-1),'MIDDLE'),('ROWBACKGROUNDS',(0,1),(-1,-1),[colors.white,colors.HexColor('#f8fafc')]),('LEFTPADDING',(0,0),(-1,-1),5),('RIGHTPADDING',(0,0),(-1,-1),5)]))
-    story.extend([table,Spacer(1,14),Paragraph('<b>Justificativas das decisões do Conselho:</b>',styles['Heading3'])])
+    story.append(Paragraph('<b>Disciplinas e docentes participantes</b>',styles['Heading3']))
+    atribuicoes=AtribuicaoDisciplinaTurma.objects.filter(turma=conselho.turma,ativa=True,componente__in=conselho.disciplinas_selecionadas).select_related('professor')
+    docentes={}
+    for a in atribuicoes:
+        docentes.setdefault(a.componente,[])
+        if a.professor_id and a.professor.nome not in docentes[a.componente]: docentes[a.componente].append(a.professor.nome)
+    dados_doc=[['Disciplina','Professor(es)']]
+    for nome in conselho.disciplinas_selecionadas:
+        dados_doc.append([safe(nome),safe(', '.join(docentes.get(nome,[])) or 'Professor não identificado na atribuição')])
+    if len(dados_doc)==1: dados_doc.append(['Nenhuma disciplina selecionada','—'])
+    tdoc=Table(dados_doc,colWidths=[6*cm,11*cm],repeatRows=1)
+    tdoc.setStyle(TableStyle([('BACKGROUND',(0,0),(-1,0),colors.HexColor('#e8eef5')),('GRID',(0,0),(-1,-1),.3,colors.grey),('FONTSIZE',(0,0),(-1,-1),8),('VALIGN',(0,0),(-1,-1),'TOP')]))
+    story.extend([tdoc,Spacer(1,10),Paragraph('<b>Resultado final dos estudantes</b>',styles['Heading3'])])
+    data=[['Estudante','Média geral','Freq.','Disciplinas abaixo de 6,0 / sem nota','Situação final']]
+    for d in conselho.decisoes.select_related('ficha').prefetch_related('ficha__disciplinas').order_by('ficha__nome_extraido'):
+        ds=list(d.ficha.disciplinas.all())
+        alertas=[f"{x.nome}: {x.media_anual if x.media_anual is not None else 'SEM NOTA'}" for x in ds if x.media_anual is None or x.media_anual < 6]
+        data.append([safe(d.ficha.nome_extraido),safe(d.ficha.media_anual),safe(f'{d.ficha.frequencia_percentual}%' if d.ficha.frequencia_percentual is not None else '—'),safe('; '.join(alertas) or '—'),safe(d.get_situacao_final_display())])
+    table=Table(data,colWidths=[4.5*cm,1.7*cm,1.5*cm,5.8*cm,3.5*cm],repeatRows=1)
+    table.setStyle(TableStyle([('BACKGROUND',(0,0),(-1,0),colors.HexColor('#e8eef5')),('GRID',(0,0),(-1,-1),.35,colors.HexColor('#cbd5e1')),('FONTNAME',(0,0),(-1,0),'Helvetica-Bold'),('FONTSIZE',(0,0),(-1,-1),7),('VALIGN',(0,0),(-1,-1),'TOP'),('ROWBACKGROUNDS',(0,1),(-1,-1),[colors.white,colors.HexColor('#f8fafc')]),('LEFTPADDING',(0,0),(-1,-1),4),('RIGHTPADDING',(0,0),(-1,-1),4)]))
+    story.extend([table,Spacer(1,12),Paragraph('<b>Justificativas das decisões do Conselho:</b>',styles['Heading3'])])
     for d in conselho.decisoes.exclude(justificativa='').select_related('ficha'):
-        story.append(Paragraph(f'<b>{d.ficha.nome_extraido}:</b> {d.justificativa}',styles['BodyText']))
-    story.extend([Spacer(1,28),Paragraph('______________________________________________________________',styles['BodyText']),Paragraph('Assinaturas dos participantes',styles['BodyText'])])
+        story.append(Paragraph(f'<b>{safe(d.ficha.nome_extraido)}:</b> {safe(d.justificativa)}',small))
+    story.extend([Spacer(1,28),Paragraph('__________________________________________ &nbsp;&nbsp;&nbsp; __________________________________________',styles['BodyText']),Paragraph(f'Coordenação: {safe(conselho.coordenador_nome)} &nbsp;&nbsp;&nbsp; Direção',small)])
     doc.build(story)
     response=HttpResponse(buffer.getvalue(),content_type='application/pdf')
     response['Content-Disposition']=f'inline; filename="ata_conselho_final_{conselho.ano_letivo}.pdf"'
