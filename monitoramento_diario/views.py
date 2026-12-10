@@ -705,6 +705,8 @@ def professor_detalhe(request, pk):
                 except Exception:
                     messages.warning(request,'Nota registrada no painel do professor, mas o envio de e-mail falhou. Verifique SMTP.')
             else: messages.success(request,'Nota/orientação enviada ao painel do professor.')
+            if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+                return redirect(f'{request.path}?ano={request.GET.get("ano") or timezone.localdate().year}')
             return redirect('monitoramento_diario:professor_detalhe',pk=professor.pk)
         messages.error(request,'Digite a mensagem da orientação.')
     batch=ImportacaoMonitoramento.objects.filter(atual=True).first()
@@ -2054,6 +2056,28 @@ def conferir_aulas_bimestre(request, registro_id):
         return redirect('monitoramento_diario:painel_aulas_coord')
     reg.observacao_coordenacao = request.POST.get('observacao', '').strip()
     reg.save(update_fields=['status_conferencia','conferido_por','conferido_em','observacao_coordenacao','atualizado_em'])
+    if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+        planos_prof = PlanejamentoAulasProfessor.objects.filter(
+            professor_id=reg.planejamento.professor_id, ano=reg.planejamento.ano
+        ).prefetch_related('bimestres')
+        total_lancado_prof = total_confirmado_prof = total_previsto_prof = 0
+        for plano_prof in planos_prof:
+            total_previsto_prof += plano_prof.aulas_previstas_ano
+            for registro_prof in plano_prof.bimestres.all():
+                total_lancado_prof += registro_prof.aulas_lancadas
+                if registro_prof.status_conferencia == 'APROVADO':
+                    total_confirmado_prof += registro_prof.aulas_lancadas
+        return JsonResponse({
+            'ok': True, 'registro_id': reg.pk, 'status': reg.status_conferencia,
+            'status_label': reg.get_status_conferencia_display(),
+            'observacao': reg.observacao_coordenacao,
+            'professor_id': reg.planejamento.professor_id,
+            'aulas_lancadas': reg.aulas_lancadas,
+            'total_lancado_prof': total_lancado_prof,
+            'total_confirmado_prof': total_confirmado_prof,
+            'percentual_prof': round(total_lancado_prof * 100 / total_previsto_prof, 1) if total_previsto_prof else 0,
+            'percentual_confirmado_prof': round(total_confirmado_prof * 100 / total_previsto_prof, 1) if total_previsto_prof else 0,
+        })
     messages.success(request, 'Conferência registrada.')
     return redirect('monitoramento_diario:painel_aulas_coord')
 
@@ -2164,14 +2188,60 @@ def painel_aulas_coord(request):
         turmas_resumo.append({'nome': nome, **dados})
     percentual = round(total_lanc * 100 / total_prev, 1) if total_prev else 0
     percentual_confirmado = round(total_confirmadas * 100 / total_prev, 1) if total_prev else 0
+    total_bimestres_aprovados = sum(g['aprovadas'] for g in professores)
+    total_bimestres_aguardando = sum(g['aguardando'] for g in professores)
+    total_bimestres_ajuste = sum(g['em_ajuste'] for g in professores)
+
+    # Faixas de cor progressivas: vermelho <40%, âmbar 40-69%, azul 70-84%, verde >=85%.
+    def faixa_percentual(valor):
+        if valor >= 85: return 'bg-success'
+        if valor >= 70: return 'bg-info'
+        if valor >= 40: return 'bg-warning'
+        return 'bg-danger'
+    for turma in turmas_resumo:
+        turma['barra_classe'] = faixa_percentual(turma['percentual'])
+        turma['barra_largura'] = max(0, min(100, turma['percentual']))
+    for grupo in professores:
+        grupo['barra_classe'] = faixa_percentual(grupo['percentual'])
+        grupo['barra_largura'] = max(0, min(100, grupo['percentual']))
+        for item in grupo['itens']:
+            item['barra_classe'] = faixa_percentual(item['percentual'])
+            item['barra_largura'] = max(0, min(100, item['percentual']))
+            for b in item['bimestre_items']:
+                b['barra_classe'] = faixa_percentual(b['percentual'])
+                b['barra_largura'] = max(0, min(100, b['percentual']))
+
+    # Filtros operacionais da conferência: preservam os totais gerais do dashboard.
+    filtro_professor = (request.GET.get('professor') or '').strip()
+    filtro_turma = (request.GET.get('turma') or '').strip()
+    filtro_status = (request.GET.get('situacao') or '').strip().upper()
+    try: percentual_minimo = float((request.GET.get('percentual_min') or '').replace(',', '.'))
+    except (TypeError, ValueError): percentual_minimo = None
+    professores_visiveis = professores
+    if filtro_professor:
+        termo = filtro_professor.casefold()
+        professores_visiveis = [g for g in professores_visiveis if termo in g['professor'].nome.casefold()]
+    if filtro_turma:
+        termo_turma = filtro_turma.casefold()
+        professores_visiveis = [g for g in professores_visiveis if any(termo_turma in x['plano'].turma.casefold() for x in g['itens'])]
+    if filtro_status in {'AJUSTE','SEM_ENVIO','AGUARDANDO','REGULAR'}:
+        professores_visiveis = [g for g in professores_visiveis if g['situacao'] == filtro_status]
+    if percentual_minimo is not None:
+        professores_visiveis = [g for g in professores_visiveis if g['percentual'] >= percentual_minimo]
+    turmas_visiveis = [t for t in turmas_resumo if not filtro_turma or filtro_turma.casefold() in t['nome'].casefold()]
     return render(request, 'monitoramento_diario/painel_aulas_coord.html', {
-        'professores': professores, 'turmas_resumo': turmas_resumo, 'ano': ano,
+        'professores': professores_visiveis, 'turmas_resumo': turmas_visiveis, 'ano': ano,
+        'filtro_professor': filtro_professor, 'filtro_turma': filtro_turma,
+        'filtro_status': filtro_status, 'percentual_minimo': request.GET.get('percentual_min', ''),
         'total_previstas': total_prev, 'total_lancadas': total_lanc,
         'total_confirmadas': total_confirmadas, 'percentual_geral': percentual,
         'percentual_confirmado': percentual_confirmado,
         'total_professores': len(professores), 'total_atribuicoes': len(planos),
         'total_sem_envio': sum(g['sem_envio'] for g in professores),
         'total_ajustes': total_ajustes, 'total_enviados': total_enviados,
+        'total_bimestres_aprovados': total_bimestres_aprovados,
+        'total_bimestres_aguardando': total_bimestres_aguardando,
+        'total_bimestres_ajuste': total_bimestres_ajuste,
     })
 
 
@@ -2195,8 +2265,17 @@ def relatorio_professores_aulas(request):
     response['Content-Disposition'] = f'attachment; filename="geredu_professores_diarios_{ano}.csv"'
     writer = csv.writer(response, delimiter=';')
     writer.writerow(['Ano','Professor','Matrícula','E-mail cadastrado','Vínculo ativo','Turma','Disciplina','Aulas semanais','Previstas no ano','Lançadas','Confirmadas','Aguardando conferência','Devolvidas para ajuste','Bimestres sem envio','Percentual lançado','Percentual confirmado'])
+    filtro_professor = (request.GET.get('professor') or '').strip().casefold()
+    filtro_turma = (request.GET.get('turma') or '').strip().casefold()
+    filtro_status = (request.GET.get('situacao') or '').strip().upper()
+    try: percentual_minimo = float((request.GET.get('percentual_min') or '').replace(',', '.'))
+    except (TypeError, ValueError): percentual_minimo = None
     for a in atribuicoes:
         turma = str(a.turma)
+        if filtro_professor and filtro_professor not in a.professor.nome.casefold():
+            continue
+        if filtro_turma and filtro_turma not in turma.casefold():
+            continue
         p = por_chave.get((a.professor_id, turma, a.componente))
         regs = list(p.bimestres.all()) if p else []
         lancadas = sum(r.aulas_lancadas for r in regs)
@@ -2205,8 +2284,14 @@ def relatorio_professores_aulas(request):
         ajustes = sum(r.status_conferencia == 'AJUSTE' for r in regs)
         sem_envio = max(0, 4-len(regs)) + sum(r.status_conferencia == 'RASCUNHO' for r in regs)
         previstas = a.aulas_semanais * 40
+        percentual_lancado = round(lancadas*100/previstas,1) if previstas else 0
+        if percentual_minimo is not None and percentual_lancado < percentual_minimo:
+            continue
+        situacao_linha = 'AJUSTE' if ajustes else 'SEM_ENVIO' if sem_envio else 'AGUARDANDO' if aguardando else 'REGULAR'
+        if filtro_status in {'AJUSTE','SEM_ENVIO','AGUARDANDO','REGULAR'} and situacao_linha != filtro_status:
+            continue
         cadastro = cadastros.get(a.professor_id)
-        writer.writerow([ano,a.professor.nome,a.professor.matricula or '',cadastro.email if cadastro else '', 'Ativo',turma,a.componente,a.aulas_semanais,previstas,lancadas,confirmadas,aguardando,ajustes,sem_envio,round(lancadas*100/previstas,1) if previstas else 0,round(confirmadas*100/previstas,1) if previstas else 0])
+        writer.writerow([ano,a.professor.nome,a.professor.matricula or '',cadastro.email if cadastro else '', 'Ativo',turma,a.componente,a.aulas_semanais,previstas,lancadas,confirmadas,aguardando,ajustes,sem_envio,percentual_lancado,round(confirmadas*100/previstas,1) if previstas else 0])
     return response
 
 

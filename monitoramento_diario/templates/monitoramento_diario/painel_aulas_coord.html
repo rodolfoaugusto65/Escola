@@ -1,6 +1,7 @@
 {% extends 'core/base.html' %}
 {% block title %}Conferência de lançamentos | GerEdu{% endblock %}
 {% block content %}
+{% load l10n %}
 <style>
 .monitor-wrap{max-width:1550px}.monitor-hero{background:linear-gradient(120deg,#edf6ff,#f2fbfa);border:1px solid #dceaf4;border-radius:22px;padding:24px}
 .monitor-stat{border:1px solid #e5eaf0;border-radius:16px;background:#fff;padding:18px;height:100%}
@@ -9,7 +10,7 @@
 .teacher-details{background:#f8fafc;border-top:1px solid #e9eef3;padding:18px}
 .detail-table th{font-size:.72rem;text-transform:uppercase;letter-spacing:.04em;color:#64748b;white-space:nowrap}
 .detail-table td{vertical-align:middle}
-.progress{height:8px;background:#e9eef5}
+.progress{height:8px;background:#e9eef5}.progress-bar{transition:width .35s ease}.bimestre-review{min-width:0}.teacher-card[hidden]{display:none!important}.review-feedback{font-size:.8rem;color:#64748b}.teacher-ficha-modal .modal-body{max-height:78vh;overflow:auto}
 .status-pill{font-size:.72rem;border-radius:999px;padding:5px 9px;font-weight:700;white-space:nowrap}
 @media(max-width:1000px){.teacher-summary{grid-template-columns:1fr 1fr}.teacher-name{grid-column:1/-1}}
 </style>
@@ -19,14 +20,16 @@
    <h1 class="h3 fw-bold mb-1">Conferência de lançamentos dos professores</h1>
    <p class="text-secondary mb-0">Todos os professores com atribuições vigentes aparecem aqui, mesmo antes do primeiro envio.</p></div>
   <div class="d-flex gap-2 flex-wrap"><form method="get" class="d-flex gap-2"><input class="form-control" type="number" name="ano" value="{{ ano }}" style="width:110px" aria-label="Ano letivo"><button class="btn btn-outline-primary">Consultar</button></form>
-   <a class="btn btn-outline-primary" href="{% url 'monitoramento_diario:relatorio_professores_aulas' %}?ano={{ ano }}">Relatório de professores (CSV)</a><a class="btn btn-primary" href="{% url 'monitoramento_diario:atribuicoes_disciplinas' %}">Gerenciar atribuições</a></div>
+   <a class="btn btn-outline-primary" href="{% url 'monitoramento_diario:relatorio_professores_aulas' %}?ano={{ ano }}&professor={{ filtro_professor|urlencode }}&turma={{ filtro_turma|urlencode }}&situacao={{ filtro_status|urlencode }}&percentual_min={{ percentual_minimo|urlencode }}">Relatório de professores (CSV)</a><a class="btn btn-primary" href="{% url 'monitoramento_diario:atribuicoes_disciplinas' %}">Gerenciar atribuições</a></div>
  </div>
  <div class="row g-3 mb-4">
   <div class="col-sm-6 col-xl-3"><div class="monitor-stat"><div class="text-secondary small">Professores atribuídos</div><div class="fs-2 fw-bold">{{ total_professores }}</div><div class="small text-muted">Com ao menos uma turma/disciplina</div></div></div>
   <div class="col-sm-6 col-xl-3"><div class="monitor-stat"><div class="text-secondary small">Atribuições monitoradas</div><div class="fs-2 fw-bold">{{ total_atribuicoes }}</div><div class="small text-muted">Turma + disciplina + professor</div></div></div>
-  <div class="col-sm-6 col-xl-3"><div class="monitor-stat"><div class="text-secondary small">Aulas lançadas</div><div class="fs-2 fw-bold">{{ total_lancadas }} <span class="fs-6 text-muted fw-normal">/ {{ total_previstas }}</span></div><div class="progress mt-2"><div class="progress-bar" style="width:{{ percentual_geral }}%"></div></div></div></div>
+  <div class="col-sm-6 col-xl-3"><div class="monitor-stat"><div class="text-secondary small">Aulas lançadas</div><div class="fs-2 fw-bold">{{ total_lancadas }} <span class="fs-6 text-muted fw-normal">/ {{ total_previstas }}</span></div><div class="progress mt-2"><div class="progress-bar {% if percentual_geral >= 85 %}bg-success{% elif percentual_geral >= 70 %}bg-info{% elif percentual_geral >= 40 %}bg-warning{% else %}bg-danger{% endif %}" style="width:{{ percentual_geral|unlocalize }}%"></div></div></div></div>
   <div class="col-sm-6 col-xl-3"><div class="monitor-stat"><div class="text-secondary small">Aulas confirmadas</div><div class="fs-2 fw-bold text-success">{{ total_confirmadas }}</div><div class="small text-muted">{{ percentual_confirmado }}% do previsto</div></div></div>
   <div class="col-sm-6 col-xl-3"><div class="monitor-stat"><div class="text-secondary small">Bimestres sem envio</div><div class="fs-2 fw-bold text-warning">{{ total_sem_envio }}</div><div class="small text-muted">{{ total_ajustes }} com devolução para ajuste</div></div></div>
+  <div class="col-sm-6 col-xl-3"><div class="monitor-stat"><div class="text-secondary small">Bimestres aprovados</div><div class="fs-2 fw-bold text-success">{{ total_bimestres_aprovados }}</div><div class="small text-muted">Conferidos pela coordenação</div></div></div>
+  <div class="col-sm-6 col-xl-3"><div class="monitor-stat"><div class="text-secondary small">Aguardando conferência</div><div class="fs-2 fw-bold text-primary">{{ total_bimestres_aguardando }}</div><div class="small text-muted">Enviados pelos professores</div></div></div>
  </div>
  <section class="monitor-stat mb-4">
   <h2 class="h5 fw-bold mb-3">Cumprimento das aulas por turma</h2>
@@ -35,7 +38,7 @@
    <div class="col-sm-6 col-xl-3"><div class="border rounded-3 p-3 h-100">
     <div class="fw-bold">{{ turma.nome }}</div>
     <div class="d-flex justify-content-between small mt-2"><span>Lançado</span><strong>{{ turma.percentual }}%</strong></div>
-    <div class="progress mt-1"><div class="progress-bar" style="width:{% if turma.percentual > 100 %}100{% else %}{{ turma.percentual }}{% endif %}%"></div></div>
+    <div class="progress mt-1"><div class="progress-bar {{ turma.barra_classe }}" style="width:{{ turma.barra_largura|unlocalize }}%"></div></div>
     <div class="small text-muted mt-2">{{ turma.lancadas }} / {{ turma.previstas }} aulas · {{ turma.percentual_confirmado }}% confirmadas</div>
     {% if turma.percentual < 85 %}<span class="badge text-bg-warning mt-2">Atenção: abaixo de 85%</span>{% endif %}
    </div></div>
@@ -43,18 +46,19 @@
   </div>
   <small class="text-muted d-block mt-2">Indicador de cumprimento da carga prevista (aulas lançadas ÷ aulas previstas), não representa desempenho ou frequência dos estudantes.</small>
  </section>
- <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3"><div><h2 class="h5 fw-bold mb-1">Situação por professor</h2><p class="small text-secondary mb-0">Abra cada professor para conferir todas as turmas, disciplinas e os quatro bimestres.</p></div><input id="filtro-professor-conferencia" class="form-control" placeholder="Buscar professor..." style="max-width:300px"></div>
+ <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3"><div><h2 class="h5 fw-bold mb-1">Situação por professor</h2><p class="small text-secondary mb-0">Filtre por professor, turma, situação e percentual de aulas lançadas.</p></div></div>
+ <form method="get" class="monitor-stat mb-3"><input type="hidden" name="ano" value="{{ ano }}"><div class="row g-2 align-items-end"><div class="col-md-3"><label class="form-label small fw-semibold">Professor</label><input name="professor" value="{{ filtro_professor }}" class="form-control" placeholder="Nome do professor"></div><div class="col-md-3"><label class="form-label small fw-semibold">Turma</label><input name="turma" value="{{ filtro_turma }}" class="form-control" placeholder="Ex.: 8º A"></div><div class="col-md-2"><label class="form-label small fw-semibold">Situação</label><select name="situacao" class="form-select"><option value="">Todas</option><option value="SEM_ENVIO" {% if filtro_status == 'SEM_ENVIO' %}selected{% endif %}>Sem envio</option><option value="AGUARDANDO" {% if filtro_status == 'AGUARDANDO' %}selected{% endif %}>Aguardando</option><option value="AJUSTE" {% if filtro_status == 'AJUSTE' %}selected{% endif %}>Com ajustes</option><option value="REGULAR" {% if filtro_status == 'REGULAR' %}selected{% endif %}>Em dia</option></select></div><div class="col-md-2"><label class="form-label small fw-semibold">Percentual mínimo</label><input name="percentual_min" value="{{ percentual_minimo }}" class="form-control" type="number" min="0" max="100" step="0.1" placeholder="0 a 100"></div><div class="col-md-2 d-flex gap-2"><button class="btn btn-primary flex-grow-1">Filtrar</button><a class="btn btn-outline-secondary" href="?ano={{ ano }}">Limpar</a></div></div></form>
  <div class="d-grid gap-3" id="lista-professores-conferencia">
  {% for grupo in professores %}
-  <article class="teacher-card professor-conferencia" data-nome="{{ grupo.professor.nome|lower }}">
+  <article class="teacher-card professor-conferencia" data-professor-id="{{ grupo.professor.pk }}" data-nome="{{ grupo.professor.nome|lower }}">
    <div class="p-3 p-lg-4">
     <div class="teacher-summary">
-     <div class="teacher-name"><a class="fw-bold fs-5 text-decoration-none" href="{% url 'monitoramento_diario:professor_detalhe' grupo.professor.pk %}?ano={{ ano }}" title="Abrir ficha completa do professor">{{ grupo.professor.nome }}</a><div class="small text-secondary">Matrícula: {{ grupo.professor.matricula|default:"Não informada" }} · <a href="{% url 'monitoramento_diario:professor_detalhe' grupo.professor.pk %}?ano={{ ano }}">Abrir ficha completa</a></div><div class="mt-2"><span class="status-pill {% if grupo.situacao == 'REGULAR' %}bg-success-subtle text-success{% elif grupo.situacao == 'AJUSTE' %}bg-danger-subtle text-danger{% elif grupo.situacao == 'SEM_ENVIO' %}bg-warning-subtle text-warning-emphasis{% else %}bg-info-subtle text-info-emphasis{% endif %}">{{ grupo.situacao_label }}</span></div></div>
+     <div class="teacher-name"><button type="button" class="btn btn-link p-0 fw-bold fs-5 text-decoration-none text-start js-abrir-ficha" data-url="{% url 'monitoramento_diario:professor_detalhe' grupo.professor.pk %}?ano={{ ano }}">{{ grupo.professor.nome }}</button><div class="small text-secondary">Matrícula: {{ grupo.professor.matricula|default:"Não informada" }} · <button type="button" class="btn btn-link btn-sm p-0 align-baseline js-abrir-ficha" data-url="{% url 'monitoramento_diario:professor_detalhe' grupo.professor.pk %}?ano={{ ano }}">Abrir ficha do professor</button></div><div class="mt-2"><span class="status-pill {% if grupo.situacao == 'REGULAR' %}bg-success-subtle text-success{% elif grupo.situacao == 'AJUSTE' %}bg-danger-subtle text-danger{% elif grupo.situacao == 'SEM_ENVIO' %}bg-warning-subtle text-warning-emphasis{% else %}bg-info-subtle text-info-emphasis{% endif %}">{{ grupo.situacao_label }}</span></div></div>
      <div><div class="small text-secondary">Turmas / disciplinas</div><div class="fw-bold fs-5">{{ grupo.atribuicoes }}</div></div>
      <div><div class="small text-secondary">Aulas previstas</div><div class="fw-bold fs-5">{{ grupo.previstas }}</div></div>
-     <div><div class="small text-secondary">Aulas lançadas</div><div class="fw-bold fs-5">{{ grupo.lancadas }}</div></div>
-     <div><div class="small text-secondary">Aulas confirmadas</div><div class="fw-bold fs-5 text-success">{{ grupo.confirmadas }}</div><div class="small text-muted">{{ grupo.percentual_confirmado }}%</div></div>
-     <div><div class="small text-secondary">Cobertura anual</div><div class="fw-bold fs-5">{{ grupo.percentual }}%</div><div class="progress mt-1"><div class="progress-bar" style="width:{{ grupo.percentual }}%"></div></div></div>
+     <div><div class="small text-secondary">Aulas lançadas</div><div class="fw-bold fs-5 js-summary-lancadas">{{ grupo.lancadas }}</div></div>
+     <div><div class="small text-secondary">Aulas confirmadas</div><div class="fw-bold fs-5 text-success js-summary-confirmadas">{{ grupo.confirmadas }}</div><div class="small text-muted js-summary-percentual-confirmado">{{ grupo.percentual_confirmado }}%</div></div>
+     <div><div class="small text-secondary">Cobertura anual</div><div class="fw-bold fs-5 js-summary-percentual">{{ grupo.percentual }}%</div><div class="progress mt-1"><div class="progress-bar {{ grupo.barra_classe }}" style="width:{{ grupo.barra_largura|unlocalize }}%"></div></div></div>
      <div><div class="small text-secondary">Pendências</div><div class="fw-semibold">{{ grupo.sem_envio }} sem envio · {{ grupo.em_ajuste }} ajustes</div><div class="small text-muted">{{ grupo.aguardando }} aguardando · {{ grupo.aprovadas }} bimestres aprovados</div></div>
     </div>
     <div class="mt-3 d-flex justify-content-end"><button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#professor-detalhe-{{ forloop.counter }}" aria-expanded="false">Ver turmas e lançamentos <span aria-hidden="true">⌄</span></button></div>
@@ -65,10 +69,10 @@
      <thead><tr><th>Turma</th><th>Disciplina</th><th>Aulas/semana</th><th>Previstas/ano</th><th>Lançadas</th><th>Percentual lançado</th><th>Confirmado</th><th>Situação</th></tr></thead>
      <tbody>{% for item in grupo.itens %}<tr><td class="fw-semibold">{{ item.plano.turma }}</td><td>{{ item.plano.componente }}</td><td>{{ item.plano.aulas_semanais }}</td><td>{{ item.previstas }}</td><td>{{ item.lancadas }}</td><td>{{ item.percentual }}%</td><td class="text-success fw-semibold">{{ item.percentual_confirmado }}%</td><td><span class="status-pill {% if item.situacao == 'APROVADO' %}bg-success-subtle text-success{% elif item.situacao == 'AJUSTE' %}bg-danger-subtle text-danger{% elif item.situacao == 'SEM_ENVIO' %}bg-warning-subtle text-warning-emphasis{% else %}bg-info-subtle text-info-emphasis{% endif %}">{{ item.situacao_label }}</span></td></tr>
       <tr><td colspan="8" class="pt-0"><div class="row g-2">
-       {% for b in item.bimestre_items %}<div class="col-12 col-md-6 col-xl-3"><div class="border rounded-3 p-2 h-100 bg-white"><div class="d-flex justify-content-between gap-2"><strong class="small">{{ b.numero }}º bimestre</strong><span class="small text-muted">{{ b.lancadas }}/{{ b.previstas }}</span></div><div class="progress my-2"><div class="progress-bar" style="width:{{ b.percentual }}%"></div></div><div class="small text-secondary">{{ b.status_label }}</div>
+       {% for b in item.bimestre_items %}<div class="col-12 col-md-6 col-xl-3"><div class="border rounded-3 p-2 h-100 bg-white bimestre-review" data-registro="{{ b.registro.pk|default:'' }}"><div class="d-flex justify-content-between gap-2"><strong class="small">{{ b.numero }}º bimestre</strong><span class="small text-muted">{{ b.lancadas }}/{{ b.previstas }}</span></div><div class="progress my-2"><div class="progress-bar {{ b.barra_classe }}" style="width:{{ b.barra_largura|unlocalize }}%"></div></div><div class="small text-secondary js-status-label">{{ b.status_label }}</div>
         {% if b.justificativa %}<div class="small mt-1"><strong>Justificativa:</strong> {{ b.justificativa }}</div>{% endif %}
         {% if b.observacao %}<div class="small mt-1"><strong>Coordenação:</strong> {{ b.observacao }}</div>{% endif %}
-        {% if b.registro and b.status == 'ENVIADO' %}<form method="post" action="{% url 'monitoramento_diario:conferir_aulas_bimestre' b.registro.pk %}" class="mt-2">{% csrf_token %}<input class="form-control form-control-sm mb-2" name="observacao" placeholder="Observação da coordenação"><div class="d-flex gap-1"><button class="btn btn-sm btn-success" name="acao" value="aprovar">Aprovar</button><button class="btn btn-sm btn-outline-warning" name="acao" value="devolver">Devolver</button></div></form>{% endif %}
+        {% if b.registro and b.status == 'ENVIADO' %}<form method="post" action="{% url 'monitoramento_diario:conferir_aulas_bimestre' b.registro.pk %}" class="mt-2 js-conferencia-form">{% csrf_token %}<input class="form-control form-control-sm mb-2" name="observacao" placeholder="Observação da coordenação"><div class="d-flex gap-1"><button class="btn btn-sm btn-success" name="acao" value="aprovar">Aprovar</button><button class="btn btn-sm btn-outline-warning" name="acao" value="devolver">Devolver</button></div></form>{% endif %}<div class="review-feedback js-review-feedback mt-1">{% if b.observacao %}Retorno: {{ b.observacao }}{% endif %}</div>
        </div></div>{% endfor %}
       </div></td></tr>{% endfor %}</tbody>
     </table></div>
@@ -77,7 +81,33 @@
  {% empty %}<div class="alert alert-info">Nenhuma atribuição com professor vinculado foi encontrada para {{ ano }}. Confira a tela de atribuições e o ano letivo selecionado.</div>{% endfor %}
  </div>
 </div>
+<div class="modal fade teacher-ficha-modal" id="modalFichaProfessor" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-xl modal-dialog-scrollable"><div class="modal-content"><div class="modal-header"><h2 class="modal-title fs-5">Ficha do professor</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div><div class="modal-body" id="modalFichaProfessorBody"><div class="text-center text-muted py-5">Carregando ficha...</div></div></div></div></div>
 <script>
-document.getElementById('filtro-professor-conferencia')?.addEventListener('input',function(){const q=this.value.trim().toLocaleLowerCase('pt-BR');document.querySelectorAll('.professor-conferencia').forEach(el=>{el.hidden=!el.dataset.nome.includes(q);});});
+(function(){
+ const modalEl=document.getElementById('modalFichaProfessor');
+ const modal=modalEl && window.bootstrap ? new bootstrap.Modal(modalEl) : null;
+ const body=document.getElementById('modalFichaProfessorBody');
+ function csrf(form){return form.querySelector('[name=csrfmiddlewaretoken]')?.value || '';}
+ document.querySelectorAll('.js-abrir-ficha').forEach(btn=>btn.addEventListener('click',async()=>{
+   if(!modal||!body)return; body.innerHTML='<div class="text-center text-muted py-5">Carregando ficha do professor...</div>'; modal.show();
+   try{const r=await fetch(btn.dataset.url,{headers:{'X-Requested-With':'XMLHttpRequest'}});if(!r.ok)throw new Error('Não foi possível carregar a ficha.');const html=await r.text();const doc=new DOMParser().parseFromString(html,'text/html');const content=doc.querySelector('.monitor-prof');if(content){content.querySelectorAll('form').forEach(f=>{if(!f.getAttribute('action'))f.setAttribute('action',btn.dataset.url);});body.innerHTML=content.outerHTML;}else{body.innerHTML='<div class="alert alert-warning">A ficha não retornou conteúdo.</div>';}}
+   catch(e){body.innerHTML='<div class="alert alert-danger">'+e.message+'</div>';}
+ }));
+ document.addEventListener('submit',async ev=>{
+   const form=ev.target;
+   if(form.matches('.js-conferencia-form')){
+     ev.preventDefault();const card=form.closest('.bimestre-review')||form.closest('tr');const buttons=[...form.querySelectorAll('button')];const clicked=ev.submitter;const data=new FormData(form);if(clicked?.name)data.set(clicked.name,clicked.value);buttons.forEach(b=>b.disabled=true);
+     try{const r=await fetch(form.action,{method:'POST',body:data,headers:{'X-Requested-With':'XMLHttpRequest','X-CSRFToken':csrf(form)}});const result=await r.json();if(!r.ok||!result.ok)throw new Error(result.error||'Falha ao registrar conferência.');
+       const label=card?.querySelector('.js-status-label');if(label)label.textContent=result.status_label;
+       const feedback=card?.querySelector('.js-review-feedback');if(feedback)feedback.textContent=result.observacao?'Retorno da coordenação: '+result.observacao:(result.status==='APROVADO'?'Aprovado pela coordenação.':'Devolvido para ajuste.');
+       form.remove();if(card){card.dataset.status=result.status;card.classList.add('border-'+(result.status==='APROVADO'?'success':'warning'));}
+       const teacher=card.closest('.professor-conferencia')||document.querySelector('[data-professor-id="'+result.professor_id+'"]');if(teacher){teacher.dataset.atualizado='1';const put=(sel,val)=>{const el=teacher.querySelector(sel);if(el)el.textContent=val;};put('.js-summary-lancadas',result.total_lancado_prof);put('.js-summary-confirmadas',result.total_confirmado_prof);put('.js-summary-percentual',result.percentual_prof+'%');put('.js-summary-percentual-confirmado',result.percentual_confirmado_prof+'%');const bar=teacher.querySelector('.js-summary-percentual')?.nextElementSibling?.querySelector('.progress-bar');if(bar){bar.style.width=Math.max(0,Math.min(100,result.percentual_prof))+'%';bar.className='progress-bar '+(result.percentual_prof>=85?'bg-success':result.percentual_prof>=70?'bg-info':result.percentual_prof>=40?'bg-warning':'bg-danger');}}
+     }catch(e){alert(e.message);buttons.forEach(b=>b.disabled=false);}
+   }
+   if(form.closest('#modalFichaProfessorBody') && form.method.toLowerCase()==='post' && !form.matches('.js-conferencia-form')){
+     ev.preventDefault();const data=new FormData(form);try{const r=await fetch(form.action||location.href,{method:'POST',body:data,headers:{'X-Requested-With':'XMLHttpRequest','X-CSRFToken':csrf(form)}});const html=await r.text();const doc=new DOMParser().parseFromString(html,'text/html');const content=doc.querySelector('.monitor-prof');if(content)body.innerHTML=content.outerHTML;else body.innerHTML=html;}catch(e){alert('Não foi possível salvar a orientação.');}
+   }
+ });
+})();
 </script>
 {% endblock %}

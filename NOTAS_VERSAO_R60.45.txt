@@ -1,0 +1,37 @@
+GEREDU R60.45 — CONFERÊNCIA, DASHBOARD E RELATÓRIOS
+
+Base utilizada: GerEdu R60.44 (seleção de envio por bimestre).
+
+ALTERAÇÕES
+1. Barras de percentual por turma, professor, atribuição e bimestre:
+   - Normalização do valor numérico para CSS com ponto decimal, evitando percentuais inválidos quando o idioma renderiza vírgula.
+   - Cores progressivas: vermelho abaixo de 40%; amarelo de 40% a 69,9%; azul de 70% a 84,9%; verde a partir de 85%.
+   - Largura limitada visualmente a 100%, sem alterar os valores registrados.
+2. Conferência sem recarregar a página:
+   - Aprovar/devolver por AJAX; o estado e o feedback do bimestre são atualizados no próprio cartão/linha.
+   - Mantém o professor expandido e a posição de rolagem, sem voltar ao topo.
+   - Atualiza os totais e percentuais resumidos do professor após a decisão.
+3. Ficha do professor:
+   - Abre em janela modal sobre a conferência, sem abandonar a lista.
+   - Permite registrar orientação/feedback e validar ou devolver cada bimestre enviado.
+4. Filtros operacionais:
+   - Professor, turma, situação e percentual mínimo.
+   - Exportação CSV recebe os mesmos filtros e inclui percentuais de lançamento e confirmação.
+5. Dashboard de fechamento:
+   - Indicadores de bimestres aprovados e aguardando conferência.
+   - Mantém os indicadores gerais e o detalhamento por turma/professor.
+
+ARQUIVOS ALTERADOS
+- monitoramento_diario/views.py
+- monitoramento_diario/templates/monitoramento_diario/painel_aulas_coord.html
+- monitoramento_diario/templates/monitoramento_diario/professor_detalhe.html
+
+BANCO DE DADOS
+- Nenhuma alteração de modelo ou migração necessária.
+- Nenhum dado histórico é apagado ou regravado por esta atualização.
+
+VALIDAÇÃO REALIZADA
+- Compilação Python (py_compile) de views.py: aprovada.
+- Verificação sintática do JavaScript com Node.js: aprovada, quando disponível no ambiente.
+- Teste de integridade dos ZIPs: realizado após empacotamento.
+- Django check/testes, banco PostgreSQL e Railway: não executados neste ambiente (Django não instalado e sem conexão com o banco de produção).

@@ -1,0 +1,23 @@
+APLICAÇÃO — GEREDU R60.45
+
+Esta atualização foi preparada sobre a versão R60.44.
+
+OPÇÃO 1 — PROJETO COMPLETO
+1. Faça backup do projeto e do banco PostgreSQL antes de atualizar.
+2. Extraia o ZIP completo em uma pasta separada.
+3. Compare as configurações locais e variáveis de ambiente com o ambiente atual; não substitua .env nem credenciais de produção.
+4. Publique o projeto no Railway pelo fluxo habitual.
+5. Não execute comandos de limpeza de banco nem apague migrations antigas.
+
+OPÇÃO 2 — PATCH
+Copie os três arquivos do patch para os mesmos caminhos do projeto atual, substituindo somente esses arquivos.
+
+OBSERVAÇÕES
+- Não há migrations novas.
+- A aprovação/devolução usa POST autenticado e CSRF do Django.
+- Teste primeiro em ambiente de homologação: abrir conferência, expandir professor, abrir ficha, registrar feedback, aprovar e devolver um bimestre.
+- Confirme que a lista permanece no mesmo professor e na mesma posição após cada ação.
+- Depois, valide filtros e exportação CSV.
+
+IMPORTANTE
+A validação estática foi realizada, mas não houve execução do sistema Django, teste integrado com PostgreSQL nem validação no Railway neste ambiente. Faça a conferência de homologação antes da publicação em produção.
