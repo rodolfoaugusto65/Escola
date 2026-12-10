@@ -28,6 +28,7 @@ urlpatterns = [
     path("avaliacoes/", include("acompanhamento_avaliacoes.urls")),
     path("mapeamento-aprendizagem/", include("mapeamento_aprendizagem.urls")),
     path("monitoramento-diario/", include("monitoramento_diario.urls")),
+    path("fechamento-letivo/", include("fechamento_letivo.urls")),
     path("horarios/", include("horarios.urls")),
     path("consulta-frequencia/", busca_ativa_views.consulta_por_codigo, name="consulta_frequencia_codigo"),
     path("consulta-frequencia/<str:token>/", busca_ativa_views.consulta_publica, name="consulta_frequencia_publica"),

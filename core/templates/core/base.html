@@ -423,6 +423,11 @@ transition:left .3s ease;
  <a hx-get="{% url 'conselho:lista' %}" hx-target="#mainContent" hx-swap="innerHTML" hx-push-url="true" href="{% url 'conselho:lista' %}"><i data-lucide="clipboard-list"></i><span>Conselhos e relatórios</span></a>
 </details>
 <details class="sidebar-group">
+ <summary><i data-lucide="file-check-2"></i><span>Fechamento do Ano</span><i data-lucide="chevron-down" class="group-chevron"></i></summary>
+ <a href="{% url 'fechamento_letivo:painel' %}"><i data-lucide="clipboard-check"></i><span>Fechamento do Ano Letivo</span></a>
+</details>
+
+<details class="sidebar-group">
  <summary><i data-lucide="book-open-check"></i><span>Acompanhamento pedagógico</span><i data-lucide="chevron-down" class="group-chevron"></i></summary>
  <a href="{% url 'mapeamento_aprendizagem:painel' %}"><i data-lucide="clipboard-pen-line"></i><span>Mapeamento da Aprendizagem</span></a>
 </details>

@@ -1,0 +1,33 @@
+{% extends 'core/base.html' %}
+{% block title %}Fechamento do Ano Letivo | GerEdu{% endblock %}
+{% block content %}
+<div class="container-fluid py-4">
+ <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4"><div><div class="small fw-bold text-primary">GEREDU · ENCERRAMENTO ESCOLAR</div><h1 class="h3 fw-bold mb-1">Fechamento do Ano Letivo</h1><p class="text-muted mb-0">Importação de fichas, análise de resultados e Conselho de Classe Final.</p></div><span class="badge text-bg-primary fs-6">Ano {{ ano }}</span></div>
+ {% if messages %}{% for message in messages %}<div class="alert alert-{{ message.tags|default:'info' }}">{{ message }}</div>{% endfor %}{% endif %}
+ <div class="row g-3 mb-4">
+  <div class="col-6 col-xl-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><small class="text-muted">Fichas importadas</small><div class="fs-2 fw-bold">{{ total_fichas }}</div></div></div></div>
+  <div class="col-6 col-xl-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><small class="text-muted">Vinculadas ao cadastro</small><div class="fs-2 fw-bold text-success">{{ vinculados }}</div></div></div></div>
+  <div class="col-6 col-xl-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><small class="text-muted">Pendências de análise</small><div class="fs-2 fw-bold text-warning">{{ pendentes }}</div></div></div></div>
+  <div class="col-6 col-xl-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><small class="text-muted">Divergências</small><div class="fs-2 fw-bold text-danger">{{ divergencias }}</div></div></div></div>
+ </div>
+ <div class="row g-4">
+  <div class="col-12 col-xl-5"><div class="card border-0 shadow-sm"><div class="card-body">
+   <h2 class="h5 fw-bold">Importar fichas individuais (PDF)</h2><p class="small text-muted">Selecione a turma e envie o PDF. Cada página identificada como ficha individual será importada como um estudante.</p>
+   <form method="post" action="{% url 'fechamento_letivo:importar' %}" enctype="multipart/form-data">{% csrf_token %}
+    <label class="form-label">Ano letivo</label><input class="form-control mb-3" type="number" name="ano_letivo" value="{{ ano }}" required>
+    <label class="form-label">Turma</label><select class="form-select mb-3" name="turma" required><option value="">Selecione...</option>{% for turma in turmas %}<option value="{{ turma.pk }}">{{ turma }}</option>{% endfor %}</select>
+    <label class="form-label">Arquivo(s) PDF</label><input class="form-control mb-3" type="file" name="arquivos" accept="application/pdf,.pdf" multiple required>
+    <div class="alert alert-info small">Critérios preliminares: média anual mínima <b>6,0</b> e frequência mínima <b>75%</b>. A decisão do Conselho pode alterar o resultado, com justificativa registrada.</div>
+    <button class="btn btn-primary">Importar e analisar fichas</button>
+   </form>
+  </div></div></div>
+  <div class="col-12 col-xl-7"><div class="card border-0 shadow-sm"><div class="card-body">
+   <div class="d-flex justify-content-between align-items-center"><h2 class="h5 fw-bold">Turmas do ano letivo</h2><a class="btn btn-outline-warning btn-sm" href="{% url 'fechamento_letivo:correcoes' %}?ano={{ ano }}">Relatório de estudantes para correção</a></div>
+   <div class="table-responsive"><table class="table align-middle"><thead><tr><th>Turma</th><th>Fichas</th><th>Conselho</th><th></th></tr></thead><tbody>
+   {% for turma in turmas %}<tr><td>{{ turma }}</td><td>{{ turma.lotes_fechamento.all|length }}</td><td>{% for c in conselhos %}{% if c.turma_id == turma.id %}{{ c.get_status_display }}{% endif %}{% endfor %}</td><td><a class="btn btn-sm btn-outline-primary" href="{% url 'fechamento_letivo:turma' turma.id %}?ano={{ ano }}">Abrir</a></td></tr>{% empty %}<tr><td colspan="4" class="text-muted">Nenhuma turma cadastrada para este ano.</td></tr>{% endfor %}
+   </tbody></table></div>
+  </div></div></div>
+ </div>
+ <div class="card border-0 shadow-sm mt-4"><div class="card-body"><h2 class="h5 fw-bold">Histórico de importações</h2><div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Arquivo</th><th>Turma</th><th>Data</th><th>Páginas</th><th>Vinculados</th><th>Divergências</th><th>Status</th></tr></thead><tbody>{% for lote in lotes %}<tr><td>{{ lote.nome_original }}</td><td>{{ lote.turma }}</td><td>{{ lote.enviado_em|date:'d/m/Y H:i' }}</td><td>{{ lote.total_paginas }}</td><td>{{ lote.total_vinculados }}</td><td>{{ lote.total_divergencias }}</td><td>{{ lote.get_status_display }}{% if lote.observacoes %}<div class="small text-danger">{{ lote.observacoes }}</div>{% endif %}</td></tr>{% empty %}<tr><td colspan="7" class="text-muted">Nenhum PDF importado ainda.</td></tr>{% endfor %}</tbody></table></div></div></div>
+</div>
+{% endblock %}

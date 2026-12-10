@@ -1,0 +1,9 @@
+{% extends 'core/base.html' %}
+{% block content %}<div class="container-fluid py-4">
+ <a href="{% url 'fechamento_letivo:painel' %}" class="btn btn-sm btn-outline-secondary mb-3">← Fechamento</a>
+ <h1 class="h4 fw-bold">{{ turma }} · {{ ano }}</h1>
+ <div class="d-flex flex-wrap gap-2 my-3"><a class="btn btn-outline-warning" href="{% url 'fechamento_letivo:correcoes' %}?ano={{ ano }}">Relatório de correções</a><a class="btn btn-primary" href="{% url 'fechamento_letivo:conselho_final' turma.id %}?ano={{ ano }}">Conselho de Classe Final</a></div>
+ <div class="card border-0 shadow-sm"><div class="card-body"><div class="table-responsive"><table class="table table-hover align-middle"><thead><tr><th>Estudante</th><th>Matrícula</th><th>Média anual</th><th>Faltas</th><th>Frequência</th><th>Situação preliminar</th><th>Vínculo</th><th></th></tr></thead><tbody>
+ {% for f in fichas %}<tr><td>{{ f.nome_extraido }}</td><td>{{ f.matricula_extraida }}</td><td>{{ f.media_anual|default:'—' }}</td><td>{{ f.faltas_total|default:'—' }}</td><td>{{ f.frequencia_percentual|default:'—' }}%</td><td>{{ f.get_situacao_preliminar_display }}</td><td>{% if f.aluno %}<span class="badge text-bg-success">Vinculado</span>{% else %}<span class="badge text-bg-danger">Não localizado</span>{% endif %}</td><td><a class="btn btn-sm btn-outline-primary" href="{% url 'fechamento_letivo:ficha' f.id %}">Conferir</a></td></tr>{% empty %}<tr><td colspan="8" class="text-center text-muted py-4">Nenhuma ficha importada para esta turma.</td></tr>{% endfor %}
+ </tbody></table></div></div></div>
+</div>{% endblock %}

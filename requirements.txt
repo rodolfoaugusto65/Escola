@@ -43,3 +43,5 @@ whitenoise==6.12.0
 zopfli==0.4.1
 
 cryptography==45.0.7
+
+pypdf>=5.0,<7

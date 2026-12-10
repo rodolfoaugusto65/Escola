@@ -1,0 +1,157 @@
+from django.conf import settings
+from django.db import models
+from django.utils import timezone
+
+
+class LoteFechamento(models.Model):
+    STATUS = [('IMPORTADO','Importado'),('EM_CONFERENCIA','Em conferência'),('CONCLUIDO','Concluído')]
+    ano_letivo = models.PositiveIntegerField(default=timezone.localdate().year, db_index=True)
+    turma = models.ForeignKey('turmas.Turma', on_delete=models.PROTECT, related_name='lotes_fechamento')
+    arquivo = models.FileField(upload_to='fechamento_letivo/%Y/%m/')
+    nome_original = models.CharField(max_length=255)
+    enviado_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
+    enviado_em = models.DateTimeField(auto_now_add=True)
+    status = models.CharField(max_length=20, choices=STATUS, default='IMPORTADO')
+    total_paginas = models.PositiveIntegerField(default=0)
+    total_vinculados = models.PositiveIntegerField(default=0)
+    total_divergencias = models.PositiveIntegerField(default=0)
+    observacoes = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ['-enviado_em']
+
+    def __str__(self):
+        return f'{self.turma} - {self.ano_letivo} - {self.nome_original}'
+
+
+class FichaEstudanteFechamento(models.Model):
+    STATUS_PRELIMINAR = [
+        ('APROVACAO','Apto pelos critérios'),
+        ('PENDENCIA_NOTA','Abaixo da média mínima'),
+        ('PENDENCIA_FREQUENCIA','Abaixo da frequência mínima'),
+        ('PENDENCIA_AMBOS','Abaixo dos dois critérios'),
+        ('TRANSFERIDO','Transferido'),
+        ('RECLASSIFICADO','Reclassificado'),
+        ('SEM_DADOS','Dados insuficientes'),
+    ]
+    lote = models.ForeignKey(LoteFechamento, on_delete=models.CASCADE, related_name='fichas')
+    aluno = models.ForeignKey('alunos.Aluno', null=True, blank=True, on_delete=models.SET_NULL, related_name='fichas_fechamento')
+    matricula_extraida = models.CharField(max_length=30, blank=True, db_index=True)
+    nome_extraido = models.CharField(max_length=180, blank=True, db_index=True)
+    turma_extraida = models.CharField(max_length=100, blank=True)
+    resultado_origem = models.CharField(max_length=100, blank=True)
+    media_anual = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    faltas_total = models.PositiveIntegerField(null=True, blank=True)
+    carga_horaria_prevista = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
+    carga_horaria_cursada = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
+    frequencia_percentual = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    situacao_preliminar = models.CharField(max_length=30, choices=STATUS_PRELIMINAR, default='SEM_DADOS')
+    dados_extraidos = models.JSONField(default=dict, blank=True)
+    texto_original = models.TextField(blank=True)
+    divergencias = models.JSONField(default=list, blank=True)
+    revisado = models.BooleanField(default=False)
+    criado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['nome_extraido']
+        constraints = [models.UniqueConstraint(fields=['lote','matricula_extraida'], condition=~models.Q(matricula_extraida=''), name='uniq_ficha_lote_matricula')]
+
+    def calcular_situacao(self):
+        if 'TRANSFERID' in (self.resultado_origem or '').upper():
+            self.situacao_preliminar = 'TRANSFERIDO'
+        elif 'RECLASSIFIC' in (self.resultado_origem or '').upper():
+            self.situacao_preliminar = 'RECLASSIFICADO'
+        elif self.media_anual is None or self.frequencia_percentual is None:
+            self.situacao_preliminar = 'SEM_DADOS'
+        else:
+            nota_baixa = self.media_anual < 6
+            freq_baixa = self.frequencia_percentual < 75
+            if nota_baixa and freq_baixa:
+                self.situacao_preliminar = 'PENDENCIA_AMBOS'
+            elif nota_baixa:
+                self.situacao_preliminar = 'PENDENCIA_NOTA'
+            elif freq_baixa:
+                self.situacao_preliminar = 'PENDENCIA_FREQUENCIA'
+            else:
+                self.situacao_preliminar = 'APROVACAO'
+        return self.situacao_preliminar
+
+    def __str__(self):
+        return f'{self.nome_extraido} - {self.get_situacao_preliminar_display()}'
+
+
+class DisciplinaFechamento(models.Model):
+    ficha = models.ForeignKey(FichaEstudanteFechamento, on_delete=models.CASCADE, related_name='disciplinas')
+    nome = models.CharField(max_length=160)
+    media_anual = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    faltas = models.PositiveIntegerField(null=True, blank=True)
+    carga_prevista = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
+    carga_cursada = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
+    dados_bimestres = models.JSONField(default=dict, blank=True)
+    linha_original = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ['nome']
+
+
+class ConselhoFinal(models.Model):
+    STATUS = [('RASCUNHO','Em preparação'),('FINALIZADO','Finalizado')]
+    turma = models.ForeignKey('turmas.Turma', on_delete=models.PROTECT, related_name='conselhos_finais')
+    ano_letivo = models.PositiveIntegerField(db_index=True)
+    data_conselho = models.DateField(default=timezone.localdate)
+    local = models.CharField(max_length=180, blank=True)
+    participantes = models.TextField(blank=True)
+    resumo = models.TextField(blank=True)
+    status = models.CharField(max_length=15, choices=STATUS, default='RASCUNHO')
+    criado_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='conselhos_finais_criados')
+    finalizado_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='conselhos_finais_finalizados')
+    finalizado_em = models.DateTimeField(null=True, blank=True)
+    criado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-ano_letivo','turma__ano_escolar','turma__nome']
+        constraints = [models.UniqueConstraint(fields=['turma','ano_letivo'], name='uniq_conselho_final_turma_ano')]
+
+    def __str__(self):
+        return f'Conselho final - {self.turma} - {self.ano_letivo}'
+
+
+class DecisaoConselhoFinal(models.Model):
+    SITUACOES = [
+        ('APROVADO','Aprovado'),
+        ('APROVADO_CONSELHO','Aprovado pelo Conselho'),
+        ('RETIDO_NOTA','Retido por aproveitamento'),
+        ('RETIDO_FREQUENCIA','Retido por frequência'),
+        ('RETIDO_AMBOS','Retido por aproveitamento e frequência'),
+        ('TRANSFERIDO','Transferido'),
+        ('RECLASSIFICADO','Reclassificado'),
+        ('SEM_RESULTADO','Sem resultado definido'),
+    ]
+    conselho = models.ForeignKey(ConselhoFinal, on_delete=models.CASCADE, related_name='decisoes')
+    ficha = models.ForeignKey(FichaEstudanteFechamento, on_delete=models.PROTECT, related_name='decisoes')
+    situacao_calculada = models.CharField(max_length=30, choices=FichaEstudanteFechamento.STATUS_PRELIMINAR)
+    situacao_final = models.CharField(max_length=30, choices=SITUACOES)
+    justificativa = models.TextField(blank=True)
+    decidido_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
+    decidido_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['conselho','ficha'], name='uniq_decisao_conselho_ficha')]
+        ordering = ['ficha__nome_extraido']
+
+    def __str__(self):
+        return f'{self.ficha.nome_extraido}: {self.get_situacao_final_display()}'
+
+
+class HistoricoDecisaoConselhoFinal(models.Model):
+    decisao = models.ForeignKey(DecisaoConselhoFinal, on_delete=models.CASCADE, related_name='historico')
+    situacao_anterior = models.CharField(max_length=30, blank=True)
+    situacao_nova = models.CharField(max_length=30)
+    justificativa = models.TextField(blank=True)
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
+    criado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-criado_em']
+        verbose_name = 'Histórico de decisão do Conselho Final'
+        verbose_name_plural = 'Históricos de decisões do Conselho Final'

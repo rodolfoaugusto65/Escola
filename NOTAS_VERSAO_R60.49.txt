@@ -1,0 +1,31 @@
+GEREDU R60.49 — FECHAMENTO DO ANO LETIVO
+
+Nova área: Fechamento do Ano Letivo
+- Importação de fichas individuais em PDF por turma/ano.
+- Extração por página de nome, matrícula, turma, notas e faltas do 1º ao 4º bimestre, notas de recomposição, MA, faltas totais, carga horária e frequência por componente quando reconhecidas.
+- Vinculação ao cadastro existente de estudantes pela matrícula; não cria nem altera cadastros automaticamente.
+- Pré-análise com os critérios informados pela escola: média anual mínima 6,0 e frequência mínima 75%.
+- Situações preliminares: apto pelos critérios, pendência de nota, pendência de frequência, pendência nos dois critérios, transferido e dados insuficientes.
+- Tela de conferência e correção de matrícula, nome, média, faltas e frequência.
+- Relatório de estudantes para correção, com exportação CSV.
+- Conselho de Classe Final por turma, com decisão individual e justificativa obrigatória sempre que a decisão alterar a situação preliminar.
+- Finalização bloqueia novas alterações pela interface e gera ata em PDF com situação final dos estudantes, participantes, resumo e justificativas.
+- Histórico dos PDFs importados e trilha de autoria/data das decisões.
+
+REGRAS:
+- Média anual mínima: 6,0.
+- Frequência mínima: 75%.
+- A coordenação pode alterar a situação preliminar no Conselho Final, mas deve registrar justificativa.
+- A situação calculada permanece preservada separadamente da decisão final.
+
+IMPORTANTE SOBRE A LEITURA DOS PDFs:
+A extração é automática e deve ser tratada como pré-preenchimento. A ficha original fica preservada em texto extraído e as divergências devem ser conferidas antes do Conselho. Nas amostras fornecidas, os PDFs possuem páginas com resultados e estruturas variadas; algumas fichas não permitem calcular a média automaticamente e são encaminhadas para correção manual. O cálculo de frequência prioriza a carga horária cursada/prevista informada no rodapé da ficha. A média preliminar é a média aritmética das médias anuais (MA) das disciplinas reconhecidas pelo extrator.
+
+MIGRATION:
+Nova migration: fechamento_letivo/0001_initial.py.
+Não altera nem apaga dados dos módulos existentes. Fazer backup antes de aplicar.
+
+- Resultados de origem identificados como RECLASSIFICADO são separados da aprovação/retenção comum.
+- Alterações de decisão do Conselho Final são registradas em histórico com usuário, data, situação anterior/nova e justificativa.
+
+- Ficha individual de conferência exibe notas/faltas bimestrais, recomposições e média anual por disciplina.

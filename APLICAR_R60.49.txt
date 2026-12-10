@@ -1,0 +1,32 @@
+APLICAR GEREDU R60.49 — FECHAMENTO DO ANO LETIVO
+
+1. Faça backup do banco PostgreSQL e dos arquivos de mídia/R2.
+2. Publique o projeto completo em homologação antes da produção.
+3. Instale a dependência nova do requirements.txt (pypdf).
+4. Execute:
+   python manage.py migrate
+5. Não apague tabelas nem execute flush/reset.
+6. Entre com uma conta que tenha a permissão pode_gerenciar_monitoramento_diario (ou superusuário).
+7. Acesse a aba lateral “Fechamento do Ano Letivo”.
+8. Selecione ano e turma, envie o PDF da ficha individual da turma.
+9. Abra a turma e confira todas as fichas. Corrija matrícula, nome, média, faltas e frequência quando necessário.
+10. Use “Relatório de estudantes para correção” para acompanhar divergências e exportar CSV.
+11. Abra o Conselho de Classe Final, revise a situação sugerida para cada estudante e registre justificativa sempre que alterar o resultado calculado.
+12. Salve as decisões. Finalize somente após todas as fichas da turma terem uma decisão.
+13. Emita a ata PDF e confira nomes, decisões, participantes e justificativas.
+
+CRITÉRIOS CONFIGURADOS:
+- Média anual mínima: 6,0.
+- Frequência mínima: 75%.
+
+OBSERVAÇÕES:
+- A importação vincula estudantes por matrícula/código e não altera o cadastro escolar original.
+- Os dados extraídos são pré-preenchimento; confira especialmente fichas com divergências ou sem média.
+- A média preliminar corresponde à média aritmética das médias anuais (MA) das disciplinas reconhecidas automaticamente.
+- A frequência prioriza Carga Horária Cursada / Carga Horária total do rodapé. Se esses campos estiverem ausentes, usa a soma das cargas reconhecidas nas disciplinas.
+- A versão não foi executada contra o PostgreSQL/Railway neste ambiente. Aplique a migration em homologação e valide importação, cálculo, correções, decisões e geração da ata antes da produção.
+
+- Resultados identificados como RECLASSIFICADO permanecem com situação própria; confirme os casos no conselho.
+- O histórico de alterações das decisões fica disponível no Django Admin em “Históricos de decisões do Conselho Final”.
+
+- Na ficha individual, confira os campos N/F por bimestre e as duas recomposições em cada componente curricular.
