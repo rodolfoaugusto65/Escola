@@ -1,0 +1,33 @@
+APLICAÇÃO DA ATUALIZAÇÃO GEREDU R60.47
+
+RECOMENDAÇÃO:
+1. Faça backup do banco PostgreSQL e do projeto antes da atualização.
+2. Teste primeiro em ambiente de homologação.
+3. Faça o deploy dos arquivos preservando settings, variáveis de ambiente, uploads, banco e demais arquivos locais.
+4. Não execute migrations: esta versão não cria nem altera modelos.
+5. Após o deploy, limpe o cache do navegador e teste:
+
+TESTES FUNCIONAIS:
+A. Conferência > Cumprimento das aulas por turma:
+   - Abrir uma turma com atribuições e outra sem lançamentos.
+   - Conferir disciplinas, nomes dos professores, metas e status de cada bimestre.
+B. Conferência > clicar no nome do professor:
+   - Deve abrir prévia compacta.
+   - O botão “Abrir relatório completo” deve abrir a ficha completa em nova aba.
+C. Relatório completo:
+   - Em um bimestre enviado, registrar observação e clicar Validar/Aprovar.
+   - Em outro bimestre enviado, registrar observação e clicar Devolver.
+   - Conferir se o status muda sem recarregar a página.
+D. Dashboard:
+   - Conferir os totais por bimestre e por turma.
+   - Comparar com os registros enviados e aprovados.
+
+ARQUIVOS PRINCIPAIS ALTERADOS:
+- monitoramento_diario/views.py
+- monitoramento_diario/templates/monitoramento_diario/painel_aulas_coord.html
+- monitoramento_diario/templates/monitoramento_diario/professor_detalhe.html
+- monitoramento_diario/templates/monitoramento_diario/partials/turma_conferencia_detalhe.html
+- monitoramento_diario/templates/monitoramento_diario/partials/professor_ficha_preview.html
+
+IMPORTANTE:
+Não é possível declarar funcionamento garantido em produção sem executar os testes com o banco e a autenticação reais do Railway. Se houver erro 500, consulte o traceback no log do Railway; a mensagem do navegador não contém a causa completa.

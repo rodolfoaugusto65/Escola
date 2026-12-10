@@ -1,0 +1,17 @@
+GEREDU R60.47 — CORREÇÃO DO PANORAMA DE TURMAS E RELATÓRIO DO PROFESSOR
+
+Alterações:
+1. Reescrita da consulta do panorama da turma para conciliar atribuições ativas e planejamentos já existentes, sem depender de campos não garantidos.
+2. O panorama exibe disciplinas, professor responsável, aulas previstas, lançadas, confirmadas e situação dos quatro bimestres.
+3. A ficha aberta na conferência agora retorna uma prévia compacta, com resumo de lançamentos e botão “Abrir relatório completo”.
+4. O relatório completo mantém a conferência individual por bimestre, com ações Aprovar/Validar e Devolver, campo de observação e histórico de retorno.
+5. Ajuste do JavaScript para refletir aprovação/devolução também nas linhas do relatório completo.
+6. Dashboard de fechamento com visão separada dos quatro bimestres: aulas lançadas, confirmadas, aguardando e devolvidas.
+
+Sem migrations e sem alterações destrutivas de dados.
+
+VALIDAÇÃO REALIZADA:
+- views.py compilado com py_compile.
+- Templates revisados estaticamente.
+- Integridade dos arquivos ZIP verificada.
+- Não foi possível executar Django checks, testes integrados, nem validar consultas contra o PostgreSQL/Railway neste ambiente.

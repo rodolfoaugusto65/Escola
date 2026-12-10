@@ -749,7 +749,12 @@ def professor_detalhe(request, pk):
             elif status == 'RASCUNHO': totais_bimestres[b]['rascunhos'] += 1
             blocos.append({'numero': b, 'previstas': previsto, 'lancadas': lancado, 'percentual': round(lancado * 100 / previsto, 1) if previsto else 0, 'status': status, 'registro': reg_bim})
         planejamento_detalhado.append({'plano': plano, 'bimestres': blocos, 'previstas_ano': plano.aulas_previstas_ano, 'lancadas_ano': plano.aulas_lancadas_ano, 'percentual_ano': plano.percentual_ano})
-    return render(request,'monitoramento_diario/professor_detalhe.html',{'professor':professor,'registros':registros,'itens':itens,'batch':batch,'modo_professor':request.user.perfil=='MONITORAMENTO','vigentes_count':registros.filter(atribuicao_vigente=True).count(),'sem_lancamento_count':registros.filter(teve_lancamento=False).count(),'vigentes_sem_lancamento_count':registros.filter(atribuicao_vigente=True,teve_lancamento=False).count(),'com_lancamento_count':registros.filter(teve_lancamento=True).count(),'percentual_lancamento':round(registros.filter(teve_lancamento=True).count()*100/registros.count()) if registros.count() else None,'total_alertas':total_alertas,'matricula_divergente':matricula_divergente,'matricula_nao_validada':matricula_nao_validada,'matricula_cadastro':matricula_cadastro,'score':score_consistencia(registros),'notas':NotaProfessor.objects.filter(professor=professor).select_related('enviada_por'),'importacao_csv_atual':importacao_csv_atual,'registros_csv_professor':registros_csv_professor,'alertas_csv_professor':alertas_csv_professor,'planejamento_detalhado':planejamento_detalhado,'totais_bimestres':totais_bimestres,'ano_consulta':ano_consulta})
+    contexto_professor = {'professor':professor,'registros':registros,'itens':itens,'batch':batch,'modo_professor':request.user.perfil=='MONITORAMENTO','vigentes_count':registros.filter(atribuicao_vigente=True).count(),'sem_lancamento_count':registros.filter(teve_lancamento=False).count(),'vigentes_sem_lancamento_count':registros.filter(atribuicao_vigente=True,teve_lancamento=False).count(),'com_lancamento_count':registros.filter(teve_lancamento=True).count(),'percentual_lancamento':round(registros.filter(teve_lancamento=True).count()*100/registros.count()) if registros.count() else None,'total_alertas':total_alertas,'matricula_divergente':matricula_divergente,'matricula_nao_validada':matricula_nao_validada,'matricula_cadastro':matricula_cadastro,'score':score_consistencia(registros),'notas':NotaProfessor.objects.filter(professor=professor).select_related('enviada_por'),'importacao_csv_atual':importacao_csv_atual,'registros_csv_professor':registros_csv_professor,'alertas_csv_professor':alertas_csv_professor,'planejamento_detalhado':planejamento_detalhado,'totais_bimestres':totais_bimestres,'ano_consulta':ano_consulta}
+    contexto_professor['total_previstas_prof'] = sum(x['previstas_ano'] for x in planejamento_detalhado)
+    contexto_professor['total_lancadas_prof'] = sum(x['lancadas_ano'] for x in planejamento_detalhado)
+    if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+        return render(request, 'monitoramento_diario/partials/professor_ficha_preview.html', contexto_professor)
+    return render(request, 'monitoramento_diario/professor_detalhe.html', contexto_professor)
 
 @login_required
 def importar(request):
@@ -2192,6 +2197,25 @@ def painel_aulas_coord(request):
     total_bimestres_aprovados = sum(g['aprovadas'] for g in professores)
     total_bimestres_aguardando = sum(g['aguardando'] for g in professores)
     total_bimestres_ajuste = sum(g['em_ajuste'] for g in professores)
+    resumo_bimestres = []
+    for numero in range(1, 5):
+        previstos_b = sum(p.aulas_previstas_bimestre for p in planos)
+        lancados_b = confirmados_b = enviados_b = ajustes_b = 0
+        for plano in planos:
+            registro_b = next((r for r in plano.bimestres.all() if r.bimestre == numero), None)
+            if registro_b:
+                lancados_b += int(registro_b.aulas_lancadas or 0)
+                if registro_b.status_conferencia == 'APROVADO':
+                    confirmados_b += int(registro_b.aulas_lancadas or 0)
+                elif registro_b.status_conferencia == 'ENVIADO':
+                    enviados_b += 1
+                elif registro_b.status_conferencia == 'AJUSTE':
+                    ajustes_b += 1
+        resumo_bimestres.append({
+            'numero': numero, 'previstas': previstos_b, 'lancadas': lancados_b,
+            'confirmadas': confirmados_b, 'enviados': enviados_b, 'ajustes': ajustes_b,
+            'percentual': round(lancados_b * 100 / previstos_b, 1) if previstos_b else 0,
+        })
 
     # Faixas de cor progressivas: vermelho <40%, âmbar 40-69%, azul 70-84%, verde >=85%.
     def faixa_percentual(valor):
@@ -2248,53 +2272,101 @@ def painel_aulas_coord(request):
         'total_bimestres_aprovados': total_bimestres_aprovados,
         'total_bimestres_aguardando': total_bimestres_aguardando,
         'total_bimestres_ajuste': total_bimestres_ajuste,
+        'resumo_bimestres': resumo_bimestres,
     })
 
 
 @login_required
 def turma_conferencia_detalhe(request, turma_id):
-    """Panorama de conferência da turma: componentes, docentes e status por bimestre."""
+    """Panorama da turma; usa as atribuições oficiais e tolera ausência de planejamento."""
     if not coordenacao(request.user):
         return HttpResponseForbidden('Acesso restrito à coordenação.')
     from turmas.models import Turma
     turma = get_object_or_404(Turma, pk=turma_id)
-    ano = int(request.GET.get('ano') or turma.ano_letivo)
-    atribuicoes = (AtribuicaoDisciplinaTurma.objects.filter(
-        turma=turma, ativa=True
-    ).select_related('professor', 'turma').order_by('componente', 'professor__nome'))
-    planos = list(PlanejamentoAulasProfessor.objects.filter(
-        ano=ano, turma=str(turma)
-    ).select_related('professor').prefetch_related('bimestres'))
-    por_chave = {(pl.professor_id, pl.componente): pl for pl in planos}
-    componentes = []
-    totais = {'previstas': 0, 'lancadas': 0, 'confirmadas': 0, 'enviados': 0, 'ajustes': 0}
-    for atribuicao in atribuicoes:
-        plano = por_chave.get((atribuicao.professor_id, atribuicao.componente))
+    try:
+        ano = int(request.GET.get('ano') or turma.ano_letivo)
+    except (TypeError, ValueError):
+        ano = turma.ano_letivo
+
+    # Planejamentos são a fonte dos lançamentos e podem existir antes/depois
+    # da atualização das atribuições. Carregamos os dois conjuntos e conciliamos
+    # por professor + componente, sem acessar propriedades opcionais do modelo.
+    planos = list(
+        PlanejamentoAulasProfessor.objects.filter(ano=ano, turma=str(turma))
+        .select_related('professor').prefetch_related('bimestres')
+        .order_by('componente', 'professor__nome')
+    )
+    atribuicoes = list(
+        AtribuicaoDisciplinaTurma.objects.filter(turma=turma, ativa=True)
+        .select_related('professor', 'turma').order_by('componente', 'professor__nome')
+    )
+    planos_por_chave = {(p.professor_id, (p.componente or '').strip().casefold()): p for p in planos}
+    itens = []
+    usados = set()
+    totais = {'previstas': 0, 'lancadas': 0, 'confirmadas': 0, 'enviados': 0, 'ajustes': 0, 'aprovados': 0}
+
+    def adicionar(componente, professor, plano=None, atribuicao=None):
         registros = {r.bimestre: r for r in plano.bimestres.all()} if plano else {}
-        previsto_ano = plano.aulas_previstas_ano if plano else atribuicao.aulas_ano
-        lancadas = sum(r.aulas_lancadas for r in registros.values())
-        confirmadas = sum(r.aulas_lancadas for r in registros.values() if r.status_conferencia == 'APROVADO')
+        aulas_semanais = getattr(plano, 'aulas_semanais', None) if plano else getattr(atribuicao, 'aulas_semanais', 0)
+        try:
+            aulas_semanais = int(aulas_semanais or 0)
+        except (TypeError, ValueError):
+            aulas_semanais = 0
+        previstas_bim = aulas_semanais * 10
+        previstas_ano = aulas_semanais * 40
+        lancadas = sum(int(r.aulas_lancadas or 0) for r in registros.values())
+        confirmadas = sum(int(r.aulas_lancadas or 0) for r in registros.values() if r.status_conferencia == 'APROVADO')
         bimestres = []
         for numero in range(1, 5):
             reg = registros.get(numero)
-            status = reg.get_status_conferencia_display() if reg else 'Aguardando lançamento'
-            bimestres.append({'numero': numero, 'registro': reg, 'lancadas': reg.aulas_lancadas if reg else 0,
-                              'previstas': plano.aulas_previstas_bimestre if plano else atribuicao.aulas_bimestre,
-                              'status': status})
-        percentual = round(lancadas * 100 / previsto_ano, 1) if previsto_ano else 0
-        componentes.append({'atribuicao': atribuicao, 'plano': plano, 'bimestres': bimestres,
-                            'previstas': previsto_ano, 'lancadas': lancadas, 'confirmadas': confirmadas,
-                            'percentual': percentual})
-        totais['previstas'] += previsto_ano
+            if reg is None:
+                status = 'Aguardando lançamento'
+                status_codigo = 'NAO_INICIADO'
+            else:
+                status = reg.get_status_conferencia_display()
+                status_codigo = reg.status_conferencia
+            bimestres.append({
+                'numero': numero, 'registro': reg,
+                'lancadas': int(reg.aulas_lancadas or 0) if reg else 0,
+                'previstas': previstas_bim, 'status': status,
+                'status_codigo': status_codigo,
+            })
+        percentual = round(lancadas * 100 / previstas_ano, 1) if previstas_ano else 0
+        item = {
+            'componente': componente, 'professor': professor, 'plano': plano,
+            'atribuicao': atribuicao, 'bimestres': bimestres,
+            'previstas': previstas_ano, 'lancadas': lancadas,
+            'confirmadas': confirmadas, 'percentual': percentual,
+        }
+        itens.append(item)
+        totais['previstas'] += previstas_ano
         totais['lancadas'] += lancadas
         totais['confirmadas'] += confirmadas
-        totais['enviados'] += sum(r.status_conferencia == 'ENVIADO' for r in registros.values())
-        totais['ajustes'] += sum(r.status_conferencia == 'AJUSTE' for r in registros.values())
+        totais['enviados'] += sum(1 for r in registros.values() if r.status_conferencia == 'ENVIADO')
+        totais['ajustes'] += sum(1 for r in registros.values() if r.status_conferencia == 'AJUSTE')
+        totais['aprovados'] += sum(1 for r in registros.values() if r.status_conferencia == 'APROVADO')
+
+    for atribuicao in atribuicoes:
+        chave = (atribuicao.professor_id, (atribuicao.componente or '').strip().casefold())
+        plano = planos_por_chave.get(chave)
+        adicionar(atribuicao.componente, atribuicao.professor, plano, atribuicao)
+        if plano:
+            usados.add(plano.pk)
+
+    # Também exibe planejamentos legados sem atribuição ativa correspondente.
+    for plano in planos:
+        if plano.pk not in usados:
+            adicionar(plano.componente, plano.professor, plano, None)
+
     totais['percentual'] = round(totais['lancadas'] * 100 / totais['previstas'], 1) if totais['previstas'] else 0
     totais['percentual_confirmado'] = round(totais['confirmadas'] * 100 / totais['previstas'], 1) if totais['previstas'] else 0
-    context = {'turma': turma, 'ano': ano, 'componentes': componentes, 'totais': totais}
-    template = 'monitoramento_diario/partials/turma_conferencia_detalhe.html' if request.headers.get('x-requested-with') == 'XMLHttpRequest' else 'monitoramento_diario/turma_conferencia_detalhe.html'
+    context = {'turma': turma, 'ano': ano, 'componentes': itens, 'totais': totais}
+    if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+        template = 'monitoramento_diario/partials/turma_conferencia_detalhe.html'
+    else:
+        template = 'monitoramento_diario/turma_conferencia_detalhe.html'
     return render(request, template, context)
+
 
 
 @login_required

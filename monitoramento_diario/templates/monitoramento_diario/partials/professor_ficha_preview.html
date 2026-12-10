@@ -1,0 +1,24 @@
+<div class="professor-ficha-preview">
+  <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-3">
+    <div><div class="small text-primary fw-bold">PRÉVIA DO PROFESSOR</div><h3 class="h4 fw-bold mb-1">{{ professor.nome }}</h3><div class="small text-muted">Matrícula: {{ professor.matricula|default:"Não informada" }} · Ano {{ ano_consulta }}</div></div>
+    <a class="btn btn-primary" href="{% url 'monitoramento_diario:professor_detalhe' professor.pk %}?ano={{ ano_consulta }}" target="_blank" rel="noopener">Abrir relatório completo ↗</a>
+  </div>
+  <div class="row g-2 mb-3">
+    <div class="col-6 col-lg-3"><div class="border rounded-3 p-3 h-100"><small class="text-muted">Turmas / disciplinas</small><div class="fs-4 fw-bold">{{ planejamento_detalhado|length }}</div></div></div>
+    <div class="col-6 col-lg-3"><div class="border rounded-3 p-3 h-100"><small class="text-muted">Aulas previstas</small><div class="fs-4 fw-bold">{{ total_previstas_prof }}</div></div></div>
+    <div class="col-6 col-lg-3"><div class="border rounded-3 p-3 h-100"><small class="text-muted">Aulas lançadas</small><div class="fs-4 fw-bold">{{ total_lancadas_prof }}</div></div></div>
+    <div class="col-6 col-lg-3"><div class="border rounded-3 p-3 h-100"><small class="text-muted">Índice de consistência</small><div class="fs-4 fw-bold">{{ score.score|default:"—" }}/100</div></div></div>
+  </div>
+  <h4 class="h6 fw-bold">Resumo dos lançamentos por turma e disciplina</h4>
+  {% if planejamento_detalhado %}
+  <div class="table-responsive"><table class="table table-sm align-middle">
+    <thead><tr><th>Turma</th><th>Disciplina</th><th>Previstas</th><th>Lançadas</th><th>Percentual</th><th>Situação</th></tr></thead><tbody>
+    {% for item in planejamento_detalhado %}
+      <tr><td>{{ item.plano.turma }}</td><td>{{ item.plano.componente }}</td><td>{{ item.previstas_ano }}</td><td>{{ item.lancadas_ano }}</td><td>{{ item.percentual_ano }}%</td><td>
+      {% for b in item.bimestres %}<span class="badge {% if b.status == 'APROVADO' %}text-bg-success{% elif b.status == 'ENVIADO' %}text-bg-primary{% elif b.status == 'AJUSTE' %}text-bg-warning{% else %}text-bg-secondary{% endif %} me-1">{{ b.numero }}º: {{ b.status }}</span>{% endfor %}
+      </td></tr>
+    {% endfor %}
+    </tbody></table></div>
+  {% else %}<div class="alert alert-info">Não há planejamento de aulas deste professor para o ano selecionado.</div>{% endif %}
+  <div class="alert alert-light border small mb-0">A prévia é apenas um resumo. Para registrar feedback, validar ou devolver bimestres, abra o relatório completo.</div>
+</div>
