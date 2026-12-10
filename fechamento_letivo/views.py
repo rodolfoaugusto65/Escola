@@ -96,10 +96,15 @@ def iniciar_upload(request):
     nome=(request.POST.get('nome_arquivo') or '').strip()[:255]
     tamanho=int(request.POST.get('tamanho_bytes') or 0)
     total=int(request.POST.get('total_partes') or 0)
-    turmas=list(Turma.objects.filter(pk__in=request.POST.getlist('turmas')))
-    if not nome.lower().endswith('.pdf') or not turmas or tamanho <= 0 or tamanho > 450*1024*1024 or total <= 0 or total != math.ceil(tamanho/(5*1024*1024)):
+    ano=int(request.POST.get('ano_letivo') or timezone.localdate().year)
+    ids=[x for x in request.POST.getlist('turmas') if str(x).isdigit()]
+    turmas=list(Turma.objects.filter(pk__in=ids,ano_letivo=ano))
+    if ids and not turmas:
+        return JsonResponse({'ok':False,'erro':'Nenhuma das turmas selecionadas pertence ao ano letivo informado.'},status=400)
+    if not nome.lower().endswith('.pdf') or tamanho <= 0 or tamanho > 450*1024*1024 or total <= 0 or total != math.ceil(tamanho/(5*1024*1024)):
         return JsonResponse({'ok':False,'erro':'Dados do arquivo inválidos. Limite de 450 MB por PDF e partes de 5 MB.'},status=400)
-    sessao=SessaoUploadFechamento.objects.create(nome_arquivo=nome,tamanho_bytes=tamanho,total_partes=total,ano_letivo=int(request.POST.get('ano_letivo') or turmas[0].ano_letivo),turmas_ids=[t.pk for t in turmas],criado_por=request.user)
+    # Lista vazia significa detecção automática: todas as turmas do ano serão consideradas.
+    sessao=SessaoUploadFechamento.objects.create(nome_arquivo=nome,tamanho_bytes=tamanho,total_partes=total,ano_letivo=ano,turmas_ids=[t.pk for t in turmas],criado_por=request.user)
     return JsonResponse({'ok':True,'sessao_id':str(sessao.pk),'total_partes':total})
 
 
@@ -135,9 +140,9 @@ def finalizar_upload(request, sessao_id):
     tamanho_recebido=sum(p.arquivo.size for p in partes)
     if tamanho_recebido != sessao.tamanho_bytes:
         return JsonResponse({'ok':False,'erro':f'Tamanho recebido divergente ({tamanho_recebido} bytes). Reenvie o arquivo.'},status=400)
-    turmas=list(Turma.objects.filter(pk__in=sessao.turmas_ids).order_by('ano_escolar','nome','turno'))
+    turmas=list(Turma.objects.filter(pk__in=sessao.turmas_ids,ano_letivo=sessao.ano_letivo).order_by('ano_escolar','nome','turno')) if sessao.turmas_ids else list(Turma.objects.filter(ano_letivo=sessao.ano_letivo).order_by('ano_escolar','nome','turno'))
     if not turmas:
-        return JsonResponse({'ok':False,'erro':'As turmas selecionadas não estão mais disponíveis.'},status=400)
+        return JsonResponse({'ok':False,'erro':'Não há turmas cadastradas para o ano letivo informado. Cadastre as turmas ou selecione turmas válidas.'},status=400)
     try:
         with tempfile.TemporaryFile(mode='w+b') as temp:
             for parte in partes:

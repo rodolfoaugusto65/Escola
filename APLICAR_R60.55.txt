@@ -1,0 +1,14 @@
+APLICAÇÃO R60.55
+
+1. Faça backup do PostgreSQL e dos arquivos do Cloudflare R2.
+2. Publique o conteúdo do ZIP completo substituindo os arquivos da versão anterior, preservando variáveis de ambiente e dados.
+3. Não execute flush nem recrie o banco.
+4. Não há migrações novas nesta versão.
+5. Teste primeiro:
+   a) importação de dois PDFs de Ficha Individual e dois de Pais e Filhos;
+   b) acompanhe a barra de transferência e a etapa de análise;
+   c) importação de ficha de fechamento com turmas selecionadas;
+   d) importação de ficha de fechamento sem selecionar turmas, para detecção automática por ano letivo.
+6. Confirme as turmas e as divergências antes de registrar decisões de Conselho.
+
+Observação: a análise da base de estudantes ainda ocorre em uma requisição após o envio; para volumes extremos, dividir em lotes menores. O progresso durante essa fase é de estado (analisando), não percentual por página.

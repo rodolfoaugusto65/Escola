@@ -1,0 +1,31 @@
+GEREDU R60.55 — PROGRESSO DE IMPORTAÇÃO E DETECÇÃO DE TURMAS
+
+Base: R60.54.
+
+ALTERAÇÕES
+1. Importação da base de estudantes:
+   - O formulário usa envio assíncrono (XHR), sem deixar a página inteira travada.
+   - Barra mostra o progresso real da transferência do conjunto de PDFs.
+   - Ao terminar o envio, a interface muda para a etapa de análise/cruzamento e aguarda a resposta do servidor.
+   - Mostra a lista de arquivos selecionados, tipo e tamanho.
+   - Limite de interface de 450 MB por lote; recomenda-se dividir lotes grandes.
+
+2. Fichas de fechamento:
+   - Seleção de turmas tornou-se opcional.
+   - Com turmas selecionadas, a busca fica restrita às turmas selecionadas.
+   - Sem seleção, o sistema considera todas as turmas cadastradas para o ano letivo e tenta identificar cada página pelo ano escolar e nome da turma impressos.
+   - Páginas sem correspondência inequívoca permanecem sinalizadas para conferência.
+   - Upload em partes de 5 MB e processamento em blocos de até 5 páginas continuam ativos.
+
+BANCO DE DADOS
+Nenhuma alteração de modelos; não requer nova migração.
+
+VALIDAÇÃO REALIZADA
+- compileall dos módulos Python: aprovado.
+- node --check dos scripts JavaScript alterados: aprovado.
+- ZIP completo e patch: integridade verificada.
+
+LIMITAÇÕES IMPORTANTES
+- O progresso da importação de estudantes mede a transferência do navegador. Durante a etapa de análise, a interface mostra estado de processamento, mas o servidor ainda executa a análise completa em uma requisição; não há progresso interno por página nem retomada automática nessa etapa. Para PDFs muito grandes, o ideal é migrar essa análise para processamento persistente em tarefas/background (ex.: worker separado), o que exige infraestrutura adicional no Railway.
+- Não foi possível executar manage.py check ou testes de integração neste ambiente, pois Django não está instalado.
+- O fluxo de fechamento continua processando páginas em chamadas curtas. A montagem/validação final do PDF ainda ocorre numa chamada após o upload em partes.
