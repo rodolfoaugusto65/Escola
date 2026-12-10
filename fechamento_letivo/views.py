@@ -22,6 +22,24 @@ def pode_coordenar(user):
 coordenacao_required = user_passes_test(pode_coordenar)
 
 
+
+
+def _processar_registros_fechamento(lote, registros, usuario):
+    vinculados = divergentes = 0
+    matriculas_processadas = set()
+    for dados in registros:
+        if dados['matricula'] and dados['matricula'] in matriculas_processadas: continue
+        if dados['matricula']: matriculas_processadas.add(dados['matricula'])
+        aluno = Aluno.objects.filter(matricula=dados['matricula']).first() if dados['matricula'] else None
+        divergencias = list(dados['divergencias'])
+        if not aluno: divergencias.append('Estudante não localizado no cadastro do GerEdu pela matrícula.'); divergentes += 1
+        else: vinculados += 1
+        ficha = FichaEstudanteFechamento.objects.create(lote=lote,aluno=aluno,matricula_extraida=dados['matricula'],nome_extraido=dados['nome'],turma_extraida=dados['turma'],resultado_origem=dados['resultado'],media_anual=dados['media'],faltas_total=dados['faltas'],carga_horaria_prevista=dados['ch_prev'],carga_horaria_cursada=dados['ch_curs'],frequencia_percentual=dados['frequencia'],dados_extraidos={'pagina':dados['pagina'],'ano':dados['ano']},texto_original=dados['texto'],divergencias=divergencias)
+        for disc in dados['disciplinas']:
+            DisciplinaFechamento.objects.create(ficha=ficha,nome=disc['nome'],media_anual=disc['media_anual'],faltas=disc['faltas'],carga_prevista=disc['carga_prevista'],carga_cursada=disc['carga_cursada'],dados_bimestres=disc['dados_bimestres'],linha_original=disc['linha_original'])
+        ficha.calcular_situacao(); ficha.save(update_fields=['situacao_preliminar'])
+    lote.total_paginas=len(registros); lote.total_vinculados=vinculados; lote.total_divergencias=divergentes + sum(len(x['divergencias']) for x in registros); lote.save(update_fields=['total_paginas','total_vinculados','total_divergencias'])
+
 @login_required
 @coordenacao_required
 def painel(request):
@@ -36,6 +54,7 @@ def painel(request):
         'pendentes': fichas.exclude(situacao_preliminar__in=['APROVACAO','TRANSFERIDO']).count(),
         'conselhos': ConselhoFinal.objects.filter(ano_letivo=ano).select_related('turma'),
         'turmas': Turma.objects.filter(ano_letivo=ano).order_by('ano_escolar','nome','turno'),
+        'resumo_turmas': [dict(turma=t, total=FichaEstudanteFechamento.objects.filter(lote__turma=t,lote__ano_letivo=ano).count(), pendentes=FichaEstudanteFechamento.objects.filter(lote__turma=t,lote__ano_letivo=ano).exclude(situacao_preliminar__in=['APROVACAO','TRANSFERIDO','RECLASSIFICADO']).count(), lote=LoteFechamento.objects.filter(turma=t,ano_letivo=ano).order_by('-enviado_em').first(), conselho=ConselhoFinal.objects.filter(turma=t,ano_letivo=ano).first()) for t in Turma.objects.filter(ano_letivo=ano).order_by('ano_escolar','nome','turno') if LoteFechamento.objects.filter(turma=t,ano_letivo=ano).exists()],
     }
     return render(request,'fechamento_letivo/painel.html',contexto)
 
@@ -44,8 +63,13 @@ def painel(request):
 @coordenacao_required
 def importar(request):
     if request.method == 'POST':
-        turma = get_object_or_404(Turma, pk=request.POST.get('turma'))
-        ano = int(request.POST.get('ano_letivo') or turma.ano_letivo)
+        turmas_selecionadas = list(Turma.objects.filter(pk__in=request.POST.getlist('turmas')))
+        if not turmas_selecionadas and request.POST.get('turma'):
+            turmas_selecionadas = list(Turma.objects.filter(pk=request.POST.get('turma')))
+        if not turmas_selecionadas:
+            messages.error(request,'Selecione ao menos uma turma para vincular as fichas.')
+            return redirect('fechamento_letivo:painel')
+        ano = int(request.POST.get('ano_letivo') or turmas_selecionadas[0].ano_letivo)
         arquivos = request.FILES.getlist('arquivos')
         if not arquivos:
             messages.error(request,'Selecione ao menos um PDF.')
@@ -56,10 +80,44 @@ def importar(request):
                 messages.error(request, f'{arquivo.name}: somente arquivos PDF são aceitos.')
                 continue
             lote = LoteFechamento.objects.create(
-                turma=turma, ano_letivo=ano, arquivo=arquivo, nome_original=arquivo.name,
+                turma=turmas_selecionadas[0], ano_letivo=ano, arquivo=arquivo, nome_original=arquivo.name,
                 enviado_por=request.user, status='EM_CONFERENCIA')
             try:
                 registros = ler_pdf(lote.arquivo)
+                # Resolve cada ficha pela turma impressa na própria página; não mistura turmas em um único lote.
+                mapa_turmas = {(str(t.ano_escolar).strip().upper().replace('º','').replace('°',''), str(t.nome).strip().upper()): t for t in turmas_selecionadas}
+                if len(turmas_selecionadas) > 1:
+                    grupos = {}
+                    sem_vinculo = []
+                    for item in registros:
+                        chave = str(item.get('turma') or '').strip().upper()
+                        ano_chave = str(item.get('ano_escolar') or '').strip().upper().replace('º','').replace('°','')
+                        destino = mapa_turmas.get((ano_chave, chave))
+                        if destino is None and len(turmas_selecionadas) == 1: destino = turmas_selecionadas[0]
+                        if destino is None: sem_vinculo.append(item)
+                        else: grupos.setdefault(destino.pk, []).append(item)
+                    if sem_vinculo:
+                        lote.observacoes = f'{len(sem_vinculo)} ficha(s) sem correspondência inequívoca com as turmas selecionadas; não foram importadas.'
+                        lote.save(update_fields=['observacoes'])
+                    if len(grupos) > 1:
+                        # Mantém o lote inicial para a primeira turma e cria lotes irmãos para as demais.
+                        primeiro = next(iter(grupos))
+                        for turma_id, itens in list(grupos.items()):
+                            destino = next(t for t in turmas_selecionadas if t.pk == turma_id)
+                            lote_destino = lote if turma_id == primeiro else LoteFechamento.objects.create(turma=destino,ano_letivo=ano,arquivo=lote.arquivo.name,nome_original=arquivo.name,enviado_por=request.user,status='EM_CONFERENCIA')
+                            if turma_id == primeiro: lote_destino.turma = destino; lote_destino.save(update_fields=['turma'])
+                            # Registros separados são processados pelo fluxo comum abaixo em lotes próprios.
+                            if turma_id != primeiro:
+                                _processar_registros_fechamento(lote_destino, itens, request.user)
+                        registros = grupos.get(primeiro, [])
+                        turma = next(t for t in turmas_selecionadas if t.pk == primeiro)
+                    else:
+                        turma = next((t for t in turmas_selecionadas if t.pk in grupos), turmas_selecionadas[0])
+                        lote.turma = turma; lote.save(update_fields=['turma'])
+                        registros = next(iter(grupos.values()), [])
+                else:
+                    turma = turmas_selecionadas[0]
+                    lote.turma = turma; lote.save(update_fields=['turma'])
                 vinculados = divergentes = 0
                 with transaction.atomic():
                     matriculas_processadas=set()
@@ -94,6 +152,7 @@ def importar(request):
                                 media_anual=disc['media_anual'],faltas=disc['faltas'],
                                 carga_prevista=disc['carga_prevista'],carga_cursada=disc['carga_cursada'],
                                 dados_bimestres=disc['dados_bimestres'],linha_original=disc['linha_original'])
+                        ficha.calcular_situacao(); ficha.save(update_fields=['situacao_preliminar'])
                 lote.total_paginas=len(registros); lote.total_vinculados=vinculados
                 lote.total_divergencias=divergentes + sum(len(x['divergencias']) for x in registros)
                 if duplicadas_no_pdf:
@@ -115,9 +174,11 @@ def importar(request):
 def detalhe_turma(request, turma_id):
     turma=get_object_or_404(Turma,pk=turma_id)
     ano=int(request.GET.get('ano') or turma.ano_letivo)
-    fichas=FichaEstudanteFechamento.objects.filter(lote__turma=turma,lote__ano_letivo=ano).select_related('aluno','lote').order_by('nome_extraido')
+    fichas=FichaEstudanteFechamento.objects.filter(lote__turma=turma,lote__ano_letivo=ano).select_related('aluno','lote').prefetch_related('disciplinas').order_by('nome_extraido')
     conselho=ConselhoFinal.objects.filter(turma=turma,ano_letivo=ano).first()
-    return render(request,'fechamento_letivo/turma.html',{'turma':turma,'ano':ano,'fichas':fichas,'conselho':conselho})
+    total_abaixo=sum(1 for f in fichas if f.situacao_preliminar in ['PENDENCIA_NOTA','DEPENDENCIA','PENDENCIA_AMBOS'])
+    sem_dados=sum(1 for f in fichas if f.situacao_preliminar == 'SEM_DADOS')
+    return render(request,'fechamento_letivo/turma.html',{'turma':turma,'ano':ano,'fichas':fichas,'conselho':conselho,'total_abaixo':total_abaixo,'sem_dados':sem_dados})
 
 
 @login_required
@@ -188,7 +249,7 @@ def conselho_final(request, turma_id):
             situacao=request.POST.get(f'situacao_{ficha.pk}')
             justificativa=request.POST.get(f'justificativa_{ficha.pk}','').strip()
             if not situacao: continue
-            padrao = {'APROVACAO':'APROVADO','PENDENCIA_NOTA':'RETIDO_NOTA','PENDENCIA_FREQUENCIA':'RETIDO_FREQUENCIA','PENDENCIA_AMBOS':'RETIDO_AMBOS','TRANSFERIDO':'TRANSFERIDO','RECLASSIFICADO':'RECLASSIFICADO','SEM_DADOS':'SEM_RESULTADO'}.get(ficha.situacao_preliminar,'SEM_RESULTADO')
+            padrao = {'APROVACAO':'APROVADO','PENDENCIA_NOTA':'RETIDO_NOTA','DEPENDENCIA':'DEPENDENCIA','PENDENCIA_FREQUENCIA':'RETIDO_FREQUENCIA','PENDENCIA_AMBOS':'RETIDO_AMBOS','TRANSFERIDO':'TRANSFERIDO','RECLASSIFICADO':'RECLASSIFICADO','SEM_DADOS':'SEM_RESULTADO'}.get(ficha.situacao_preliminar,'SEM_RESULTADO')
             if situacao != padrao and not justificativa:
                 invalidos.append(ficha.nome_extraido)
                 continue
@@ -206,7 +267,7 @@ def conselho_final(request, turma_id):
             messages.success(request,'Decisões e justificativas salvas. Revise o relatório antes de finalizar.')
         return redirect('fechamento_letivo:conselho_final',turma_id=turma.pk)
     decisoes={d.ficha_id:d for d in conselho.decisoes.select_related('ficha')}
-    padroes={'APROVACAO':'APROVADO','PENDENCIA_NOTA':'RETIDO_NOTA','PENDENCIA_FREQUENCIA':'RETIDO_FREQUENCIA','PENDENCIA_AMBOS':'RETIDO_AMBOS','TRANSFERIDO':'TRANSFERIDO','RECLASSIFICADO':'RECLASSIFICADO','SEM_DADOS':'SEM_RESULTADO'}
+    padroes={'APROVACAO':'APROVADO','PENDENCIA_NOTA':'RETIDO_NOTA','DEPENDENCIA':'DEPENDENCIA','PENDENCIA_FREQUENCIA':'RETIDO_FREQUENCIA','PENDENCIA_AMBOS':'RETIDO_AMBOS','TRANSFERIDO':'TRANSFERIDO','RECLASSIFICADO':'RECLASSIFICADO','SEM_DADOS':'SEM_RESULTADO'}
     linhas=[]
     for f in fichas:
         disciplinas=list(f.disciplinas.all())
@@ -236,6 +297,53 @@ def finalizar_conselho(request, turma_id):
 
 @login_required
 @coordenacao_required
+@require_POST
+def excluir_lote(request, lote_id):
+    lote=get_object_or_404(LoteFechamento,pk=lote_id)
+    if DecisaoConselhoFinal.objects.filter(ficha__lote=lote).exists():
+        messages.error(request,'Não é possível excluir este lote: existem decisões de Conselho vinculadas. Preserve o histórico ou corrija as fichas individualmente.')
+    else:
+        turma_id=lote.turma_id; ano=lote.ano_letivo; nome=lote.nome_original
+        lote.delete()
+        messages.success(request,f'Lote {nome} excluído. Os cadastros dos estudantes não foram alterados.')
+        return redirect(f'/fechamento-letivo/turma/{turma_id}/?ano={ano}')
+    return redirect('fechamento_letivo:painel')
+
+@login_required
+@coordenacao_required
+@require_POST
+def verificar_lote(request, lote_id):
+    lote=get_object_or_404(LoteFechamento,pk=lote_id)
+    if DecisaoConselhoFinal.objects.filter(ficha__lote=lote).exists():
+        messages.error(request,'Este lote já possui decisões de Conselho. A nova verificação foi bloqueada para preservar o histórico.')
+        return redirect('fechamento_letivo:turma',turma_id=lote.turma_id)
+    try:
+        registros=ler_pdf(lote.arquivo)
+        with transaction.atomic():
+            lote.fichas.all().delete()
+            _processar_registros_fechamento(lote,registros,request.user)
+            lote.status='EM_CONFERENCIA'; lote.observacoes='Releitura solicitada manualmente em '+timezone.localtime().strftime('%d/%m/%Y %H:%M'); lote.save(update_fields=['status','observacoes'])
+        messages.success(request,'Ficha relida e resultados recalculados. Confira divergências e médias antes do Conselho.')
+    except Exception as exc:
+        messages.error(request,f'Falha ao verificar novamente: {type(exc).__name__}: {exc}')
+    return redirect('fechamento_letivo:turma',turma_id=lote.turma_id)
+
+@login_required
+@coordenacao_required
+def historico_ficha(request,ficha_id):
+    ficha=get_object_or_404(FichaEstudanteFechamento.objects.select_related('lote','lote__turma'),pk=ficha_id)
+    historico=HistoricoDecisaoConselhoFinal.objects.filter(decisao__ficha=ficha).select_related('usuario','decisao').order_by('-criado_em')
+    return render(request,'fechamento_letivo/historico.html',{'ficha':ficha,'historico':historico})
+
+@login_required
+@coordenacao_required
+def imprimir_turma(request,turma_id):
+    turma=get_object_or_404(Turma,pk=turma_id); ano=int(request.GET.get('ano') or turma.ano_letivo)
+    fichas=FichaEstudanteFechamento.objects.filter(lote__turma=turma,lote__ano_letivo=ano).select_related('lote').prefetch_related('disciplinas').order_by('nome_extraido')
+    return render(request,'fechamento_letivo/imprimir_turma.html',{'turma':turma,'ano':ano,'fichas':fichas})
+
+@login_required
+@coordenacao_required
 def relatorio_correcao(request):
     ano=int(request.GET.get('ano') or timezone.localdate().year)
     fichas=FichaEstudanteFechamento.objects.filter(lote__ano_letivo=ano).filter(
@@ -248,6 +356,53 @@ def relatorio_correcao(request):
         linhas.append({'ficha':f,'abaixo':abaixo,'sem_nota':sem_nota})
     return render(request,'fechamento_letivo/correcao.html',{'ano':ano,'linhas':linhas})
 
+
+@login_required
+@coordenacao_required
+@require_POST
+def excluir_lote(request, lote_id):
+    lote=get_object_or_404(LoteFechamento,pk=lote_id)
+    if DecisaoConselhoFinal.objects.filter(ficha__lote=lote).exists():
+        messages.error(request,'Não é possível excluir este lote: existem decisões de Conselho vinculadas. Preserve o histórico ou corrija as fichas individualmente.')
+    else:
+        turma_id=lote.turma_id; ano=lote.ano_letivo; nome=lote.nome_original
+        lote.delete()
+        messages.success(request,f'Lote {nome} excluído. Os cadastros dos estudantes não foram alterados.')
+        return redirect(f'/fechamento-letivo/turma/{turma_id}/?ano={ano}')
+    return redirect('fechamento_letivo:painel')
+
+@login_required
+@coordenacao_required
+@require_POST
+def verificar_lote(request, lote_id):
+    lote=get_object_or_404(LoteFechamento,pk=lote_id)
+    if DecisaoConselhoFinal.objects.filter(ficha__lote=lote).exists():
+        messages.error(request,'Este lote já possui decisões de Conselho. A nova verificação foi bloqueada para preservar o histórico.')
+        return redirect('fechamento_letivo:turma',turma_id=lote.turma_id)
+    try:
+        registros=ler_pdf(lote.arquivo)
+        with transaction.atomic():
+            lote.fichas.all().delete()
+            _processar_registros_fechamento(lote,registros,request.user)
+            lote.status='EM_CONFERENCIA'; lote.observacoes='Releitura solicitada manualmente em '+timezone.localtime().strftime('%d/%m/%Y %H:%M'); lote.save(update_fields=['status','observacoes'])
+        messages.success(request,'Ficha relida e resultados recalculados. Confira divergências e médias antes do Conselho.')
+    except Exception as exc:
+        messages.error(request,f'Falha ao verificar novamente: {type(exc).__name__}: {exc}')
+    return redirect('fechamento_letivo:turma',turma_id=lote.turma_id)
+
+@login_required
+@coordenacao_required
+def historico_ficha(request,ficha_id):
+    ficha=get_object_or_404(FichaEstudanteFechamento.objects.select_related('lote','lote__turma'),pk=ficha_id)
+    historico=HistoricoDecisaoConselhoFinal.objects.filter(decisao__ficha=ficha).select_related('usuario','decisao').order_by('-criado_em')
+    return render(request,'fechamento_letivo/historico.html',{'ficha':ficha,'historico':historico})
+
+@login_required
+@coordenacao_required
+def imprimir_turma(request,turma_id):
+    turma=get_object_or_404(Turma,pk=turma_id); ano=int(request.GET.get('ano') or turma.ano_letivo)
+    fichas=FichaEstudanteFechamento.objects.filter(lote__turma=turma,lote__ano_letivo=ano).select_related('lote').prefetch_related('disciplinas').order_by('nome_extraido')
+    return render(request,'fechamento_letivo/imprimir_turma.html',{'turma':turma,'ano':ano,'fichas':fichas})
 
 @login_required
 @coordenacao_required

@@ -72,7 +72,9 @@ def localizar_turma(row, turmas):
 @login_required
 @importacao_required
 def painel(request):
-    lotes = LoteImportacaoAlunos.objects.select_related("criado_por")[:20]
+    lotes = list(LoteImportacaoAlunos.objects.select_related("criado_por")[:20])
+    for lote in lotes:
+        lote.turmas_resumo = sorted({f"{r.get('ano_escolar','')} {r.get('turma_nome','')} · {r.get('turno_origem','')}".strip() for r in (lote.dados or []) if r.get('turma_nome')})
     return render(request, "importacao_alunos/painel.html", {"lotes": lotes})
 
 
@@ -80,34 +82,41 @@ def painel(request):
 @importacao_required
 @require_POST
 def analisar(request):
-    fichas = request.FILES.get("pdf_fichas")
-    responsaveis = request.FILES.get("pdf_responsaveis")
-    if not fichas or not responsaveis:
-        messages.error(request, "Envie os dois PDFs: Ficha Individual e Pais e Filhos.")
+    fichas_list = request.FILES.getlist("pdf_fichas")
+    responsaveis_list = request.FILES.getlist("pdf_responsaveis")
+    if not fichas_list or not responsaveis_list:
+        messages.error(request, "Envie ao menos um PDF em cada grupo: Ficha Individual e Pais e Filhos.")
         return redirect("importacao_alunos:painel")
-    if not fichas.name.lower().endswith(".pdf") or not responsaveis.name.lower().endswith(".pdf"):
-        messages.error(request, "Os dois arquivos precisam estar no formato PDF.")
+    if any(not f.name.lower().endswith(".pdf") for f in fichas_list + responsaveis_list):
+        messages.error(request, "Todos os arquivos precisam estar no formato PDF.")
         return redirect("importacao_alunos:painel")
-    lote = LoteImportacaoAlunos.objects.create(
-        pdf_fichas=fichas,
-        pdf_responsaveis=responsaveis,
-        criado_por=request.user,
-        status="ANALISADO",
-    )
+    from pypdf import PdfWriter
+    from io import BytesIO
+    def combinar(arquivos):
+        writer = PdfWriter()
+        for arquivo in arquivos:
+            arquivo.seek(0); writer.append(arquivo)
+        buffer = BytesIO(); writer.write(buffer); buffer.seek(0)
+        return buffer
+    lote = LoteImportacaoAlunos.objects.create(pdf_fichas=fichas_list[0], pdf_responsaveis=responsaveis_list[0], criado_por=request.user, status="ANALISADO")
     try:
-        with lote.pdf_fichas.open("rb") as f1, lote.pdf_responsaveis.open("rb") as f2:
-            dados, resumo = prepare_import(f1, f2)
-        lote.dados = dados
-        lote.resumo = resumo
-        lote.total_extraidos = len(dados)
-        lote.log = "Análise concluída. Nenhum aluno foi gravado ainda."
-        lote.save(update_fields=["dados", "resumo", "total_extraidos", "log"])
-        messages.success(request, f"Análise concluída: {len(dados)} registros preparados. Revise antes de importar.")
+        fichas_pdf = combinar(fichas_list)
+        responsaveis_pdf = combinar(responsaveis_list)
+        dados, resumo = prepare_import(fichas_pdf, responsaveis_pdf)
+        # Preserva os PDFs completos combinados no lote para auditoria e reprocessamento.
+        if len(fichas_list) > 1:
+            lote.pdf_fichas.save(f"fichas_combinadas_{lote.pk}.pdf", fichas_pdf, save=False)
+        if len(responsaveis_list) > 1:
+            lote.pdf_responsaveis.save(f"responsaveis_combinados_{lote.pk}.pdf", responsaveis_pdf, save=False)
+        resumo["arquivos_fichas"] = len(fichas_list)
+        resumo["arquivos_responsaveis"] = len(responsaveis_list)
+        lote.dados = dados; lote.resumo = resumo; lote.total_extraidos = len(dados)
+        lote.log = "Análise concluída. Nenhum aluno foi gravado ainda. PDFs cruzados por código do estudante; quando necessário, por nome único."
+        lote.save()
+        messages.success(request, f"Análise concluída: {len(dados)} registros em {len(fichas_list)} ficha(s) e {len(responsaveis_list)} arquivo(s) de responsáveis. Revise antes de importar.")
     except Exception as exc:
-        lote.status = "ERRO"
-        lote.log = f"{type(exc).__name__}: {exc}"
-        lote.save(update_fields=["status", "log"])
-        messages.error(request, "Não foi possível analisar os PDFs. O lote e os arquivos foram preservados para diagnóstico.")
+        lote.status = "ERRO"; lote.log = f"{type(exc).__name__}: {exc}"; lote.save(update_fields=["status", "log"])
+        messages.error(request, "Não foi possível analisar os PDFs. O lote e os arquivos enviados foram preservados para diagnóstico.")
     return redirect("importacao_alunos:revisao", lote_id=lote.pk)
 
 

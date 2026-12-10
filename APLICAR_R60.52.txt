@@ -1,0 +1,17 @@
+APLICAÇÃO — GEREDU R60.52
+
+1. Faça backup do banco PostgreSQL e dos arquivos enviados (R2/Media).
+2. Baixe e extraia o ZIP completo.
+3. Substitua o código da aplicação pelo conteúdo da pasta Escola, preservando .env e configurações próprias do ambiente.
+4. Não execute flush nem recrie o banco. Esta versão não exige nova migração.
+5. Instale dependências somente se o deploy indicar alguma ausente; mantenha pypdf/pdfplumber já utilizados pelo módulo.
+6. Publique no Railway e acompanhe os logs de inicialização.
+7. Teste em uma turma de homologação: painel, abertura de turma, releitura, impressão, histórico e Conselho.
+8. Para a importação de estudantes, envie vários PDFs em cada campo, confira a prévia e só então confirme a gravação.
+
+IMPORTANTE SOBRE MULTITURMAS
+- Na importação de fichas de fechamento, selecione todas as turmas correspondentes às páginas dos PDFs.
+- A associação é feita pelo ano escolar e pelo nome da turma impressos em cada página.
+- Se a identificação não for inequívoca, aquela página não deve ser associada automaticamente; confira o relatório/observações do lote.
+
+A exclusão de lote remove as fichas vinculadas àquele lote. Lotes com decisões de Conselho são protegidos. Não exclua lotes se precisar manter sua trilha de auditoria.

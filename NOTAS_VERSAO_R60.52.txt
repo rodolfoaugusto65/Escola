@@ -1,0 +1,24 @@
+GerEdu R60.52 — Melhorias no Fechamento do Ano Letivo
+
+PRINCIPAIS ALTERAÇÕES
+- Painel de fechamento reorganizado em cards por turma, com atalhos para fechamento, Conselho e impressão.
+- Ações de excluir lote e verificar novamente o PDF original. A exclusão remove apenas o lote e suas fichas; não remove nem altera cadastros de estudantes. Lotes com decisões de Conselho são protegidos contra exclusão/releitura para preservar o histórico.
+- Tela da turma com visão de resultados individuais, pendências por disciplina, frequência, situação e acesso ao espelho.
+- Regra por disciplina: média geral não determina sozinha a situação. No Ensino Fundamental, qualquer disciplina abaixo de 6,0 gera pendência de nota. No Ensino Médio, de uma a quatro disciplinas abaixo de 6,0 indicam dependência; acima de quatro, pendência de nota. Frequência abaixo de 75% permanece como pendência de frequência. Ausência de notas gera dados insuficientes para conferência.
+- Conselho final com painel flutuante por estudante: disciplinas verdes (6,0 ou mais), vermelhas (abaixo de 6,0) e amarelas (sem nota); atalho ao histórico e impressão da conferência.
+- Relatório de turma pronto para impressão/Salvar como PDF pelo navegador.
+- Importação de estudantes aceita múltiplos PDFs de Ficha Individual e múltiplos PDFs Pais e Filhos no mesmo lote. Os documentos são combinados para leitura; cruzamento prioriza código e usa nome apenas quando único.
+- Lista de importações mostra as turmas/anos identificados nos registros, além do número do lote.
+- Importação de fichas de fechamento aceita selecionar mais de uma turma; cada página é associada por ano escolar + nome da turma. Páginas sem correspondência inequívoca são separadas e informadas, sem associação automática indevida.
+
+SEGURANÇA E PRESERVAÇÃO
+- Nenhuma migração de banco é necessária nesta versão: as mudanças de situação usam choices e lógica Python, sem novos campos.
+- Exclusão de lote não exclui alunos do cadastro principal.
+- Releitura substitui as fichas extraídas do lote; é bloqueada quando há decisões de Conselho vinculadas.
+- Preserve o backup da versão anterior e faça backup do banco antes de publicar.
+
+VALIDAÇÃO EXECUTADA
+- Compilação sintática dos módulos Python alterados: aprovada.
+- Leitura real de três PDFs de turmas distintas: 6º A (40 fichas), 7º A (37 fichas) e 8º B (42 fichas); identificadores de ano escolar e turma reconhecidos.
+- Integridade do ZIP será verificada após empacotamento.
+- Não foi possível executar manage.py check/test neste ambiente, pois Django não está instalado. A validação final de integração deve ocorrer no ambiente de homologação/produção antes de uso oficial.

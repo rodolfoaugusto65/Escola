@@ -18,7 +18,8 @@ def extrair_ficha(texto):
     nome = inteiro(r'NOME DO ALUNO:\s*(.+)')
     codigos = re.findall(r'CÓDIGO:\s*(\d+)', texto, re.I)
     matricula = codigos[-1] if len(codigos) >= 2 else (codigos[0] if codigos else '')
-    turma = inteiro(r'TURMA:\s*([A-Z0-9]+)')
+    turma = inteiro(r'TURMA:\s*([A-Z0-9-]+)')
+    ano_escolar = inteiro(r'(\d+)[º°]\s*ANO')
     ano = inteiro(r'ANO LETIVO:\s*(\d{4})')
     resultado = inteiro(r'Resultado:\s*([A-ZÀ-Ú ._-]+)')
     ch_prev = _decimal(inteiro(r'Carga Horária:\s*([\d.,]+)'))
@@ -89,7 +90,7 @@ def extrair_ficha(texto):
     if frequencia is None: divergencias.append('Frequência não calculada automaticamente.')
     if not resultado: divergencias.append('Resultado de origem não identificado.')
     return {
-        'nome': nome.strip(), 'matricula': matricula.strip(), 'turma': turma.strip(), 'ano': ano.strip(),
+        'nome': nome.strip(), 'matricula': matricula.strip(), 'turma': turma.strip(), 'ano_escolar': ano_escolar.strip(), 'ano': ano.strip(),
         'resultado': resultado.strip(), 'media': media.quantize(Decimal('0.01')) if media is not None else None,
         'faltas': faltas, 'ch_prev': ch_prev, 'ch_curs': ch_curs, 'frequencia': frequencia,
         'disciplinas': disciplinas, 'divergencias': divergencias,

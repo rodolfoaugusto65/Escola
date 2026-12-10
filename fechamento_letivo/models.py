@@ -29,6 +29,7 @@ class FichaEstudanteFechamento(models.Model):
         ('APROVACAO','Apto pelos critérios'),
         ('PENDENCIA_NOTA','Abaixo da média mínima'),
         ('PENDENCIA_FREQUENCIA','Abaixo da frequência mínima'),
+        ('DEPENDENCIA','Dependência — até quatro disciplinas'),
         ('PENDENCIA_AMBOS','Abaixo dos dois critérios'),
         ('TRANSFERIDO','Transferido'),
         ('RECLASSIFICADO','Reclassificado'),
@@ -57,23 +58,27 @@ class FichaEstudanteFechamento(models.Model):
         constraints = [models.UniqueConstraint(fields=['lote','matricula_extraida'], condition=~models.Q(matricula_extraida=''), name='uniq_ficha_lote_matricula')]
 
     def calcular_situacao(self):
-        if 'TRANSFERID' in (self.resultado_origem or '').upper():
+        resultado = (self.resultado_origem or '').upper()
+        if 'TRANSFERID' in resultado:
             self.situacao_preliminar = 'TRANSFERIDO'
-        elif 'RECLASSIFIC' in (self.resultado_origem or '').upper():
+            return self.situacao_preliminar
+        if 'RECLASSIFIC' in resultado:
             self.situacao_preliminar = 'RECLASSIFICADO'
-        elif self.media_anual is None or self.frequencia_percentual is None:
+            return self.situacao_preliminar
+        disciplinas = list(self.disciplinas.all()) if self.pk else []
+        abaixo = sum(1 for d in disciplinas if d.media_anual is not None and d.media_anual < 6)
+        sem_nota = any(d.media_anual is None for d in disciplinas)
+        etapa = (getattr(self.lote.turma, 'etapa', '') or '').upper()
+        if self.media_anual is None or self.frequencia_percentual is None or sem_nota:
             self.situacao_preliminar = 'SEM_DADOS'
+        elif self.frequencia_percentual < 75:
+            self.situacao_preliminar = 'PENDENCIA_FREQUENCIA'
+        elif etapa == 'EM' and 1 <= abaixo <= 4:
+            self.situacao_preliminar = 'DEPENDENCIA'
+        elif abaixo > 0:
+            self.situacao_preliminar = 'PENDENCIA_NOTA'
         else:
-            nota_baixa = self.media_anual < 6
-            freq_baixa = self.frequencia_percentual < 75
-            if nota_baixa and freq_baixa:
-                self.situacao_preliminar = 'PENDENCIA_AMBOS'
-            elif nota_baixa:
-                self.situacao_preliminar = 'PENDENCIA_NOTA'
-            elif freq_baixa:
-                self.situacao_preliminar = 'PENDENCIA_FREQUENCIA'
-            else:
-                self.situacao_preliminar = 'APROVACAO'
+            self.situacao_preliminar = 'APROVACAO'
         return self.situacao_preliminar
 
     def __str__(self):
@@ -123,6 +128,7 @@ class DecisaoConselhoFinal(models.Model):
         ('APROVADO','Aprovado'),
         ('APROVADO_CONSELHO','Aprovado pelo Conselho'),
         ('RETIDO_NOTA','Retido por aproveitamento'),
+        ('DEPENDENCIA','Dependência (até quatro disciplinas)'),
         ('RETIDO_FREQUENCIA','Retido por frequência'),
         ('RETIDO_AMBOS','Retido por aproveitamento e frequência'),
         ('TRANSFERIDO','Transferido'),
