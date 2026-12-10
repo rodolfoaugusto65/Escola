@@ -20,5 +20,18 @@
     {% endfor %}
     </tbody></table></div>
   {% else %}<div class="alert alert-info">Não há planejamento de aulas deste professor para o ano selecionado.</div>{% endif %}
-  <div class="alert alert-light border small mb-0">A prévia é apenas um resumo. Para registrar feedback, validar ou devolver bimestres, abra o relatório completo.</div>
+  <section class="border rounded-3 p-3 mt-3">
+    <h4 class="h6 fw-bold">Registrar anotação da coordenação</h4>
+    <form method="post" action="{% url 'monitoramento_diario:professor_detalhe' professor.pk %}?ano={{ ano_consulta }}" class="js-nota-professor-form">
+      {% csrf_token %}
+      <input type="hidden" name="titulo" value="Orientação da coordenação">
+      <textarea name="mensagem" class="form-control mb-2" rows="3" required placeholder="Registre uma orientação, observação ou providência..."></textarea>
+      <div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="enviar_email" value="1" id="email-prof-preview"><label class="form-check-label small" for="email-prof-preview">Enviar também por e-mail, se houver endereço cadastrado</label></div>
+      <button class="btn btn-primary btn-sm">Salvar anotação</button>
+    </form>
+    <div class="mt-3"><strong class="small">Anotações registradas</strong>
+      {% for nota in notas %}<div class="border-top pt-2 mt-2"><div class="small fw-semibold">{{ nota.titulo }} · {{ nota.criada_em|date:'d/m/Y H:i' }}</div><div class="small">{{ nota.mensagem|linebreaksbr }}</div>{% if nota.email_enviado %}<span class="badge text-bg-success">E-mail enviado</span>{% endif %}</div>{% empty %}<div class="small text-muted mt-2">Nenhuma anotação registrada.</div>{% endfor %}
+    </div>
+  </section>
+  <div class="alert alert-light border small mt-3 mb-0">Para aprovar ou devolver os lançamentos por bimestre, abra o relatório completo.</div>
 </div>

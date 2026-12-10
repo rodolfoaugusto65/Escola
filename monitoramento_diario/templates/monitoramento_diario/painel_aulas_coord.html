@@ -38,12 +38,13 @@
   </div>
   <div class="row g-3">
    {% for b in resumo_bimestres %}
-   <div class="col-12 col-md-6 col-xl-3"><div class="border rounded-3 p-3 h-100">
+   <div class="col-12 col-md-6 col-xl-3"><a href="{% url 'monitoramento_diario:detalhe_bimestre_geral' b.numero %}?ano={{ ano }}" class="d-block text-reset text-decoration-none border rounded-3 p-3 h-100">
     <div class="d-flex justify-content-between"><strong>{{ b.numero }}º bimestre</strong><strong>{{ b.percentual }}%</strong></div>
     <div class="progress my-2"><div class="progress-bar {% if b.percentual >= 85 %}bg-success{% elif b.percentual >= 70 %}bg-info{% elif b.percentual >= 40 %}bg-warning{% else %}bg-danger{% endif %}" style="width:{{ b.percentual|unlocalize }}%"></div></div>
     <div class="small text-muted">{{ b.lancadas }} / {{ b.previstas }} aulas lançadas</div>
     <div class="d-flex flex-wrap gap-2 mt-2 small"><span class="text-success">{{ b.confirmadas }} confirmadas</span><span class="text-primary">{{ b.enviados }} aguardando</span><span class="text-warning">{{ b.ajustes }} devolvidos</span></div>
-   </div></div>
+    <div class="small text-primary fw-semibold mt-2">Abrir detalhes do bimestre →</div>
+   </a></div>
    {% endfor %}
   </div>
  </section>
@@ -144,10 +145,16 @@ function inicializarConferenciaGerEdu(){
        const teacher=card?.closest('.professor-conferencia'); if(teacher){const set=(sel,val)=>{const el=teacher.querySelector(sel);if(el)el.textContent=val;};set('.js-summary-lancadas',result.total_lancado_prof);set('.js-summary-confirmadas',result.total_confirmado_prof);set('.js-summary-percentual',result.percentual_prof+'%');set('.js-summary-percentual-confirmado',result.percentual_confirmado_prof+'%');}
      }catch(error){alert(error.message);buttons.forEach(b=>b.disabled=false);}
    }
-   if(form.closest('#modalFichaProfessorBody') && form.method.toLowerCase()==='post' && !form.matches('.js-conferencia-form')){
-     event.preventDefault(); const data=new FormData(form);
-     try{const response=await fetch(form.action||location.href,{method:'POST',body:data,headers:{'X-Requested-With':'XMLHttpRequest','X-CSRFToken':csrfToken(form)}});if(!response.ok)throw new Error('Falha ao salvar a orientação.');const html=await response.text();const parsed=new DOMParser().parseFromString(html,'text/html');const content=parsed.querySelector('.monitor-prof');if(!content)throw new Error('Resposta de atualização inválida.');fichaBody.innerHTML=content.outerHTML;}
-     catch(error){alert(error.message);}
+   if(form.matches('.js-nota-professor-form')){
+     event.preventDefault(); const button=form.querySelector('button[type=submit],button:not([type])'); if(button)button.disabled=true;
+     const data=new FormData(form);
+     try{
+       const response=await fetch(form.action,{method:'POST',body:data,headers:{'X-Requested-With':'XMLHttpRequest','X-CSRFToken':csrfToken(form)}});
+       if(!response.ok)throw new Error('Falha ao salvar a anotação. Código '+response.status+'.');
+       const html=await response.text();const parsed=new DOMParser().parseFromString(html,'text/html');
+       const content=parsed.querySelector('.professor-ficha-preview');if(!content)throw new Error('A anotação foi enviada, mas a resposta da prévia não pôde ser atualizada.');
+       fichaBody.innerHTML=content.outerHTML;
+     }catch(error){alert(error.message);if(button)button.disabled=false;}
    }
  });
  // Cascata de filtros: ao escolher série, restringe turmas; ao escolher turma, sugere docente(s).

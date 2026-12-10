@@ -1,0 +1,17 @@
+GEREDU R60.48 — FICHA DO PROFESSOR, PANORAMA DA TURMA E DETALHES POR BIMESTRE
+
+Principais mudanças:
+1. Ajustado o carregamento AJAX do panorama da turma. O fragmento usa explicitamente o filtro l10n, evitando erro de template ao renderizar unlocalize fora da página completa.
+2. A prévia do professor agora permite registrar anotação da coordenação e consultar as anotações já registradas. O envio AJAX retorna a prévia atualizada, sem exigir recarregamento.
+3. A prévia mantém acesso ao relatório completo em nova aba.
+4. A tela completa da turma ganhou atalhos para análise individual dos quatro bimestres.
+5. Os cartões do dashboard por bimestre agora são clicáveis e abrem uma tela detalhada com turma, disciplina, professor, aulas previstas/lançadas, percentual, status e ações de aprovar/devolver quando enviado.
+6. Criadas rotas específicas para detalhes gerais de um bimestre e detalhes de um bimestre dentro de uma turma.
+
+Sem migrations e sem alteração destrutiva de dados.
+
+VALIDAÇÃO:
+- views.py e urls.py passaram por compilação Python.
+- JavaScript do painel passou por verificação sintática.
+- ZIPs conferidos quanto à integridade.
+- Não foi possível executar o Django, renderizar templates com o motor real, consultar PostgreSQL ou validar no Railway neste ambiente (Django não está instalado aqui).

@@ -1,3 +1,4 @@
+{% load l10n %}
 <div class="turma-conferencia-detalhe">
  <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
   <div><div class="small text-primary fw-bold">PANORAMA DA TURMA · {{ ano }}</div><h2 class="h4 fw-bold mb-1">{{ turma }}</h2><div class="text-muted small">Etapa: {{ turma.get_etapa_display }} · Série: {{ turma.ano_escolar }} · Turno: {{ turma.get_turno_display }}</div></div>

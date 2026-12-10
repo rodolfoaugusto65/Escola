@@ -1,0 +1,27 @@
+APLICAÇÃO GEREDU R60.48
+
+1. Faça backup do banco PostgreSQL e do projeto.
+2. Aplique primeiro em homologação.
+3. Publique os arquivos mantendo settings, variáveis de ambiente, arquivos enviados e banco de dados.
+4. Não execute migrations: esta versão não altera modelos.
+5. Limpe o cache do navegador e valide:
+
+TESTE 1 — TURMA
+- Na conferência, clique em uma turma.
+- Deve abrir o panorama com resumo e disciplinas.
+- Abra a tela completa e clique em cada bimestre para ver o detalhamento.
+
+TESTE 2 — PROFESSOR
+- Clique no professor.
+- Deve abrir a prévia.
+- Registre uma anotação e salve.
+- A anotação deve aparecer na própria prévia.
+- Clique em “Abrir relatório completo” e confira as opções de aprovação/devolução.
+
+TESTE 3 — DASHBOARD
+- Clique em cada cartão do dashboard de fechamento.
+- A tela deve listar os planejamentos do bimestre, com turma, disciplina, professor, valores e status.
+- Nos registros enviados, teste Aprovar e Devolver com observação.
+
+OBSERVAÇÃO IMPORTANTE:
+A correção do filtro l10n trata uma causa provável de erro no fragmento de turma. Como não houve acesso ao PostgreSQL/Railway, o funcionamento em produção ainda precisa ser confirmado. Se persistir erro 500, envie o traceback completo do Railway correspondente ao clique.

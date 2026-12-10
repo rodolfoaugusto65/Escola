@@ -1,0 +1,27 @@
+{% extends 'core/base.html' %}
+{% load l10n %}
+{% block title %}{{ bimestre }}º bimestre | GerEdu{% endblock %}
+{% block content %}
+<div class="container-fluid py-4">
+ <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+  <div><div class="small text-primary fw-bold">GEREDU · FECHAMENTO DOS DIÁRIOS</div><h1 class="h3 fw-bold mb-1">{{ bimestre }}º bimestre · {{ ano }}</h1><p class="text-muted mb-0">Detalhamento dos lançamentos por turma, disciplina e professor.</p></div>
+  <a class="btn btn-outline-secondary" href="{% url 'monitoramento_diario:painel_aulas_coord' %}?ano={{ ano }}">Voltar ao dashboard</a>
+ </div>
+ <div class="row g-3 mb-3">
+  <div class="col-6 col-xl-3"><div class="border rounded-3 p-3 h-100"><small class="text-muted">Aulas previstas</small><div class="fs-3 fw-bold">{{ totais.previstas }}</div></div></div>
+  <div class="col-6 col-xl-3"><div class="border rounded-3 p-3 h-100"><small class="text-muted">Aulas lançadas</small><div class="fs-3 fw-bold">{{ totais.lancadas }}</div><small>{{ totais.percentual }}% do previsto</small></div></div>
+  <div class="col-6 col-xl-3"><div class="border rounded-3 p-3 h-100"><small class="text-muted">Aulas confirmadas</small><div class="fs-3 fw-bold text-success">{{ totais.confirmadas }}</div><small>{{ totais.aprovados }} bimestres aprovados</small></div></div>
+  <div class="col-6 col-xl-3"><div class="border rounded-3 p-3 h-100"><small class="text-muted">Pendências</small><div class="fs-3 fw-bold text-warning">{{ totais.sem_envio|add:totais.enviados|add:totais.ajustes }}</div><small>{{ totais.enviados }} aguardando · {{ totais.ajustes }} devolvidos</small></div></div>
+ </div>
+ <div class="table-responsive bg-white border rounded-3"><table class="table table-hover align-middle mb-0">
+  <thead class="table-light"><tr><th>Turma</th><th>Disciplina</th><th>Professor</th><th>Aulas/semana</th><th>Previstas</th><th>Lançadas</th><th>Percentual</th><th>Status</th><th>Conferência</th></tr></thead>
+  <tbody>{% for item in itens %}
+   <tr><td>{{ item.plano.turma }}</td><td class="fw-semibold">{{ item.plano.componente }}</td><td>{{ item.plano.professor.nome }}</td><td>{{ item.plano.aulas_semanais }}</td><td>{{ item.previstas }}</td><td>{{ item.lancadas }}</td><td>{{ item.percentual }}%</td><td>
+    <span class="badge {% if item.status == 'APROVADO' %}text-bg-success{% elif item.status == 'ENVIADO' %}text-bg-primary{% elif item.status == 'AJUSTE' %}text-bg-warning{% else %}text-bg-secondary{% endif %}">{{ item.status_label }}</span>
+   </td><td>{% if item.registro and item.status == 'ENVIADO' %}
+    <form method="post" action="{% url 'monitoramento_diario:conferir_aulas_bimestre' item.registro.pk %}" class="d-flex flex-wrap gap-1">{% csrf_token %}<input name="observacao" class="form-control form-control-sm" style="max-width:220px" placeholder="Observação da coordenação"><button name="acao" value="aprovar" class="btn btn-sm btn-success">Aprovar</button><button name="acao" value="devolver" class="btn btn-sm btn-outline-warning">Devolver</button></form>
+   {% elif item.status == 'APROVADO' %}<span class="small text-success">Conferido</span>{% elif item.status == 'AJUSTE' %}<span class="small text-warning">Aguardando correção</span>{% else %}<span class="small text-muted">Aguardando envio</span>{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="9" class="text-center text-muted py-4">Não há planejamentos para este bimestre no ano selecionado.</td></tr>{% endfor %}</tbody>
+ </table></div>
+</div>
+{% endblock %}

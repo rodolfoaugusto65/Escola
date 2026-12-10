@@ -706,7 +706,24 @@ def professor_detalhe(request, pk):
                     messages.warning(request,'Nota registrada no painel do professor, mas o envio de e-mail falhou. Verifique SMTP.')
             else: messages.success(request,'Nota/orientação enviada ao painel do professor.')
             if request.headers.get('x-requested-with') == 'XMLHttpRequest':
-                return redirect(f'{request.path}?ano={request.GET.get("ano") or timezone.localdate().year}')
+                ano_ajax = request.GET.get('ano') or timezone.localdate().year
+                planos_ajax = PlanejamentoAulasProfessor.objects.filter(professor=professor, ano=ano_ajax).select_related('professor').prefetch_related('bimestres').order_by('turma','componente')
+                detalhado_ajax = []
+                for plano_ajax in planos_ajax:
+                    regs_ajax = {r.bimestre: r for r in plano_ajax.bimestres.all()}
+                    blocos_ajax = []
+                    for numero_ajax in range(1, 5):
+                        reg_ajax = regs_ajax.get(numero_ajax)
+                        blocos_ajax.append({'numero': numero_ajax, 'status': reg_ajax.get_status_conferencia_display() if reg_ajax else 'Não iniciado'})
+                    detalhado_ajax.append({'plano': plano_ajax, 'previstas_ano': plano_ajax.aulas_previstas_ano, 'lancadas_ano': plano_ajax.aulas_lancadas_ano, 'percentual_ano': plano_ajax.percentual_ano, 'bimestres': blocos_ajax})
+                contexto_ajax = {
+                    'professor': professor, 'ano_consulta': ano_ajax, 'planejamento_detalhado': detalhado_ajax,
+                    'total_previstas_prof': sum(x['previstas_ano'] for x in detalhado_ajax),
+                    'total_lancadas_prof': sum(x['lancadas_ano'] for x in detalhado_ajax),
+                    'score': score_consistencia(RegistroAtribuicaoMonitoramento.objects.filter(importacao=ImportacaoMonitoramento.objects.filter(atual=True).first(), professor=professor)),
+                    'notas': NotaProfessor.objects.filter(professor=professor).select_related('enviada_por'),
+                }
+                return render(request, 'monitoramento_diario/partials/professor_ficha_preview.html', contexto_ajax)
             return redirect('monitoramento_diario:professor_detalhe',pk=professor.pk)
         messages.error(request,'Digite a mensagem da orientação.')
     batch=ImportacaoMonitoramento.objects.filter(atual=True).first()
@@ -2273,6 +2290,87 @@ def painel_aulas_coord(request):
         'total_bimestres_aguardando': total_bimestres_aguardando,
         'total_bimestres_ajuste': total_bimestres_ajuste,
         'resumo_bimestres': resumo_bimestres,
+    })
+
+
+@login_required
+def detalhe_bimestre_geral(request, numero):
+    if not coordenacao(request.user):
+        return HttpResponseForbidden('Acesso restrito à coordenação.')
+    try:
+        bimestre = int(numero)
+        ano = int(request.GET.get('ano') or timezone.localdate().year)
+    except (TypeError, ValueError):
+        return HttpResponseForbidden('Parâmetros inválidos.')
+    if bimestre not in (1, 2, 3, 4):
+        return HttpResponseForbidden('Bimestre inválido.')
+    planos = PlanejamentoAulasProfessor.objects.filter(ano=ano).select_related('professor').prefetch_related('bimestres').order_by('turma','componente','professor__nome')
+    itens = []
+    totais = {'previstas': 0, 'lancadas': 0, 'confirmadas': 0, 'enviados': 0, 'ajustes': 0, 'aprovados': 0, 'sem_envio': 0}
+    for plano in planos:
+        registro = next((r for r in plano.bimestres.all() if r.bimestre == bimestre), None)
+        previsto = plano.aulas_previstas_bimestre
+        lancado = int(registro.aulas_lancadas or 0) if registro else 0
+        status = registro.status_conferencia if registro else 'NAO_INICIADO'
+        status_label = registro.get_status_conferencia_display() if registro else 'Não iniciado'
+        itens.append({'plano': plano, 'registro': registro, 'previstas': previsto, 'lancadas': lancado,
+                      'percentual': round(lancado * 100 / previsto, 1) if previsto else 0,
+                      'status': status, 'status_label': status_label})
+        totais['previstas'] += previsto
+        totais['lancadas'] += lancado
+        if status == 'APROVADO':
+            totais['confirmadas'] += lancado; totais['aprovados'] += 1
+        elif status == 'ENVIADO': totais['enviados'] += 1
+        elif status == 'AJUSTE': totais['ajustes'] += 1
+        else: totais['sem_envio'] += 1
+    totais['percentual'] = round(totais['lancadas'] * 100 / totais['previstas'], 1) if totais['previstas'] else 0
+    return render(request, 'monitoramento_diario/detalhe_bimestre_geral.html', {
+        'ano': ano, 'bimestre': bimestre, 'itens': itens, 'totais': totais,
+    })
+
+
+@login_required
+def detalhe_bimestre_turma(request, turma_id, numero):
+    if not coordenacao(request.user):
+        return HttpResponseForbidden('Acesso restrito à coordenação.')
+    from turmas.models import Turma
+    turma = get_object_or_404(Turma, pk=turma_id)
+    try:
+        bimestre = int(numero)
+    except (TypeError, ValueError):
+        return HttpResponseForbidden('Bimestre inválido.')
+    if bimestre not in (1, 2, 3, 4):
+        return HttpResponseForbidden('Bimestre inválido.')
+    try:
+        ano = int(request.GET.get('ano') or turma.ano_letivo)
+    except (TypeError, ValueError):
+        ano = turma.ano_letivo
+    planos = list(PlanejamentoAulasProfessor.objects.filter(
+        ano=ano, turma=str(turma)
+    ).select_related('professor').prefetch_related('bimestres').order_by('componente','professor__nome'))
+    itens = []
+    totais = {'previstas': 0, 'lancadas': 0, 'confirmadas': 0, 'enviados': 0, 'ajustes': 0, 'aprovados': 0, 'sem_envio': 0}
+    for plano in planos:
+        registro = next((r for r in plano.bimestres.all() if r.bimestre == bimestre), None)
+        previsto = plano.aulas_previstas_bimestre
+        lancado = int(registro.aulas_lancadas or 0) if registro else 0
+        status = registro.status_conferencia if registro else 'NAO_INICIADO'
+        itens.append({
+            'plano': plano, 'registro': registro, 'previstas': previsto, 'lancadas': lancado,
+            'percentual': round(lancado * 100 / previsto, 1) if previsto else 0,
+            'status': status, 'status_label': registro.get_status_conferencia_display() if registro else 'Não iniciado',
+        })
+        totais['previstas'] += previsto
+        totais['lancadas'] += lancado
+        if status == 'APROVADO':
+            totais['confirmadas'] += lancado
+            totais['aprovados'] += 1
+        elif status == 'ENVIADO': totais['enviados'] += 1
+        elif status == 'AJUSTE': totais['ajustes'] += 1
+        else: totais['sem_envio'] += 1
+    totais['percentual'] = round(totais['lancadas'] * 100 / totais['previstas'], 1) if totais['previstas'] else 0
+    return render(request, 'monitoramento_diario/detalhe_bimestre_turma.html', {
+        'turma': turma, 'ano': ano, 'bimestre': bimestre, 'itens': itens, 'totais': totais,
     })
 
 
