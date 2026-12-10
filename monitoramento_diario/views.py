@@ -2117,6 +2117,7 @@ def painel_aulas_coord(request):
     if planos_alterados:
         PlanejamentoAulasProfessor.objects.bulk_update(planos_alterados, ['aulas_semanais', 'atualizado_em'], batch_size=500)
     chaves_ativas = {(a.professor_id, str(a.turma), a.componente) for a in atribuicoes_lista}
+    turma_ids_por_nome = {str(a.turma): a.turma_id for a in atribuicoes_lista}
     planos = list(PlanejamentoAulasProfessor.objects.filter(ano=ano)
         .select_related('professor').prefetch_related('bimestres')
         .order_by('professor__nome', 'turma', 'componente'))
@@ -2164,7 +2165,7 @@ def painel_aulas_coord(request):
         g['em_ajuste'] += sum(r.status_conferencia == 'AJUSTE' for r in registros.values())
         g['aguardando'] += sum(r.status_conferencia == 'ENVIADO' for r in registros.values())
         g['aprovadas'] += sum(r.status_conferencia == 'APROVADO' for r in registros.values())
-        t = turmas.setdefault(str(plano.turma), {'previstas': 0, 'lancadas': 0, 'confirmadas': 0})
+        t = turmas.setdefault(str(plano.turma), {'id': turma_ids_por_nome.get(str(plano.turma)), 'previstas': 0, 'lancadas': 0, 'confirmadas': 0})
         t['previstas'] += previstas; t['lancadas'] += lancadas; t['confirmadas'] += confirmadas
         total_prev += previstas; total_lanc += lancadas; total_confirmadas += confirmadas
         total_enviados += sum(r.status_conferencia == 'ENVIADO' for r in registros.values())
@@ -2214,6 +2215,7 @@ def painel_aulas_coord(request):
     # Filtros operacionais da conferência: preservam os totais gerais do dashboard.
     filtro_professor = (request.GET.get('professor') or '').strip()
     filtro_turma = (request.GET.get('turma') or '').strip()
+    filtro_serie = (request.GET.get('serie') or '').strip()
     filtro_status = (request.GET.get('situacao') or '').strip().upper()
     try: percentual_minimo = float((request.GET.get('percentual_min') or '').replace(',', '.'))
     except (TypeError, ValueError): percentual_minimo = None
@@ -2224,6 +2226,9 @@ def painel_aulas_coord(request):
     if filtro_turma:
         termo_turma = filtro_turma.casefold()
         professores_visiveis = [g for g in professores_visiveis if any(termo_turma in x['plano'].turma.casefold() for x in g['itens'])]
+    if filtro_serie:
+        termo_serie = filtro_serie.casefold()
+        professores_visiveis = [g for g in professores_visiveis if any(termo_serie in x['plano'].turma.casefold() for x in g['itens'])]
     if filtro_status in {'AJUSTE','SEM_ENVIO','AGUARDANDO','REGULAR'}:
         professores_visiveis = [g for g in professores_visiveis if g['situacao'] == filtro_status]
     if percentual_minimo is not None:
@@ -2231,7 +2236,8 @@ def painel_aulas_coord(request):
     turmas_visiveis = [t for t in turmas_resumo if not filtro_turma or filtro_turma.casefold() in t['nome'].casefold()]
     return render(request, 'monitoramento_diario/painel_aulas_coord.html', {
         'professores': professores_visiveis, 'turmas_resumo': turmas_visiveis, 'ano': ano,
-        'filtro_professor': filtro_professor, 'filtro_turma': filtro_turma,
+        'filtro_professor': filtro_professor, 'filtro_turma': filtro_turma, 'filtro_serie': filtro_serie,
+        'turmas_catalogo': list(__import__('turmas.models', fromlist=['Turma']).Turma.objects.filter(ano_letivo=ano).order_by('ano_escolar','nome','turno')),
         'filtro_status': filtro_status, 'percentual_minimo': request.GET.get('percentual_min', ''),
         'total_previstas': total_prev, 'total_lancadas': total_lanc,
         'total_confirmadas': total_confirmadas, 'percentual_geral': percentual,
@@ -2243,6 +2249,52 @@ def painel_aulas_coord(request):
         'total_bimestres_aguardando': total_bimestres_aguardando,
         'total_bimestres_ajuste': total_bimestres_ajuste,
     })
+
+
+@login_required
+def turma_conferencia_detalhe(request, turma_id):
+    """Panorama de conferência da turma: componentes, docentes e status por bimestre."""
+    if not coordenacao(request.user):
+        return HttpResponseForbidden('Acesso restrito à coordenação.')
+    from turmas.models import Turma
+    turma = get_object_or_404(Turma, pk=turma_id)
+    ano = int(request.GET.get('ano') or turma.ano_letivo)
+    atribuicoes = (AtribuicaoDisciplinaTurma.objects.filter(
+        turma=turma, ativa=True
+    ).select_related('professor', 'turma').order_by('componente', 'professor__nome'))
+    planos = list(PlanejamentoAulasProfessor.objects.filter(
+        ano=ano, turma=str(turma)
+    ).select_related('professor').prefetch_related('bimestres'))
+    por_chave = {(pl.professor_id, pl.componente): pl for pl in planos}
+    componentes = []
+    totais = {'previstas': 0, 'lancadas': 0, 'confirmadas': 0, 'enviados': 0, 'ajustes': 0}
+    for atribuicao in atribuicoes:
+        plano = por_chave.get((atribuicao.professor_id, atribuicao.componente))
+        registros = {r.bimestre: r for r in plano.bimestres.all()} if plano else {}
+        previsto_ano = plano.aulas_previstas_ano if plano else atribuicao.aulas_ano
+        lancadas = sum(r.aulas_lancadas for r in registros.values())
+        confirmadas = sum(r.aulas_lancadas for r in registros.values() if r.status_conferencia == 'APROVADO')
+        bimestres = []
+        for numero in range(1, 5):
+            reg = registros.get(numero)
+            status = reg.get_status_conferencia_display() if reg else 'Aguardando lançamento'
+            bimestres.append({'numero': numero, 'registro': reg, 'lancadas': reg.aulas_lancadas if reg else 0,
+                              'previstas': plano.aulas_previstas_bimestre if plano else atribuicao.aulas_bimestre,
+                              'status': status})
+        percentual = round(lancadas * 100 / previsto_ano, 1) if previsto_ano else 0
+        componentes.append({'atribuicao': atribuicao, 'plano': plano, 'bimestres': bimestres,
+                            'previstas': previsto_ano, 'lancadas': lancadas, 'confirmadas': confirmadas,
+                            'percentual': percentual})
+        totais['previstas'] += previsto_ano
+        totais['lancadas'] += lancadas
+        totais['confirmadas'] += confirmadas
+        totais['enviados'] += sum(r.status_conferencia == 'ENVIADO' for r in registros.values())
+        totais['ajustes'] += sum(r.status_conferencia == 'AJUSTE' for r in registros.values())
+    totais['percentual'] = round(totais['lancadas'] * 100 / totais['previstas'], 1) if totais['previstas'] else 0
+    totais['percentual_confirmado'] = round(totais['confirmadas'] * 100 / totais['previstas'], 1) if totais['previstas'] else 0
+    context = {'turma': turma, 'ano': ano, 'componentes': componentes, 'totais': totais}
+    template = 'monitoramento_diario/partials/turma_conferencia_detalhe.html' if request.headers.get('x-requested-with') == 'XMLHttpRequest' else 'monitoramento_diario/turma_conferencia_detalhe.html'
+    return render(request, template, context)
 
 
 @login_required

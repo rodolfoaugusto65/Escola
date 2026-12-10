@@ -1,0 +1,27 @@
+APLICAÇÃO GEREDU R60.46
+
+Esta versão parte da R60.45 e corrige os cliques da ficha do professor, adiciona o panorama de turma e amplia os filtros.
+
+ARQUIVOS ALTERADOS:
+- monitoramento_diario/views.py
+- monitoramento_diario/urls.py
+- monitoramento_diario/templates/monitoramento_diario/painel_aulas_coord.html
+- monitoramento_diario/templates/monitoramento_diario/turma_conferencia_detalhe.html (novo)
+- monitoramento_diario/templates/monitoramento_diario/partials/turma_conferencia_detalhe.html (novo)
+- NOTAS_VERSAO_R60.46.txt
+
+PROCEDIMENTO:
+1. Faça uma cópia de segurança do código atual e mantenha a R60.45 disponível para retorno.
+2. Substitua os arquivos listados pelos arquivos da R60.46, preservando os demais arquivos do projeto.
+3. Não é necessário executar makemigrations ou migrate: esta versão não altera modelos.
+4. Faça o deploy no Railway.
+5. Teste com perfil de coordenação:
+   a) clique no nome do professor;
+   b) clique em “Abrir ficha do professor”;
+   c) registre uma orientação na ficha;
+   d) clique em um cartão de turma em “Cumprimento das aulas por turma”;
+   e) confira professores, disciplinas e os quatro status bimestrais;
+   f) selecione série e turma nos filtros e confirme o resultado.
+
+OBSERVAÇÃO:
+A validação integrada com PostgreSQL e Railway não foi possível neste ambiente. Não publique diretamente em produção sem homologar esses passos.

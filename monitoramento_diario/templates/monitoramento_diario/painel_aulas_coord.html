@@ -35,19 +35,19 @@
   <h2 class="h5 fw-bold mb-3">Cumprimento das aulas por turma</h2>
   <div class="row g-2">
    {% for turma in turmas_resumo %}
-   <div class="col-sm-6 col-xl-3"><div class="border rounded-3 p-3 h-100">
+   <div class="col-sm-6 col-xl-3"><button type="button" class="border rounded-3 p-3 h-100 w-100 text-start bg-white js-abrir-turma" data-url="{% url 'monitoramento_diario:turma_conferencia_detalhe' 0 %}" data-turma-id="{{ turma.id|default:'' }}" data-turma-nome="{{ turma.nome|escape }}">
     <div class="fw-bold">{{ turma.nome }}</div>
     <div class="d-flex justify-content-between small mt-2"><span>Lançado</span><strong>{{ turma.percentual }}%</strong></div>
     <div class="progress mt-1"><div class="progress-bar {{ turma.barra_classe }}" style="width:{{ turma.barra_largura|unlocalize }}%"></div></div>
     <div class="small text-muted mt-2">{{ turma.lancadas }} / {{ turma.previstas }} aulas · {{ turma.percentual_confirmado }}% confirmadas</div>
     {% if turma.percentual < 85 %}<span class="badge text-bg-warning mt-2">Atenção: abaixo de 85%</span>{% endif %}
-   </div></div>
+   </button></div>
    {% empty %}<div class="text-muted">Sem dados de turmas para o ano selecionado.</div>{% endfor %}
   </div>
   <small class="text-muted d-block mt-2">Indicador de cumprimento da carga prevista (aulas lançadas ÷ aulas previstas), não representa desempenho ou frequência dos estudantes.</small>
  </section>
  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3"><div><h2 class="h5 fw-bold mb-1">Situação por professor</h2><p class="small text-secondary mb-0">Filtre por professor, turma, situação e percentual de aulas lançadas.</p></div></div>
- <form method="get" class="monitor-stat mb-3"><input type="hidden" name="ano" value="{{ ano }}"><div class="row g-2 align-items-end"><div class="col-md-3"><label class="form-label small fw-semibold">Professor</label><input name="professor" value="{{ filtro_professor }}" class="form-control" placeholder="Nome do professor"></div><div class="col-md-3"><label class="form-label small fw-semibold">Turma</label><input name="turma" value="{{ filtro_turma }}" class="form-control" placeholder="Ex.: 8º A"></div><div class="col-md-2"><label class="form-label small fw-semibold">Situação</label><select name="situacao" class="form-select"><option value="">Todas</option><option value="SEM_ENVIO" {% if filtro_status == 'SEM_ENVIO' %}selected{% endif %}>Sem envio</option><option value="AGUARDANDO" {% if filtro_status == 'AGUARDANDO' %}selected{% endif %}>Aguardando</option><option value="AJUSTE" {% if filtro_status == 'AJUSTE' %}selected{% endif %}>Com ajustes</option><option value="REGULAR" {% if filtro_status == 'REGULAR' %}selected{% endif %}>Em dia</option></select></div><div class="col-md-2"><label class="form-label small fw-semibold">Percentual mínimo</label><input name="percentual_min" value="{{ percentual_minimo }}" class="form-control" type="number" min="0" max="100" step="0.1" placeholder="0 a 100"></div><div class="col-md-2 d-flex gap-2"><button class="btn btn-primary flex-grow-1">Filtrar</button><a class="btn btn-outline-secondary" href="?ano={{ ano }}">Limpar</a></div></div></form>
+ <form method="get" class="monitor-stat mb-3" id="filtros-diarios"><input type="hidden" name="ano" value="{{ ano }}"><div class="row g-2 align-items-end"><div class="col-md-2"><label class="form-label small fw-semibold">Série / etapa</label><select name="serie" id="filtro-serie" class="form-select"><option value="">Todas</option>{% for turma_opt in turmas_catalogo %}<option value="{{ turma_opt.ano_escolar }}" {% if filtro_serie == turma_opt.ano_escolar %}selected{% endif %}>{{ turma_opt.ano_escolar }}</option>{% endfor %}</select></div><div class="col-md-2"><label class="form-label small fw-semibold">Turma</label><select name="turma" id="filtro-turma" class="form-select"><option value="">Todas</option>{% for turma_opt in turmas_catalogo %}<option value="{{ turma_opt }}" {% if filtro_turma == turma_opt|stringformat:'s' %}selected{% endif %}>{{ turma_opt }}</option>{% endfor %}</select></div><div class="col-md-3"><label class="form-label small fw-semibold">Professor</label><input name="professor" id="filtro-professor" list="lista-professores-filtro" value="{{ filtro_professor }}" class="form-control" placeholder="Selecione série e turma"><datalist id="lista-professores-filtro">{% for grupo in professores %}<option value="{{ grupo.professor.nome }}">{% endfor %}</datalist></div><div class="col-md-2"><label class="form-label small fw-semibold">Situação</label><select name="situacao" class="form-select"><option value="">Todas</option><option value="SEM_ENVIO" {% if filtro_status == 'SEM_ENVIO' %}selected{% endif %}>Sem envio</option><option value="AGUARDANDO" {% if filtro_status == 'AGUARDANDO' %}selected{% endif %}>Aguardando</option><option value="AJUSTE" {% if filtro_status == 'AJUSTE' %}selected{% endif %}>Com ajustes</option><option value="REGULAR" {% if filtro_status == 'REGULAR' %}selected{% endif %}>Em dia</option></select></div><div class="col-md-2"><label class="form-label small fw-semibold">Percentual mínimo</label><input name="percentual_min" value="{{ percentual_minimo }}" class="form-control" type="number" min="0" max="100" step="0.1" placeholder="0 a 100"></div><div class="col-md-2 d-flex gap-2"><button class="btn btn-primary flex-grow-1">Filtrar</button><a class="btn btn-outline-secondary" href="?ano={{ ano }}">Limpar</a></div></div></form>
  <div class="d-grid gap-3" id="lista-professores-conferencia">
  {% for grupo in professores %}
   <article class="teacher-card professor-conferencia" data-professor-id="{{ grupo.professor.pk }}" data-nome="{{ grupo.professor.nome|lower }}">
@@ -81,33 +81,77 @@
  {% empty %}<div class="alert alert-info">Nenhuma atribuição com professor vinculado foi encontrada para {{ ano }}. Confira a tela de atribuições e o ano letivo selecionado.</div>{% endfor %}
  </div>
 </div>
+<div class="modal fade" id="modalTurmaConferencia" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-xl modal-dialog-scrollable"><div class="modal-content"><div class="modal-header"><h2 class="modal-title fs-5">Panorama da turma</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div><div class="modal-body" id="modalTurmaConferenciaBody"><div class="text-center text-muted py-5">Carregando turma...</div></div></div></div></div>
 <div class="modal fade teacher-ficha-modal" id="modalFichaProfessor" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-xl modal-dialog-scrollable"><div class="modal-content"><div class="modal-header"><h2 class="modal-title fs-5">Ficha do professor</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div><div class="modal-body" id="modalFichaProfessorBody"><div class="text-center text-muted py-5">Carregando ficha...</div></div></div></div></div>
 <script>
-(function(){
- const modalEl=document.getElementById('modalFichaProfessor');
- const modal=modalEl && window.bootstrap ? new bootstrap.Modal(modalEl) : null;
- const body=document.getElementById('modalFichaProfessorBody');
- function csrf(form){return form.querySelector('[name=csrfmiddlewaretoken]')?.value || '';}
- document.querySelectorAll('.js-abrir-ficha').forEach(btn=>btn.addEventListener('click',async()=>{
-   if(!modal||!body)return; body.innerHTML='<div class="text-center text-muted py-5">Carregando ficha do professor...</div>'; modal.show();
-   try{const r=await fetch(btn.dataset.url,{headers:{'X-Requested-With':'XMLHttpRequest'}});if(!r.ok)throw new Error('Não foi possível carregar a ficha.');const html=await r.text();const doc=new DOMParser().parseFromString(html,'text/html');const content=doc.querySelector('.monitor-prof');if(content){content.querySelectorAll('form').forEach(f=>{if(!f.getAttribute('action'))f.setAttribute('action',btn.dataset.url);});body.innerHTML=content.outerHTML;}else{body.innerHTML='<div class="alert alert-warning">A ficha não retornou conteúdo.</div>';}}
-   catch(e){body.innerHTML='<div class="alert alert-danger">'+e.message+'</div>';}
- }));
- document.addEventListener('submit',async ev=>{
-   const form=ev.target;
+function inicializarConferenciaGerEdu(){
+ const raiz=document.getElementById('lista-professores-conferencia');
+ if(raiz && raiz.dataset.r6046Init==='1') return;
+ if(raiz) raiz.dataset.r6046Init='1';
+ const fichaEl=document.getElementById('modalFichaProfessor');
+ const turmaEl=document.getElementById('modalTurmaConferencia');
+ const fichaBody=document.getElementById('modalFichaProfessorBody');
+ const turmaBody=document.getElementById('modalTurmaConferenciaBody');
+ const fichaModal=(fichaEl && window.bootstrap) ? bootstrap.Modal.getOrCreateInstance(fichaEl) : null;
+ const turmaModal=(turmaEl && window.bootstrap) ? bootstrap.Modal.getOrCreateInstance(turmaEl) : null;
+ const csrfToken=(form)=>form.querySelector('[name=csrfmiddlewaretoken]')?.value || document.querySelector('input[name=csrfmiddlewaretoken]')?.value || '';
+ async function loadHtml(url, target, selector, modal, loading){
+   if(!target || !modal){ alert('Não foi possível abrir a janela. Atualize a página e tente novamente.'); return; }
+   target.innerHTML='<div class="text-center text-muted py-5"><span class="spinner-border spinner-border-sm me-2" role="status"></span>'+loading+'</div>';
+   modal.show();
+   try{
+     const response=await fetch(url,{headers:{'X-Requested-With':'XMLHttpRequest','Accept':'text/html'}});
+     if(!response.ok) throw new Error('Falha ao carregar. Código '+response.status+'.');
+     const html=await response.text();
+     const parsed=new DOMParser().parseFromString(html,'text/html');
+     const fragment=parsed.querySelector(selector);
+     if(!fragment) throw new Error('O servidor não retornou o conteúdo esperado.');
+     target.innerHTML=fragment.outerHTML;
+   }catch(error){target.innerHTML='<div class="alert alert-danger">'+error.message+'</div>';}
+ }
+ document.addEventListener('click', function(event){
+   const ficha=event.target.closest('.js-abrir-ficha');
+   if(ficha){event.preventDefault();loadHtml(ficha.dataset.url,fichaBody,'.monitor-prof',fichaModal,'Carregando ficha do professor...');return;}
+   const turma=event.target.closest('.js-abrir-turma');
+   if(turma){event.preventDefault();const url=turma.dataset.url.replace('/0/','/'+turma.dataset.turmaId+'/')+'?ano='+encodeURIComponent(new URLSearchParams(location.search).get('ano')||'{{ ano }}');loadHtml(url,turmaBody,'.turma-conferencia-detalhe',turmaModal,'Carregando panorama da turma...');}
+ });
+ document.addEventListener('submit', async function(event){
+   const form=event.target;
    if(form.matches('.js-conferencia-form')){
-     ev.preventDefault();const card=form.closest('.bimestre-review')||form.closest('tr');const buttons=[...form.querySelectorAll('button')];const clicked=ev.submitter;const data=new FormData(form);if(clicked?.name)data.set(clicked.name,clicked.value);buttons.forEach(b=>b.disabled=true);
-     try{const r=await fetch(form.action,{method:'POST',body:data,headers:{'X-Requested-With':'XMLHttpRequest','X-CSRFToken':csrf(form)}});const result=await r.json();if(!r.ok||!result.ok)throw new Error(result.error||'Falha ao registrar conferência.');
-       const label=card?.querySelector('.js-status-label');if(label)label.textContent=result.status_label;
-       const feedback=card?.querySelector('.js-review-feedback');if(feedback)feedback.textContent=result.observacao?'Retorno da coordenação: '+result.observacao:(result.status==='APROVADO'?'Aprovado pela coordenação.':'Devolvido para ajuste.');
-       form.remove();if(card){card.dataset.status=result.status;card.classList.add('border-'+(result.status==='APROVADO'?'success':'warning'));}
-       const teacher=card.closest('.professor-conferencia')||document.querySelector('[data-professor-id="'+result.professor_id+'"]');if(teacher){teacher.dataset.atualizado='1';const put=(sel,val)=>{const el=teacher.querySelector(sel);if(el)el.textContent=val;};put('.js-summary-lancadas',result.total_lancado_prof);put('.js-summary-confirmadas',result.total_confirmado_prof);put('.js-summary-percentual',result.percentual_prof+'%');put('.js-summary-percentual-confirmado',result.percentual_confirmado_prof+'%');const bar=teacher.querySelector('.js-summary-percentual')?.nextElementSibling?.querySelector('.progress-bar');if(bar){bar.style.width=Math.max(0,Math.min(100,result.percentual_prof))+'%';bar.className='progress-bar '+(result.percentual_prof>=85?'bg-success':result.percentual_prof>=70?'bg-info':result.percentual_prof>=40?'bg-warning':'bg-danger');}}
-     }catch(e){alert(e.message);buttons.forEach(b=>b.disabled=false);}
+     event.preventDefault(); const card=form.closest('.bimestre-review'); const buttons=[...form.querySelectorAll('button')]; const submitter=event.submitter; const data=new FormData(form); if(submitter?.name)data.set(submitter.name,submitter.value); buttons.forEach(b=>b.disabled=true);
+     try{
+       const response=await fetch(form.action,{method:'POST',body:data,headers:{'X-Requested-With':'XMLHttpRequest','X-CSRFToken':csrfToken(form)}});
+       const result=await response.json(); if(!response.ok||!result.ok)throw new Error(result.error||'Não foi possível registrar a conferência.');
+       const status=card?.querySelector('.js-status-label'); if(status)status.textContent=result.status_label;
+       const feedback=card?.querySelector('.js-review-feedback'); if(feedback)feedback.textContent=result.observacao?'Retorno da coordenação: '+result.observacao:(result.status==='APROVADO'?'Aprovado pela coordenação.':'Devolvido para ajuste.');
+       form.remove(); if(card){card.dataset.status=result.status;card.classList.add(result.status==='APROVADO'?'border-success':'border-warning');}
+       const teacher=card?.closest('.professor-conferencia'); if(teacher){const set=(sel,val)=>{const el=teacher.querySelector(sel);if(el)el.textContent=val;};set('.js-summary-lancadas',result.total_lancado_prof);set('.js-summary-confirmadas',result.total_confirmado_prof);set('.js-summary-percentual',result.percentual_prof+'%');set('.js-summary-percentual-confirmado',result.percentual_confirmado_prof+'%');}
+     }catch(error){alert(error.message);buttons.forEach(b=>b.disabled=false);}
    }
    if(form.closest('#modalFichaProfessorBody') && form.method.toLowerCase()==='post' && !form.matches('.js-conferencia-form')){
-     ev.preventDefault();const data=new FormData(form);try{const r=await fetch(form.action||location.href,{method:'POST',body:data,headers:{'X-Requested-With':'XMLHttpRequest','X-CSRFToken':csrf(form)}});const html=await r.text();const doc=new DOMParser().parseFromString(html,'text/html');const content=doc.querySelector('.monitor-prof');if(content)body.innerHTML=content.outerHTML;else body.innerHTML=html;}catch(e){alert('Não foi possível salvar a orientação.');}
+     event.preventDefault(); const data=new FormData(form);
+     try{const response=await fetch(form.action||location.href,{method:'POST',body:data,headers:{'X-Requested-With':'XMLHttpRequest','X-CSRFToken':csrfToken(form)}});if(!response.ok)throw new Error('Falha ao salvar a orientação.');const html=await response.text();const parsed=new DOMParser().parseFromString(html,'text/html');const content=parsed.querySelector('.monitor-prof');if(!content)throw new Error('Resposta de atualização inválida.');fichaBody.innerHTML=content.outerHTML;}
+     catch(error){alert(error.message);}
    }
  });
-})();
+ // Cascata de filtros: ao escolher série, restringe turmas; ao escolher turma, sugere docente(s).
+ const serie=document.getElementById('filtro-serie'), turma=document.getElementById('filtro-turma'), professor=document.getElementById('filtro-professor');
+ if(serie && turma){serie.addEventListener('change',()=>{const value=serie.value;[...turma.options].forEach((opt,i)=>{if(i===0)return;const label=opt.textContent;const match=!value||label.toLowerCase().includes(value.toLowerCase());opt.hidden=!match;if(!match&&opt.selected)turma.value='';});});}
+ if(turma && professor){
+   const atualizarSugestoes=()=>{
+     const chosen=turma.value;
+     const matches=[...document.querySelectorAll('.professor-conferencia')].filter(card=>!chosen||card.textContent.includes(chosen));
+     const nomes=[...new Set(matches.map(card=>card.querySelector('.js-abrir-ficha')?.textContent?.trim()).filter(Boolean))];
+     const lista=document.getElementById('lista-professores-filtro');
+     if(lista){lista.innerHTML='';nomes.forEach(nome=>{const option=document.createElement('option');option.value=nome;lista.appendChild(option);});}
+     if(nomes.length===1)professor.value=nomes[0];
+     else if(!nomes.includes(professor.value))professor.value='';
+     professor.placeholder=nomes.length?'Selecione um dos professores da turma':'Selecione série e turma';
+   };
+   turma.addEventListener('change',atualizarSugestoes);
+   if(turma.value)atualizarSugestoes();
+ }
+}
+if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',inicializarConferenciaGerEdu,{once:true});}else{inicializarConferenciaGerEdu();}
 </script>
 {% endblock %}

@@ -1,0 +1,32 @@
+GEREDU R60.46 — CORREÇÕES DA CONFERÊNCIA E PANORAMA POR TURMA
+
+Base: R60.45.
+
+1. Ficha do professor
+- Corrigida a inicialização do modal: o código agora aguarda o Bootstrap quando a página é carregada normalmente e também funciona quando o conteúdo é inserido via HTMX.
+- Clique delegado nos botões de nome e “Abrir ficha do professor”, evitando perda de eventos após atualizações parciais.
+- Exibe estado de carregamento e mensagem de erro, em vez de falhar silenciosamente.
+- Mantém o conteúdo da ficha isolado no modal e preserva o formulário de orientações.
+
+2. Panorama por turma
+- Os cartões de “Cumprimento das aulas por turma” agora são clicáveis.
+- Abrem um panorama com turma, série, etapa, turno, disciplinas, professor responsável, aulas previstas, lançadas, confirmadas, percentual e situação dos quatro bimestres.
+- A abertura é feita em modal, sem sair da tela de conferência.
+- Adicionada rota de detalhe por turma, que também pode ser aberta diretamente.
+
+3. Filtros
+- Adicionados filtros de série e turma ao painel de situação por professor.
+- Mantidos filtros por professor, situação e percentual mínimo.
+- A seleção de turma pode sugerir automaticamente o professor quando houver apenas um resultado correspondente na lista visível.
+
+4. Compatibilidade e dados
+- Não há migrations.
+- Não há exclusão ou alteração de registros existentes.
+- A tela usa atribuições vigentes e registros de planejamento/conferência já existentes.
+
+Validação executada nesta preparação:
+- py_compile de views.py.
+- Verificação sintática do JavaScript quando Node.js estiver disponível.
+- Integridade dos arquivos ZIP.
+
+Não foi possível validar com banco PostgreSQL/Railway nem executar a suíte Django neste ambiente. Recomenda-se homologar a abertura de ficha, os formulários de orientação, a abertura do panorama de turma e os filtros antes da publicação.
