@@ -1,0 +1,1 @@
+Aplicar sobre R60.56 substituindo os arquivos do ZIP. Não há migração. A alteração corrige apenas o caractere literal \\n que aparecia na tela de upload do fechamento.

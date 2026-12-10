@@ -1,0 +1,9 @@
+GEREDU R60.57 — CORREÇÃO DE CARACTERE VISÍVEL
+
+Correção pontual na tela de importação de fichas do Fechamento do Ano Letivo:
+- Removido o texto literal "\\n" que aparecia entre o bloco de upload e o formulário.
+- Mantidos o seletor de múltiplas turmas por checkbox, busca, selecionar todas, limpar seleção e detecção automática.
+- Nenhuma alteração de backend ou banco de dados.
+- Não requer migração.
+
+Validação: arquivo HTML/template conferido; ausência da sequência literal '\\n' na região corrigida; ZIP íntegro.

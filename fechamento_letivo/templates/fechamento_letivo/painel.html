@@ -36,7 +36,8 @@
 .fech-turma-option span{overflow-wrap:anywhere}
 @media(max-width:600px){.fech-turma-picker{grid-template-columns:1fr}}
 </style>
-\n <div class="row g-4" id="importar-fichas">
+
+ <div class="row g-4" id="importar-fichas">
   <div class="col-12 col-xl-5"><div class="card border-0 shadow-sm h-100"><div class="card-body p-4"><div class="small text-primary fw-bold mb-1">ENTRADA DE DADOS</div><h2 class="h5 fw-bold">Importar fichas individuais</h2><p class="small text-muted">Envie um ou vários PDFs. Você pode selecionar turmas para restringir a busca ou deixar sem seleção para o GerEdu identificar automaticamente entre todas as turmas cadastradas no ano.</p>
    <form id="formImportarFechamento" method="post" action="{% url 'fechamento_letivo:importar' %}" enctype="multipart/form-data">{% csrf_token %}<label class="form-label">Ano letivo</label><input class="form-control mb-3" type="number" name="ano_letivo" value="{{ ano }}" required><div class="d-flex justify-content-between align-items-center gap-2 mb-2"><label class="form-label mb-0">Turmas relacionadas <span class="text-muted fw-normal">(opcional)</span></label><span class="small text-primary fw-semibold" id="contadorTurmas">Nenhuma selecionada · automático</span></div>
    <div class="d-flex flex-wrap gap-2 mb-2"><button type="button" class="btn btn-sm btn-outline-primary" id="selecionarTodasTurmas">Selecionar todas</button><button type="button" class="btn btn-sm btn-outline-secondary" id="limparTurmas">Limpar seleção</button></div>
