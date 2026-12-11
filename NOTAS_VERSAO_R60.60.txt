@@ -1,0 +1,17 @@
+GEREDU R60.60 — RECIBO PREMIUM COM QR CODE DE AUTENTICIDADE
+
+MELHORIAS
+- Recibo anual redesenhado com identidade visual premium, layout responsivo e impressão otimizada.
+- Recibo em página HTML independente, sem herdar a base administrativa e sem carregar sidebar, abas ou navegação lateral.
+- QR Code individual em cada recibo, apontando para uma URL assinada pelo Django.
+- A leitura do QR Code abre o recibo oficial sem exigir nova consulta por CPF ou sessão prévia.
+- A URL assinada impede que a identificação do recibo seja alterada manualmente; recibos inativos continuam indisponíveis.
+- Mantido o acesso normal pela consulta do professor e pela coordenação.
+- Botão para imprimir ou salvar em PDF.
+
+BANCO DE DADOS
+- Nenhuma migração ou alteração de modelo necessária.
+
+OBSERVAÇÕES
+- O QR Code é renderizado no navegador pela biblioteca QRCode.js via CDN. Para gerar o QR Code na primeira abertura, o dispositivo precisa ter acesso à internet.
+- A URL assinada funciona como autorização de leitura do recibo. Se a validação for posteriormente desativada, o link/QR deixa de abrir o recibo, pois a view exige recibo ativo.

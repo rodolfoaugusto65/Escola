@@ -1171,8 +1171,23 @@ def consulta_fechamento_professor(request):
 
 
 def recibo_fechamento_professor(request, pk):
+    from django.core import signing
     recibo=get_object_or_404(ValidacaoFechamentoProfessor.objects.select_related('professor','validado_por'),pk=pk,ativo=True)
-    return render(request,'monitoramento_diario/recibo_fechamento.html',{'recibo':recibo})
+    token=request.GET.get('validacao','')
+    acesso_publico=False
+    if token:
+        try:
+            dados=signing.loads(token, salt='geredu-recibo-fechamento')
+            acesso_publico=str(dados.get('pk'))==str(recibo.pk)
+        except signing.BadSignature:
+            acesso_publico=False
+    acesso_sessao=request.session.get('consulta_recibo_fechamento_id')==recibo.pk
+    acesso_coordenacao=request.user.is_authenticated and coordenacao(request.user)
+    if not (acesso_publico or acesso_sessao or acesso_coordenacao):
+        return HttpResponseForbidden('Acesso ao recibo não autorizado. Faça a consulta do professor ou utilize o QR Code/link oficial de validação.')
+    token_oficial=signing.dumps({'pk':recibo.pk}, salt='geredu-recibo-fechamento')
+    url_validacao=request.build_absolute_uri(reverse('monitoramento_diario:recibo_fechamento_professor',args=[recibo.pk]))+'?validacao='+token_oficial
+    return render(request,'monitoramento_diario/recibo_fechamento.html',{'recibo':recibo,'url_validacao':url_validacao})
 
 
 @login_required

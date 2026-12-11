@@ -1,0 +1,10 @@
+APLICAÇÃO — GEREDU R60.60
+
+1. Faça backup do projeto e do banco de dados.
+2. Extraia o ZIP completo sobre a estrutura atual do projeto, mantendo os arquivos e configurações locais. Alternativamente, aplique o PATCH nos caminhos correspondentes.
+3. Não execute migrate: esta versão não possui migrações.
+4. Publique/reinicie o serviço no Railway.
+5. Teste a consulta pública, abra um recibo validado, confira a ausência de menu lateral e leia o QR Code com outro dispositivo/navegador.
+6. Teste também a impressão e a opção Salvar em PDF.
+
+A versão não altera registros existentes nem executa operações destrutivas no banco.
