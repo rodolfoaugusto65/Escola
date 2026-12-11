@@ -5,6 +5,7 @@ from django.contrib.auth.decorators import login_required
 from django.db import transaction, IntegrityError
 from django.http import HttpResponseForbidden
 from django.shortcuts import render, redirect, get_object_or_404
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 from django.db.models import Count, Q, F, OuterRef, Subquery, Prefetch
@@ -13,7 +14,7 @@ from django.core.paginator import Paginator
 from django.core.mail import send_mail
 from django.conf import settings
 from django.http import JsonResponse
-from .models import ImportacaoMonitoramento, ProfessorMonitorado, RegistroAtribuicaoMonitoramento, PreCadastroProfessor, AcompanhamentoInconsistencia, HistoricoAcompanhamento, HistoricoAcessoProfessor, EmailNotificacaoMonitoramento, NotaProfessor, ConferenciaAnoLetivo, ChatPresenca, ChatMensagem, ConfigEmailMonitoramento, AlertaCampoDiario, ImportacaoAlertaCSV, LinhaMonitoramentoCSV, PlanejamentoAulasProfessor, RegistroAulasBimestre, PeriodoBimestreMonitoramento, AtribuicaoDisciplinaTurma, DisciplinaCatalogo, AtuacaoProfessor, AtuacaoDisciplinaTurma, VinculoManualMonitoramentoCSV
+from .models import ValidacaoFechamentoProfessor, ImportacaoMonitoramento, ProfessorMonitorado, RegistroAtribuicaoMonitoramento, PreCadastroProfessor, AcompanhamentoInconsistencia, HistoricoAcompanhamento, HistoricoAcessoProfessor, EmailNotificacaoMonitoramento, NotaProfessor, ConferenciaAnoLetivo, ChatPresenca, ChatMensagem, ConfigEmailMonitoramento, AlertaCampoDiario, ImportacaoAlertaCSV, LinhaMonitoramentoCSV, PlanejamentoAulasProfessor, RegistroAulasBimestre, PeriodoBimestreMonitoramento, AtribuicaoDisciplinaTurma, DisciplinaCatalogo, AtuacaoProfessor, AtuacaoDisciplinaTurma, VinculoManualMonitoramentoCSV
 from .forms import PreCadastroForm, ImportarMonitoramentoForm
 from .importacao import importar_planilha
 from turmas.models import Turma
@@ -1067,7 +1068,17 @@ def conferencia_ano(request):
     turmas=ConferenciaAnoLetivo.objects.filter(ano=ano).values_list('turma',flat=True).distinct().order_by('turma')
     componentes=ConferenciaAnoLetivo.objects.filter(ano=ano).values_list('componente',flat=True).distinct().order_by('componente')
     pagina=Paginator(rows,40).get_page(request.GET.get('page'))
-    return render(request,'monitoramento_diario/conferencia_ano.html',{'rows':pagina.object_list,'page_obj':pagina,'ano':ano,'q':q,'turma':turma,'componente':componente,'turmas':turmas,'componentes':componentes,'counts':counts,'choices':ConferenciaAnoLetivo.BIMESTRE_CHOICES})
+    professores_ano=ProfessorMonitorado.objects.filter(conferencias_ano__ano=ano).distinct().order_by('nome')
+    validacoes=[]
+    for prof in professores_ano:
+        itens=list(ConferenciaAnoLetivo.objects.filter(professor=prof,ano=ano))
+        total=len(itens); concluidos=sum(1 for x in itens if x.situacao=='CONCLUIDO')
+        pendencias=sum(1 for x in itens if x.situacao=='PENDENTE')
+        planos=list(PlanejamentoAulasProfessor.objects.filter(professor=prof,ano=ano).prefetch_related('bimestres'))
+        aulas=sum(r.aulas_lancadas for plano in planos for r in plano.bimestres.all())
+        validacao=ValidacaoFechamentoProfessor.objects.filter(professor=prof,ano=ano,ativo=True).first()
+        validacoes.append({'professor':prof,'total':total,'concluidos':concluidos,'pendencias':pendencias,'pronto':bool(total and total==concluidos and not pendencias),'validacao':validacao,'aulas':aulas,'planos':len(planos)})
+    return render(request,'monitoramento_diario/conferencia_ano.html',{'rows':pagina.object_list,'page_obj':pagina,'ano':ano,'q':q,'turma':turma,'componente':componente,'turmas':turmas,'componentes':componentes,'counts':counts,'choices':ConferenciaAnoLetivo.BIMESTRE_CHOICES,'validacoes':validacoes})
 
 @login_required
 @require_POST
@@ -1078,8 +1089,80 @@ def salvar_conferencia_ano(request, pk):
         value=request.POST.get(field,'NAO_CONFERIDO')
         if value in dict(ConferenciaAnoLetivo.BIMESTRE_CHOICES): setattr(row,field,value)
     row.observacao=request.POST.get('observacao','').strip(); row.conferido_por=request.user; row.save()
+    ValidacaoFechamentoProfessor.objects.filter(professor=row.professor,ano=row.ano,ativo=True).update(ativo=False)
     messages.success(request,'Conferência atualizada.')
     return redirect(request.META.get('HTTP_REFERER','monitoramento_diario:conferencia_ano'))
+
+
+@login_required
+@require_POST
+def validar_fechamento_professor(request, professor_id, ano):
+    if not coordenacao(request.user): return HttpResponseForbidden('Acesso restrito à coordenação.')
+    professor=get_object_or_404(ProfessorMonitorado,pk=professor_id)
+    chaves_ativas=set((str(a.turma),a.componente) for a in AtribuicaoDisciplinaTurma.objects.filter(ativa=True,professor=professor,turma__ano_letivo=ano))
+    planos=[p for p in PlanejamentoAulasProfessor.objects.filter(professor=professor,ano=ano).prefetch_related('bimestres') if (p.turma,p.componente) in chaves_ativas]
+    if not planos:
+        messages.error(request,'Não é possível emitir o recibo: o professor não possui planejamentos/diários neste ano.')
+        return redirect(f"{reverse('monitoramento_diario:conferencia_ano')}?ano={ano}")
+    total_bimestres=len(planos)*4
+    registros=[r for plano in planos for r in plano.bimestres.all()]
+    aprovados=[r for r in registros if r.status_conferencia=='APROVADO']
+    aulas_lancadas=sum(int(r.aulas_lancadas or 0) for r in registros)
+    aulas_conferidas=sum(int(r.aulas_lancadas or 0) for r in aprovados)
+    # A validação exige os quatro bimestres aprovados em cada atribuição.
+    completo=all(sum(1 for r in plano.bimestres.all() if r.status_conferencia=='APROVADO')==4 for plano in planos)
+    if not completo:
+        messages.error(request,'Não é possível emitir o recibo: todos os quatro bimestres de cada diário precisam estar aprovados pela coordenação.')
+        return redirect(f"{reverse('monitoramento_diario:conferencia_ano')}?ano={ano}")
+    resumo={'turmas_componentes':[{'turma':p.turma,'componente':p.componente,'bimestres':[{'bimestre':r.bimestre,'aulas':r.aulas_lancadas,'status':r.get_status_conferencia_display()} for r in p.bimestres.all()]} for p in planos],
+            'planejamentos':len(planos),'aulas_lancadas':aulas_lancadas,'aulas_conferidas':aulas_conferidas,
+            'diarios_conferidos':len(planos),'total_diarios':len(planos),'total_bimestres':total_bimestres}
+    ValidacaoFechamentoProfessor.objects.update_or_create(professor=professor,ano=ano,defaults={'validado_por':request.user,'validado_em':timezone.now(),'ativo':True,'total_diarios':len(planos),'diarios_conferidos':len(planos),'total_bimestres_conferidos':total_bimestres,'aulas_lancadas':aulas_lancadas,'aulas_conferidas':aulas_conferidas,'resumo':resumo,'observacao':request.POST.get('observacao','').strip()})
+    messages.success(request,f'Fechamento de {professor.nome} validado. Recibo disponível para consulta do professor.')
+    return redirect(f"{reverse('monitoramento_diario:conferencia_ano')}?ano={ano}")
+
+
+
+def consulta_fechamento_professor(request):
+    resultado=None; erro=''; cpf=''
+    if request.method=='POST':
+        from django.core.cache import cache
+        import re
+        chave='consulta_fechamento_cpf_'+str(request.META.get('REMOTE_ADDR',''))[:64]
+        tentativas=cache.get(chave,0)
+        if tentativas>=8:
+            erro='Muitas tentativas. Aguarde alguns minutos e tente novamente.'
+        else:
+            cache.set(chave,tentativas+1,600)
+            cpf=''.join(re.findall(r'\d',request.POST.get('cpf','')))[:11]
+            if len(cpf)!=11:
+                erro='Informe um CPF válido com 11 dígitos.'
+            else:
+                cadastro=PreCadastroProfessor.objects.filter(cpf=cpf).select_related('professor').order_by('-analisado_em','-criado_em').first()
+                if not cadastro:
+                    resultado={'status':'SEM_CADASTRO'}
+                elif cadastro.status!='APROVADO' or not cadastro.professor_id:
+                    resultado={'status':'CADASTRO_PENDENTE','nome':f'{cadastro.first_name} {cadastro.last_name}'.strip()}
+                else:
+                    prof=cadastro.professor; ano=timezone.localdate().year
+                    chaves_ativas=set((str(a.turma),a.componente) for a in AtribuicaoDisciplinaTurma.objects.filter(ativa=True,professor=prof,turma__ano_letivo=ano))
+                    planos=[p for p in PlanejamentoAulasProfessor.objects.filter(professor=prof,ano=ano).prefetch_related('bimestres').order_by('turma','componente') if (p.turma,p.componente) in chaves_ativas]
+                    registros=[r for plano in planos for r in plano.bimestres.all()]
+                    aprovados=[r for r in registros if r.status_conferencia=='APROVADO']
+                    ajustes=sum(1 for r in registros if r.status_conferencia=='AJUSTE')
+                    aguardando=sum(1 for r in registros if r.status_conferencia=='ENVIADO')
+                    aulas=sum(int(r.aulas_lancadas or 0) for r in registros)
+                    aulas_conferidas=sum(int(r.aulas_lancadas or 0) for r in aprovados)
+                    validacao=ValidacaoFechamentoProfessor.objects.filter(professor=prof,ano=ano,ativo=True).select_related('validado_por').first()
+                    resultado={'status':'SEM_REGISTROS' if not planos else ('VALIDADO' if validacao else 'EM_CONFERENCIA'),'nome':prof.nome,'ano':ano,'total':len(planos),'concluidos':sum(1 for p in planos if len([r for r in p.bimestres.all() if r.status_conferencia=='APROVADO'])==4),'pendencias':ajustes,'nao_conferidos':len(planos)*4-len(aprovados),'aulas':aulas,'aulas_conferidas':aulas_conferidas,'bimestres_aprovados':len(aprovados),'bimestres_total':len(planos)*4,'aguardando':aguardando,'validacao':validacao,'planos':planos[:30]}
+                    if validacao: request.session['consulta_recibo_fechamento_id']=validacao.pk
+    return render(request,'monitoramento_diario/consulta_fechamento.html',{'resultado':resultado,'erro':erro,'cpf':cpf})
+
+
+
+def recibo_fechamento_professor(request, pk):
+    recibo=get_object_or_404(ValidacaoFechamentoProfessor.objects.select_related('professor','validado_por'),pk=pk,ativo=True)
+    return render(request,'monitoramento_diario/recibo_fechamento.html',{'recibo':recibo})
 
 
 @login_required
@@ -1714,6 +1797,8 @@ def planejamento_aulas_professor(request):
                         reg.save(update_fields=['status_conferencia', 'atualizado_em'])
                         bimestres_enviados.append(b)
 
+                if registros_alterados or bimestres_enviados:
+                    ValidacaoFechamentoProfessor.objects.filter(professor=professor,ano=ano,ativo=True).update(ativo=False)
                 if acao == 'enviar':
                     if not selecionados:
                         messages.error(request, "Todos os bimestres estão marcados como Não enviar. Desmarque pelo menos um para encaminhar.")
@@ -2078,6 +2163,7 @@ def conferir_aulas_bimestre(request, registro_id):
         return redirect('monitoramento_diario:painel_aulas_coord')
     reg.observacao_coordenacao = request.POST.get('observacao', '').strip()
     reg.save(update_fields=['status_conferencia','conferido_por','conferido_em','observacao_coordenacao','atualizado_em'])
+    ValidacaoFechamentoProfessor.objects.filter(professor=reg.planejamento.professor,ano=reg.planejamento.ano,ativo=True).update(ativo=False)
     if request.headers.get('x-requested-with') == 'XMLHttpRequest':
         planos_prof = PlanejamentoAulasProfessor.objects.filter(
             professor_id=reg.planejamento.professor_id, ano=reg.planejamento.ano
@@ -2204,6 +2290,12 @@ def painel_aulas_coord(request):
         g['turmas'] = sorted(g['turmas'])
         professores.append(g)
     professores.sort(key=lambda x: x['professor'].nome.casefold())
+    validacoes=[]
+    for g in professores:
+        g['total_bimestres'] = g['atribuicoes'] * 4
+        g['pronto_validacao'] = bool(g['atribuicoes'] and g['aprovadas'] == g['total_bimestres'])
+        g['validacao'] = ValidacaoFechamentoProfessor.objects.filter(professor=g['professor'],ano=ano,ativo=True).first()
+        validacoes.append(g)
     turmas_resumo = []
     for nome, dados in sorted(turmas.items()):
         dados['percentual'] = round(dados['lancadas'] * 100 / dados['previstas'], 1) if dados['previstas'] else 0
@@ -2290,6 +2382,7 @@ def painel_aulas_coord(request):
         'total_bimestres_aguardando': total_bimestres_aguardando,
         'total_bimestres_ajuste': total_bimestres_ajuste,
         'resumo_bimestres': resumo_bimestres,
+        'validacoes': validacoes,
     })
 
 

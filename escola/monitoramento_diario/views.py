@@ -5,6 +5,7 @@ from django.contrib.auth.decorators import login_required
 from django.db import transaction, IntegrityError
 from django.http import HttpResponseForbidden
 from django.shortcuts import render, redirect, get_object_or_404
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 from django.db.models import Count, Q, F, OuterRef, Subquery
@@ -13,7 +14,7 @@ from django.core.paginator import Paginator
 from django.core.mail import send_mail
 from django.conf import settings
 from django.http import JsonResponse
-from .models import ImportacaoMonitoramento, ProfessorMonitorado, RegistroAtribuicaoMonitoramento, PreCadastroProfessor, AcompanhamentoInconsistencia, HistoricoAcompanhamento, HistoricoAcessoProfessor, EmailNotificacaoMonitoramento, NotaProfessor, ConferenciaAnoLetivo, ChatPresenca, ChatMensagem, ConfigEmailMonitoramento, AlertaCampoDiario, ImportacaoAlertaCSV, LinhaMonitoramentoCSV, PlanejamentoAulasProfessor, RegistroAulasBimestre, PeriodoBimestreMonitoramento
+from .models import ValidacaoFechamentoProfessor, ImportacaoMonitoramento, ProfessorMonitorado, RegistroAtribuicaoMonitoramento, PreCadastroProfessor, AcompanhamentoInconsistencia, HistoricoAcompanhamento, HistoricoAcessoProfessor, EmailNotificacaoMonitoramento, NotaProfessor, ConferenciaAnoLetivo, ChatPresenca, ChatMensagem, ConfigEmailMonitoramento, AlertaCampoDiario, ImportacaoAlertaCSV, LinhaMonitoramentoCSV, PlanejamentoAulasProfessor, RegistroAulasBimestre, PeriodoBimestreMonitoramento
 from .forms import PreCadastroForm, ImportarMonitoramentoForm
 from .importacao import importar_planilha
 
@@ -701,7 +702,17 @@ def conferencia_ano(request):
     turmas=ConferenciaAnoLetivo.objects.filter(ano=ano).values_list('turma',flat=True).distinct().order_by('turma')
     componentes=ConferenciaAnoLetivo.objects.filter(ano=ano).values_list('componente',flat=True).distinct().order_by('componente')
     pagina=Paginator(rows,40).get_page(request.GET.get('page'))
-    return render(request,'monitoramento_diario/conferencia_ano.html',{'rows':pagina.object_list,'page_obj':pagina,'ano':ano,'q':q,'turma':turma,'componente':componente,'turmas':turmas,'componentes':componentes,'counts':counts,'choices':ConferenciaAnoLetivo.BIMESTRE_CHOICES})
+    professores_ano=ProfessorMonitorado.objects.filter(conferencias_ano__ano=ano).distinct().order_by('nome')
+    validacoes=[]
+    for prof in professores_ano:
+        itens=list(ConferenciaAnoLetivo.objects.filter(professor=prof,ano=ano))
+        total=len(itens); concluidos=sum(1 for x in itens if x.situacao=='CONCLUIDO')
+        pendencias=sum(1 for x in itens if x.situacao=='PENDENTE')
+        planos=list(PlanejamentoAulasProfessor.objects.filter(professor=prof,ano=ano).prefetch_related('bimestres'))
+        aulas=sum(r.aulas_lancadas for plano in planos for r in plano.bimestres.all())
+        validacao=ValidacaoFechamentoProfessor.objects.filter(professor=prof,ano=ano,ativo=True).first()
+        validacoes.append({'professor':prof,'total':total,'concluidos':concluidos,'pendencias':pendencias,'pronto':bool(total and total==concluidos and not pendencias),'validacao':validacao,'aulas':aulas,'planos':len(planos)})
+    return render(request,'monitoramento_diario/conferencia_ano.html',{'rows':pagina.object_list,'page_obj':pagina,'ano':ano,'q':q,'turma':turma,'componente':componente,'turmas':turmas,'componentes':componentes,'counts':counts,'choices':ConferenciaAnoLetivo.BIMESTRE_CHOICES,'validacoes':validacoes})
 
 @login_required
 @require_POST
@@ -712,8 +723,71 @@ def salvar_conferencia_ano(request, pk):
         value=request.POST.get(field,'NAO_CONFERIDO')
         if value in dict(ConferenciaAnoLetivo.BIMESTRE_CHOICES): setattr(row,field,value)
     row.observacao=request.POST.get('observacao','').strip(); row.conferido_por=request.user; row.save()
+    ValidacaoFechamentoProfessor.objects.filter(professor=row.professor,ano=row.ano,ativo=True).update(ativo=False)
     messages.success(request,'Conferência atualizada.')
     return redirect(request.META.get('HTTP_REFERER','monitoramento_diario:conferencia_ano'))
+
+
+@login_required
+@require_POST
+def validar_fechamento_professor(request, professor_id, ano):
+    if not coordenacao(request.user): return HttpResponseForbidden('Acesso restrito à coordenação.')
+    professor=get_object_or_404(ProfessorMonitorado,pk=professor_id)
+    itens=list(ConferenciaAnoLetivo.objects.filter(professor=professor,ano=ano))
+    total=len(itens); concluidos=sum(1 for x in itens if x.situacao=='CONCLUIDO')
+    pendentes=sum(1 for x in itens if x.situacao=='PENDENTE')
+    if not total or concluidos != total or pendentes:
+        messages.error(request,'Não é possível emitir o recibo: existem diários não conferidos ou com pendências.')
+        return redirect(f"{reverse('monitoramento_diario:conferencia_ano')}?ano={ano}")
+    planos=list(PlanejamentoAulasProfessor.objects.filter(professor=professor,ano=ano).prefetch_related('bimestres'))
+    aulas=sum(r.aulas_lancadas for plano in planos for r in plano.bimestres.all())
+    bimestres=sum(sum(1 for v in [x.bimestre_1,x.bimestre_2,x.bimestre_3,x.bimestre_4] if v in ('OK','NAO_APLICA')) for x in itens)
+    resumo={'turmas_componentes':[{'turma':x.turma,'componente':x.componente,'bimestres':[x.bimestre_1,x.bimestre_2,x.bimestre_3,x.bimestre_4]} for x in itens],
+            'planejamentos':len(planos),'aulas_lancadas':aulas,'diarios_conferidos':concluidos,'total_diarios':total}
+    ValidacaoFechamentoProfessor.objects.update_or_create(professor=professor,ano=ano,defaults={'validado_por':request.user,'validado_em':timezone.now(),'ativo':True,'total_diarios':total,'diarios_conferidos':concluidos,'total_bimestres_conferidos':bimestres,'aulas_lancadas':aulas,'resumo':resumo,'observacao':request.POST.get('observacao','').strip()})
+    messages.success(request,f'Fechamento de {professor.nome} validado. Recibo disponível para consulta do professor.')
+    return redirect(f"{reverse('monitoramento_diario:conferencia_ano')}?ano={ano}")
+
+
+def consulta_fechamento_professor(request):
+    resultado=None; erro=''; cpf=''
+    if request.method=='POST':
+        from django.core.cache import cache
+        import re
+        chave='consulta_fechamento_cpf_'+str(request.META.get('REMOTE_ADDR',''))[:64]
+        tentativas=cache.get(chave,0)
+        if tentativas>=8:
+            erro='Muitas tentativas. Aguarde alguns minutos e tente novamente.'
+        else:
+            cache.set(chave,tentativas+1,600)
+            cpf=''.join(re.findall(r'\d',request.POST.get('cpf','')))[:11]
+            if len(cpf)!=11:
+                erro='Informe um CPF válido com 11 dígitos.'
+            else:
+                cadastro=PreCadastroProfessor.objects.filter(cpf=cpf).select_related('professor','professor__usuario').order_by('-analisado_em','-criado_em').first()
+                if not cadastro:
+                    resultado={'status':'SEM_CADASTRO'}
+                elif cadastro.status!='APROVADO' or not cadastro.professor_id:
+                    resultado={'status':'CADASTRO_PENDENTE','nome':f'{cadastro.first_name} {cadastro.last_name}'.strip()}
+                else:
+                    prof=cadastro.professor
+                    ano=timezone.localdate().year
+                    itens=list(ConferenciaAnoLetivo.objects.filter(professor=prof,ano=ano))
+                    planos=list(PlanejamentoAulasProfessor.objects.filter(professor=prof,ano=ano).prefetch_related('bimestres'))
+                    aulas=sum(r.aulas_lancadas for p in planos for r in p.bimestres.all())
+                    concluidos=sum(1 for x in itens if x.situacao=='CONCLUIDO')
+                    pendencias=sum(1 for x in itens if x.situacao=='PENDENTE')
+                    validacao=ValidacaoFechamentoProfessor.objects.filter(professor=prof,ano=ano,ativo=True).select_related('validado_por').first()
+                    resultado={'status':'SEM_REGISTROS' if not itens else ('VALIDADO' if validacao else 'EM_CONFERENCIA'),'nome':prof.nome,'ano':ano,'total':len(itens),'concluidos':concluidos,'pendencias':pendencias,'nao_conferidos':len(itens)-concluidos-pendencias,'aulas':aulas,'validacao':validacao,'itens':itens[:30]}
+                    if validacao: request.session['consulta_recibo_fechamento_id']=validacao.pk
+    return render(request,'monitoramento_diario/consulta_fechamento.html',{'resultado':resultado,'erro':erro,'cpf':cpf})
+
+
+def recibo_fechamento_professor(request, pk):
+    recibo=get_object_or_404(ValidacaoFechamentoProfessor.objects.select_related('professor','validado_por'),pk=pk,ativo=True)
+    if not coordenacao(request.user) and request.session.get('consulta_recibo_fechamento_id') != recibo.pk:
+        return HttpResponseForbidden('Consulte seu fechamento novamente com seu CPF para abrir este recibo.')
+    return render(request,'monitoramento_diario/recibo_fechamento.html',{'recibo':recibo})
 
 
 @login_required

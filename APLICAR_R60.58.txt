@@ -1,0 +1,16 @@
+APLICAÇÃO GEREDU R60.58
+
+1. Faça backup do PostgreSQL e dos arquivos do Cloudflare R2.
+2. Publique o ZIP completo ou aplique o patch nos caminhos correspondentes.
+3. Execute no Railway:
+   python manage.py migrate
+4. Teste com um professor de homologação:
+   - atribua/prepare seus diários;
+   - envie os quatro bimestres;
+   - aprove todos os quatro bimestres de cada atribuição pela coordenação;
+   - emita o recibo na área "Validação final e recibos dos professores";
+   - consulte o recibo na tela pública usando o CPF do pré-cadastro aprovado;
+   - altere/devolva um bimestre e confirme que o recibo anterior deixa de ser válido.
+5. Teste também CPF sem cadastro, cadastro pendente e cadastro aprovado sem registros.
+
+A consulta pública por CPF foi solicitada para facilitar o acesso dos professores. CPF isolado não é autenticação forte; considere adicionar código temporário para produção.

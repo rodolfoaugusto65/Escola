@@ -37,6 +37,9 @@ urlpatterns=[
     path('aulas/<int:registro_id>/conferir/',views.conferir_aulas_bimestre,name='conferir_aulas_bimestre'),
     # Compatibilidade de links antigos: a conferência oficial agora é única.
     path('conferencia-ano/',views.painel_aulas_coord,name='conferencia_ano'),
+    path('conferencia-ano/validar/<int:professor_id>/<int:ano>/',views.validar_fechamento_professor,name='validar_fechamento_professor'),
+    path('consulta-fechamento/',views.consulta_fechamento_professor,name='consulta_fechamento_professor'),
+    path('recibo-fechamento/<int:pk>/',views.recibo_fechamento_professor,name='recibo_fechamento_professor'),
     path('chat/',views.chat,name='chat'),
     path('chat/status/',views.chat_status,name='chat_status'),
     path('chat/presenca/',views.chat_heartbeat,name='chat_heartbeat'),

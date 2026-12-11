@@ -1,0 +1,29 @@
+GEREDU R60.58 — VALIDAÇÃO FINAL E RECIBO DOS DIÁRIOS
+
+Base: R60.57.
+
+NOVO FLUXO
+1. Na tela da coordenação "Conferência de lançamentos dos professores", foi incluída a área de validação final.
+2. O recibo só pode ser emitido quando todas as atribuições ativas do professor no ano tiverem os quatro bimestres com status APROVADO pela coordenação.
+3. O recibo guarda o nome do coordenador validador, data/hora, total de diários, bimestres aprovados, aulas lançadas e aulas conferidas.
+4. Alterações posteriores do professor ou da coordenação em um bimestre invalidam o recibo ativo. É necessário validar novamente para emitir um novo recibo.
+5. O recibo tem layout próprio para impressão, mensagem de agradecimento, boas férias e Feliz Ano Novo.
+6. O professor pode consultar o fechamento em /monitoramento-diario/consulta-fechamento/ informando CPF.
+7. A consulta diferencia: CPF sem cadastro; cadastro aguardando validação; cadastro aprovado sem registros; registros em conferência; fechamento validado.
+
+DADOS DE AULAS
+- Aulas lançadas: soma das aulas registradas nos quatro bimestres dos planejamentos ativos.
+- Aulas conferidas: soma das aulas pertencentes a bimestres aprovados pela coordenação.
+- Bimestres conferidos: quantidade de bimestres aprovados em relação ao total esperado (4 por atribuição ativa).
+
+BANCO
+Nova migração: monitoramento_diario/0045_validacao_fechamento_professor.py
+Executar: python manage.py migrate
+
+SEGURANÇA
+A consulta foi limitada por tentativas por IP e mostra apenas resumo necessário. CPF isoladamente não é um fator forte de autenticação; para uso público permanente, recomenda-se adicionar segundo fator (por exemplo, código temporário enviado ao telefone/e-mail) e rate limiting compartilhado entre workers.
+
+VALIDAÇÃO TÉCNICA
+- Compilação sintática Python: aprovada.
+- Integridade do ZIP: aprovada.
+- Django não está instalado no ambiente de empacotamento; não foi possível executar manage.py check nem testes de integração. Validar em homologação antes de liberar para todos.

@@ -486,3 +486,26 @@ class PeriodoBimestreMonitoramento(models.Model):
         ordering=['ano','bimestre']
         constraints=[models.UniqueConstraint(fields=['ano','bimestre'], name='periodo_monitoramento_ano_bim_unico')]
     def __str__(self): return f'{self.bimestre}º bimestre / {self.ano}'
+
+
+class ValidacaoFechamentoProfessor(models.Model):
+    """Recibo anual emitido somente após validação explícita da coordenação."""
+    professor = models.ForeignKey(ProfessorMonitorado, on_delete=models.CASCADE, related_name='validacoes_fechamento')
+    ano = models.PositiveIntegerField(db_index=True)
+    validado_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='validacoes_fechamento_professor')
+    validado_em = models.DateTimeField(auto_now_add=True)
+    ativo = models.BooleanField(default=True, db_index=True)
+    total_diarios = models.PositiveIntegerField(default=0)
+    diarios_conferidos = models.PositiveIntegerField(default=0)
+    total_bimestres_conferidos = models.PositiveIntegerField(default=0)
+    aulas_lancadas = models.PositiveIntegerField(default=0)
+    aulas_conferidas = models.PositiveIntegerField(default=0)
+    resumo = models.JSONField(default=dict, blank=True)
+    observacao = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ['-ano', '-validado_em']
+        constraints = [models.UniqueConstraint(fields=['professor', 'ano'], name='monitor_validacao_prof_ano_unica')]
+
+    def __str__(self):
+        return f'Recibo {self.professor.nome} — {self.ano}'

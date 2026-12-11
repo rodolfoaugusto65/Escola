@@ -10,7 +10,7 @@
     <div class="tp-badge">{% if batch %}Dados atualizados em {{ batch.importado_em|date:'d/m/Y H:i' }}{% else %}Aguardando atualização da coordenação{% endif %}</div>
   </header>
   {% if not professor.matricula %}<div class="alert alert-warning rounded-4"><strong>Matrícula funcional pendente.</strong> Solicite à coordenação a conferência do seu cadastro.</div>{% elif matricula_divergente or matricula_nao_validada %}<div class="alert alert-warning rounded-4"><strong>Precisamos conferir sua matrícula.</strong> {% if matricula_nao_validada %}O cadastro aprovado não contém matrícula, mas a importação informa {{ professor.matricula }}.{% else %}O cadastro informa {{ matricula_cadastro }} e a importação atual informa {{ professor.matricula }}.{% endif %} Entre em contato com a coordenação; não tente alterar esse dado por conta própria.</div>{% endif %}
-  <div class="mb-3"><a class="btn btn-primary" href="{% url 'monitoramento_diario:planejamento_aulas_professor' %}"><i data-lucide="calendar-check"></i> Meu planejamento de aulas por bimestre</a></div>
+  <div class="mb-3"><a class="btn btn-primary" href="{% url 'monitoramento_diario:planejamento_aulas_professor' %}"><i data-lucide="calendar-check"></i> Meu planejamento de aulas por bimestre</a></div> <a class="btn btn-outline-success" href="{% url 'monitoramento_diario:consulta_fechamento_professor' %}">Consultar recibo de fechamento</a>
   <section class="tp-grid" aria-label="Resumo do acompanhamento">
     <div class="tp-metric"><small>Turmas/componentes</small><strong>{{ total_registros }}</strong><span>Total de atribuições encontradas</span></div>
     <div class="tp-metric"><small>Atribuições vigentes</small><strong>{{ vigentes }}</strong><span>Ativas na importação atual</span></div>
