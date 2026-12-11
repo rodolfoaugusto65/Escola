@@ -1,0 +1,19 @@
+GEREDU R60.59 — CONSULTA DO PROFESSOR (PÁGINA PÚBLICA)
+
+Melhorias sobre a R60.58:
+- Tela de consulta refeita como página independente, responsiva e moderna.
+- Removida a herança do layout administrativo: não exibe menu lateral, topbar ou navegação interna.
+- Mensagem para CPF sem cadastro esclarece que o pré-cadastro pode não ter sido realizado; orienta verificar o CPF e procurar a coordenação para realizar/regularizar o pré-cadastro.
+- Cadastro pendente recebe orientação específica para concluir validação/vínculo.
+- Cadastro sem atribuições/diários recebe alerta de ausência de registros e necessidade de organizar pendências com a coordenação.
+- Novo estado SEM_ENVIO: quando há atribuições/planejamentos, mas nenhum bimestre foi enviado, aprovado ou devolvido. Exibe os totais de atribuições, aulas registradas e bimestres esperados e orienta enviar os diários.
+- Para processos com movimentação, apresenta resumo de aulas lançadas/conferidas, bimestres aprovados, aguardando conferência, devolvidos, rascunhos e tabela por turma/componente/bimestre.
+- Mantém recibo oficial apenas quando existe validação ativa da coordenação.
+
+Rota para compartilhar:
+ /monitoramento-diario/consulta-fechamento/
+
+Validação técnica:
+- Compilação sintática dos arquivos Python: aprovada.
+- Integridade dos arquivos ZIP: verificada.
+- Não foi possível executar manage.py check ou testes Django neste ambiente.

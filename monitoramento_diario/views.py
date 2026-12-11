@@ -1154,7 +1154,17 @@ def consulta_fechamento_professor(request):
                     aulas=sum(int(r.aulas_lancadas or 0) for r in registros)
                     aulas_conferidas=sum(int(r.aulas_lancadas or 0) for r in aprovados)
                     validacao=ValidacaoFechamentoProfessor.objects.filter(professor=prof,ano=ano,ativo=True).select_related('validado_por').first()
-                    resultado={'status':'SEM_REGISTROS' if not planos else ('VALIDADO' if validacao else 'EM_CONFERENCIA'),'nome':prof.nome,'ano':ano,'total':len(planos),'concluidos':sum(1 for p in planos if len([r for r in p.bimestres.all() if r.status_conferencia=='APROVADO'])==4),'pendencias':ajustes,'nao_conferidos':len(planos)*4-len(aprovados),'aulas':aulas,'aulas_conferidas':aulas_conferidas,'bimestres_aprovados':len(aprovados),'bimestres_total':len(planos)*4,'aguardando':aguardando,'validacao':validacao,'planos':planos[:30]}
+                    enviados_ou_analisados=len([r for r in registros if r.status_conferencia in ('ENVIADO','APROVADO','AJUSTE')])
+                    rascunhos=sum(1 for r in registros if r.status_conferencia=='RASCUNHO')
+                    sem_envio=bool(planos) and enviados_ou_analisados==0
+                    status='SEM_REGISTROS' if not planos else ('SEM_ENVIO' if sem_envio else ('VALIDADO' if validacao else 'EM_CONFERENCIA'))
+                    resultado={'status':status,'nome':prof.nome,'ano':ano,'total':len(planos),
+                        'concluidos':sum(1 for p in planos if len([r for r in p.bimestres.all() if r.status_conferencia=='APROVADO'])==4),
+                        'pendencias':ajustes,'nao_conferidos':max(0,len(planos)*4-len(aprovados)),
+                        'aulas':aulas,'aulas_conferidas':aulas_conferidas,
+                        'bimestres_aprovados':len(aprovados),'bimestres_total':len(planos)*4,
+                        'aguardando':aguardando,'rascunhos':rascunhos,'enviados_ou_analisados':enviados_ou_analisados,
+                        'validacao':validacao,'planos':planos[:30]}
                     if validacao: request.session['consulta_recibo_fechamento_id']=validacao.pk
     return render(request,'monitoramento_diario/consulta_fechamento.html',{'resultado':resultado,'erro':erro,'cpf':cpf})
 

@@ -1,0 +1,17 @@
+ATUALIZAÇÃO GEREDU R60.59
+
+1. Faça backup do banco antes de publicar.
+2. Substitua os arquivos do patch nos caminhos indicados ou publique o projeto completo.
+3. Não há nova migração de banco nesta versão.
+4. Compartilhe com os professores o endereço:
+   /monitoramento-diario/consulta-fechamento/
+
+Teste os cenários:
+- CPF sem pré-cadastro;
+- pré-cadastro pendente;
+- cadastro aprovado sem atribuições/diários;
+- atribuições sem nenhum envio;
+- bimestres enviados, aprovados e devolvidos;
+- fechamento validado e abertura do recibo.
+
+A consulta continua utilizando CPF como identificador, com limitação de tentativas já existente. Para publicação aberta, é recomendável evoluir para confirmação adicional por código temporário.
