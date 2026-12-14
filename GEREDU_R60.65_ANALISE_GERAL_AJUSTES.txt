@@ -1,0 +1,31 @@
+GEREDU R60.65 — DASHBOARD DE ANÁLISE GERAL DE AJUSTES
+
+O QUE FOI ADICIONADO
+- Nova rota: /monitoramento-diario/fechamento-aulas/analise-ajustes/
+- Aba/atalho "Análise geral de ajustes" no painel de conferência.
+- Lista todos os registros de planejamento cujo percentual de aulas lançadas
+  (aulas do professor + ajustes já incorporados da coordenação) seja inferior a 90%.
+- Inclui também bimestres sem registro, contabilizados como 0%.
+- Cada linha mostra turma, disciplina, professor, bimestre, percentual,
+  aulas previstas, aulas lançadas, ajuste da coordenação e estado do diário.
+- Link "Abrir conferência" abre o painel já filtrado pelo professor e turma,
+  expande a ficha e rola até o bimestre específico.
+- Link "Lançar ajuste" abre a tela de lançamentos da coordenação.
+- Quando o percentual do bimestre chega a 90% ou mais, a linha deixa de ser
+  listada automaticamente na próxima atualização do dashboard.
+- Estado vazio apresenta "Tudo regular!" quando não restarem problemas.
+
+REGRAS DE DADOS
+- Nenhum modelo foi alterado.
+- Nenhuma migração foi criada.
+- Nenhum registro existente é apagado ou modificado.
+- Percentual calculado por (aulas_lancadas + aulas_ajuste_coordenacao) /
+  aulas_previstas_bimestre * 100.
+- Não inclui planejamentos sem previsão bimestral positiva.
+
+PUBLICAÇÃO
+- Substitua os arquivos pelo conteúdo do ZIP.
+- Não é necessário executar makemigrations nem migrate.
+- Deploy normalmente no Railway.
+- Validada sintaxe dos módulos Python e presença da rota e templates.
+- Teste integrado no banco/servidor Railway ainda necessário.

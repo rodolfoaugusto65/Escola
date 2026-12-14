@@ -3021,3 +3021,76 @@ def verificar_lancamento_coordenacao(request, registro_id):
             "A equipe técnica recebeu o diagnóstico no log do servidor."
         )
         return redirect("monitoramento_diario:painel_lancamentos_coordenacao")
+
+
+@login_required
+def dashboard_ajustes_bimestres(request):
+    """Painel operacional: exibe somente bimestres com cobertura inferior a 90%."""
+    if not coordenacao(request.user):
+        return HttpResponseForbidden('Acesso restrito à coordenação.')
+    try:
+        ano = int(request.GET.get('ano') or timezone.localdate().year)
+    except (TypeError, ValueError):
+        ano = timezone.localdate().year
+
+    planos = (PlanejamentoAulasProfessor.objects.filter(ano=ano)
+              .select_related('professor').prefetch_related('bimestres')
+              .order_by('turma', 'professor__nome', 'componente'))
+    problemas = []
+    totais = {'previstas': 0, 'lancadas': 0, 'quantidade': 0, 'sem_diario': 0,
+              'aguardando': 0, 'devolvidos': 0, 'sem_envio': 0}
+    for plano in planos:
+        registros = {r.bimestre: r for r in plano.bimestres.all()}
+        try:
+            previsto = int(plano.aulas_previstas_bimestre or 0)
+        except (TypeError, ValueError):
+            previsto = 0
+        if previsto <= 0:
+            continue
+        for numero in range(1, 5):
+            registro = registros.get(numero)
+            lancadas_prof = int(getattr(registro, 'aulas_lancadas', 0) or 0) if registro else 0
+            ajuste_coord = int(getattr(registro, 'aulas_ajuste_coordenacao', 0) or 0) if registro else 0
+            total = lancadas_prof + ajuste_coord
+            percentual = round(total * 100 / previsto, 1)
+            if percentual >= 90:
+                continue
+            status = registro.status_conferencia if registro else 'NAO_INICIADO'
+            if status == 'AJUSTE':
+                status_label = 'Devolvido para ajuste'
+                totais['devolvidos'] += 1
+            elif status == 'ENVIADO':
+                status_label = 'Aguardando conferência'
+                totais['aguardando'] += 1
+            elif status == 'APROVADO':
+                status_label = 'Lançamento aprovado'
+            elif total > 0:
+                status_label = 'Lançamento da coordenação / rascunho'
+            else:
+                status_label = 'Sem lançamento'
+                totais['sem_envio'] += 1
+            if registro and not registro.diario_conferido:
+                totais['sem_diario'] += 1
+            item = {
+                'plano': plano, 'registro': registro, 'bimestre': numero,
+                'previstas': previsto, 'lancadas_professor': lancadas_prof,
+                'ajuste_coordenacao': ajuste_coord, 'lancadas': total,
+                'percentual': percentual, 'status': status,
+                'status_label': status_label,
+                'diario_conferido': bool(registro.diario_conferido) if registro else False,
+                'professor_nome': getattr(plano.professor, 'nome', '') if plano.professor_id else 'Professor não vinculado',
+                'turma_nome': plano.turma,
+                'componente': plano.componente,
+            }
+            problemas.append(item)
+            totais['previstas'] += previsto
+            totais['lancadas'] += total
+            totais['quantidade'] += 1
+
+    problemas.sort(key=lambda x: (x['percentual'], str(x['turma_nome']), x['professor_nome'], x['bimestre']))
+    totais['percentual'] = round(totais['lancadas'] * 100 / totais['previstas'], 1) if totais['previstas'] else 0
+    return render(request, 'monitoramento_diario/dashboard_ajustes_bimestres.html', {
+        'ano': ano, 'problemas': problemas, 'totais': totais,
+        'limite_percentual': 90,
+    })
+

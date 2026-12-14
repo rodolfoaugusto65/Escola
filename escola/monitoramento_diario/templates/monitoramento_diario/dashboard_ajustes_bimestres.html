@@ -1,0 +1,69 @@
+{% extends 'core/base.html' %}
+{% block title %}Análise geral de ajustes | GerEdu{% endblock %}
+{% block content %}
+<style>
+.aj-wrap{max-width:1550px}.aj-hero{background:linear-gradient(120deg,#eef6ff,#f0fbf7);border:1px solid #dce8f2;border-radius:20px;padding:22px}
+.aj-stat{border:1px solid #e2e8f0;border-radius:14px;background:#fff;padding:16px;height:100%}
+.aj-row{border:1px solid #e2e8f0;border-radius:14px;background:#fff;padding:16px;transition:box-shadow .18s,border-color .18s}
+.aj-row:hover{border-color:#93c5fd;box-shadow:0 8px 22px #0f172a0c}
+.aj-progress{height:9px;background:#edf1f5;border-radius:20px;overflow:hidden}.aj-progress span{display:block;height:100%;background:linear-gradient(90deg,#f59e0b,#ef4444);border-radius:20px}
+.aj-pill{font-size:.75rem;border-radius:99px;padding:5px 9px;font-weight:700}
+@media(max-width:760px){.aj-row-grid{grid-template-columns:1fr!important}.aj-actions{width:100%}.aj-actions a{flex:1}}
+</style>
+<div class="container-fluid py-4 aj-wrap">
+ <header class="aj-hero mb-4 d-flex justify-content-between align-items-center flex-wrap gap-3">
+  <div><div class="small text-primary fw-bold mb-1">GEREDU · FECHAMENTO DOS DIÁRIOS</div>
+   <h1 class="h3 fw-bold mb-1">Análise geral de ajustes</h1>
+   <p class="text-secondary mb-0">Mostrando exclusivamente turmas, disciplinas e bimestres com menos de 90% das aulas previstas.</p></div>
+  <div class="d-flex flex-wrap gap-2">
+   <form method="get" class="d-flex gap-2"><input class="form-control" type="number" name="ano" value="{{ ano }}" style="width:110px" aria-label="Ano letivo"><button class="btn btn-outline-primary">Consultar</button></form>
+   <a class="btn btn-outline-secondary" href="{% url 'monitoramento_diario:painel_aulas_coord' %}?ano={{ ano }}">Voltar à conferência</a>
+   <a class="btn btn-primary" href="{% url 'monitoramento_diario:painel_lancamentos_coordenacao' %}?ano={{ ano }}">Lançamentos da coordenação</a>
+  </div>
+ </header>
+ <div class="row g-3 mb-4">
+  <div class="col-6 col-xl-3"><div class="aj-stat"><div class="small text-secondary">Bimestres com problemas</div><div class="fs-2 fw-bold">{{ totais.quantidade }}</div><div class="small text-muted">Abaixo de 90%</div></div></div>
+  <div class="col-6 col-xl-3"><div class="aj-stat"><div class="small text-secondary">Aulas previstas</div><div class="fs-2 fw-bold">{{ totais.previstas }}</div><div class="small text-muted">Nos bimestres listados</div></div></div>
+  <div class="col-6 col-xl-3"><div class="aj-stat"><div class="small text-secondary">Aulas registradas</div><div class="fs-2 fw-bold">{{ totais.lancadas }}</div><div class="small text-muted">Professor + coordenação</div></div></div>
+  <div class="col-6 col-xl-3"><div class="aj-stat"><div class="small text-secondary">Cobertura consolidada</div><div class="fs-2 fw-bold">{{ totais.percentual }}%</div><div class="small text-muted">Meta mínima: 90%</div></div></div>
+ </div>
+ <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+  <div><h2 class="h5 fw-bold mb-1">Pendências que exigem ação</h2><p class="small text-secondary mb-0">Ao atingir 90%, o bimestre desaparece automaticamente desta lista.</p></div>
+  <span class="badge text-bg-warning">{{ totais.quantidade }} pendência(s)</span>
+ </div>
+ {% for p in problemas %}
+ <article class="aj-row mb-3">
+  <div class="d-grid gap-3 aj-row-grid" style="grid-template-columns:minmax(220px,1.3fr) minmax(180px,1fr) minmax(160px,.8fr) minmax(220px,1fr);align-items:center">
+   <div>
+    <div class="fw-bold">{{ p.turma_nome }}</div>
+    <div class="small text-secondary">{{ p.componente }}</div>
+    <div class="small text-secondary">{{ p.professor_nome }}</div>
+    <div class="mt-2"><span class="aj-pill bg-warning-subtle text-warning-emphasis">{{ p.bimestre }}º bimestre</span>
+     {% if p.status == 'AJUSTE' %}<span class="aj-pill bg-danger-subtle text-danger">Devolvido</span>{% elif p.status == 'APROVADO' %}<span class="aj-pill bg-success-subtle text-success">Lançamento aprovado</span>{% elif p.status == 'ENVIADO' %}<span class="aj-pill bg-info-subtle text-info">Aguardando conferência</span>{% else %}<span class="aj-pill bg-secondary-subtle text-secondary">{{ p.status_label }}</span>{% endif %}
+    </div>
+   </div>
+   <div>
+    <div class="d-flex justify-content-between small mb-1"><span>Progresso</span><strong class="text-danger">{{ p.percentual }}%</strong></div>
+    <div class="aj-progress"><span style="width:{{ p.percentual|floatformat:1 }}%;"></span></div>
+    <div class="small text-secondary mt-1">{{ p.lancadas }} de {{ p.previstas }} aulas</div>
+   </div>
+   <div class="small">
+    <div>Professor: <strong>{{ p.lancadas_professor }}</strong></div>
+    <div class="text-primary">Ajuste coordenação: <strong>+{{ p.ajuste_coordenacao }}</strong></div>
+    <div class="mt-1">{% if p.diario_conferido %}<span class="text-success">Diário conferido</span>{% else %}<span class="text-warning-emphasis">Diário não conferido</span>{% endif %}</div>
+   </div>
+   <div class="d-flex flex-wrap gap-2 aj-actions">
+    <a class="btn btn-sm btn-primary" href="{% url 'monitoramento_diario:painel_aulas_coord' %}?ano={{ ano }}&professor={{ p.professor_nome|urlencode }}&turma={{ p.turma_nome|urlencode }}&foco_bimestre={{ p.bimestre }}#lista-professores-conferencia">Abrir conferência</a>
+    <a class="btn btn-sm btn-outline-primary" href="{% url 'monitoramento_diario:painel_lancamentos_coordenacao' %}?ano={{ ano }}#lancamentos-coordenacao">Lançar ajuste</a>
+   </div>
+  </div>
+ </article>
+ {% empty %}
+ <div class="aj-stat text-center py-5">
+  <div class="display-5 text-success mb-2">✓</div><h2 class="h4 fw-bold">Tudo regular!</h2>
+  <p class="text-secondary mb-0">Não há bimestres abaixo de 90% para {{ ano }}. As pendências foram resolvidas.</p>
+ </div>
+ {% endfor %}
+ <p class="small text-secondary mt-3">O painel considera aulas lançadas pelo professor somadas aos ajustes já incorporados pela coordenação. Os registros originais permanecem discriminados.</p>
+</div>
+{% endblock %}

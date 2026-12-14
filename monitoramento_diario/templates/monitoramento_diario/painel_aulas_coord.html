@@ -20,7 +20,7 @@
    <h1 class="h3 fw-bold mb-1">Conferência de lançamentos dos professores</h1>
    <p class="text-secondary mb-0">Todos os professores com atribuições vigentes aparecem aqui, mesmo antes do primeiro envio.</p></div>
   <div class="d-flex gap-2 flex-wrap"><form method="get" class="d-flex gap-2"><input class="form-control" type="number" name="ano" value="{{ ano }}" style="width:110px" aria-label="Ano letivo"><button class="btn btn-outline-primary">Consultar</button></form>
-   <a class="btn btn-outline-primary" href="{% url 'monitoramento_diario:relatorio_professores_aulas' %}?ano={{ ano }}&professor={{ filtro_professor|urlencode }}&turma={{ filtro_turma|urlencode }}&situacao={{ filtro_status|urlencode }}&percentual_min={{ percentual_minimo|urlencode }}">Relatório de professores (CSV)</a><a class="btn btn-outline-success" href="{% url 'monitoramento_diario:consulta_fechamento_professor' %}">Consulta do professor</a><a class="btn btn-primary" href="{% url 'monitoramento_diario:atribuicoes_disciplinas' %}">Gerenciar atribuições</a></div>
+   <a class="btn btn-outline-primary" href="{% url 'monitoramento_diario:relatorio_professores_aulas' %}?ano={{ ano }}&professor={{ filtro_professor|urlencode }}&turma={{ filtro_turma|urlencode }}&situacao={{ filtro_status|urlencode }}&percentual_min={{ percentual_minimo|urlencode }}">Relatório de professores (CSV)</a><a class="btn btn-warning" href="{% url 'monitoramento_diario:dashboard_ajustes_bimestres' %}?ano={{ ano }}">Análise geral de ajustes</a><a class="btn btn-outline-success" href="{% url 'monitoramento_diario:consulta_fechamento_professor' %}">Consulta do professor</a><a class="btn btn-primary" href="{% url 'monitoramento_diario:atribuicoes_disciplinas' %}">Gerenciar atribuições</a></div>
  </div>
  <div class="row g-3 mb-4">
   <div class="col-sm-6 col-xl-3"><div class="monitor-stat"><div class="text-secondary small">Professores atribuídos</div><div class="fs-2 fw-bold">{{ total_professores }}</div><div class="small text-muted">Com ao menos uma turma/disciplina</div></div></div>
@@ -106,7 +106,7 @@
      <thead><tr><th>Turma</th><th>Disciplina</th><th>Aulas/semana</th><th>Previstas/ano</th><th>Lançadas (total)</th><th>Ajuste coordenação</th><th>Percentual lançado</th><th>Confirmado</th><th>Situação</th></tr></thead>
      <tbody>{% for item in grupo.itens %}<tr><td class="fw-semibold">{{ item.plano.turma }}</td><td>{{ item.plano.componente }}</td><td>{{ item.plano.aulas_semanais }}</td><td>{{ item.previstas }}</td><td>{{ item.lancadas }}</td><td>{% if item.ajuste_coordenacao %}<span class="text-primary fw-bold">+{{ item.ajuste_coordenacao }}</span>{% else %}—{% endif %}</td><td>{{ item.percentual }}%</td><td class="text-success fw-semibold">{{ item.percentual_confirmado }}%</td><td><span class="status-pill {% if item.situacao == 'APROVADO' %}bg-success-subtle text-success{% elif item.situacao == 'AJUSTE' %}bg-danger-subtle text-danger{% elif item.situacao == 'SEM_ENVIO' %}bg-warning-subtle text-warning-emphasis{% else %}bg-info-subtle text-info-emphasis{% endif %}">{{ item.situacao_label }}</span></td></tr>
       <tr><td colspan="9" class="pt-0"><div class="row g-2">
-       {% for b in item.bimestre_items %}<div class="col-12 col-md-6 col-xl-3"><div class="border rounded-3 p-2 h-100 bg-white bimestre-review" data-registro="{{ b.registro.pk|default:'' }}" data-diario-url="{% url 'monitoramento_diario:confirmar_diario_bimestre' 0 %}"><div class="d-flex justify-content-between gap-2"><strong class="small">{{ b.numero }}º bimestre</strong><span class="small text-muted">{{ b.lancadas }}/{{ b.previstas }}</span></div><div class="small text-primary fw-semibold">Ajuste coordenação: +{{ b.ajuste_coordenacao }}</div><div class="progress my-2"><div class="progress-bar {{ b.barra_classe }}" style="width:{{ b.barra_largura|unlocalize }}%"></div></div><div class="small text-secondary js-status-label">{{ b.status_label }}</div>
+       {% for b in item.bimestre_items %}<div class="col-12 col-md-6 col-xl-3"><div class="border rounded-3 p-2 h-100 bg-white bimestre-review" data-bimestre="{{ b.numero }}" data-registro="{{ b.registro.pk|default:'' }}" data-diario-url="{% url 'monitoramento_diario:confirmar_diario_bimestre' 0 %}"><div class="d-flex justify-content-between gap-2"><strong class="small">{{ b.numero }}º bimestre</strong><span class="small text-muted">{{ b.lancadas }}/{{ b.previstas }}</span></div><div class="small text-primary fw-semibold">Ajuste coordenação: +{{ b.ajuste_coordenacao }}</div><div class="progress my-2"><div class="progress-bar {{ b.barra_classe }}" style="width:{{ b.barra_largura|unlocalize }}%"></div></div><div class="small text-secondary js-status-label">{{ b.status_label }}</div>
         {% if b.justificativa %}<div class="small mt-1"><strong>Justificativa:</strong> {{ b.justificativa }}</div>{% endif %}
         {% if b.observacao %}<div class="small mt-1"><strong>Coordenação:</strong> {{ b.observacao }}</div>{% endif %}
         {% if b.registro and b.status == 'ENVIADO' %}<form method="post" action="{% url 'monitoramento_diario:conferir_aulas_bimestre' b.registro.pk %}" class="mt-2 js-conferencia-form">{% csrf_token %}<input class="form-control form-control-sm mb-2" name="observacao" placeholder="Observação da conferência do lançamento"><div class="d-flex gap-1"><button class="btn btn-sm btn-success" name="acao" value="aprovar">Confirmar lançamento do professor</button><button class="btn btn-sm btn-outline-warning" name="acao" value="devolver">Devolver para ajuste</button></div></form>{% elif b.registro and b.status == 'RASCUNHO' and b.ajuste_coordenacao > 0 %}<div class="alert alert-info py-2 px-2 small mt-2 mb-2">Lançamento registrado pela coordenação. Confira a quantidade e aprove para liberar a confirmação do diário.</div><form method="post" action="{% url 'monitoramento_diario:conferir_aulas_bimestre' b.registro.pk %}" class="mt-2 js-conferencia-form">{% csrf_token %}<input class="form-control form-control-sm mb-2" name="observacao" placeholder="Observação da conferência da coordenação (opcional)"><button class="btn btn-sm btn-success" name="acao" value="aprovar">Confirmar lançamento da coordenação</button><button class="btn btn-sm btn-outline-warning ms-1" name="acao" value="devolver">Devolver para ajuste</button></form>{% endif %}
@@ -227,6 +227,21 @@ function inicializarConferenciaGerEdu(){
    turma.addEventListener('change',atualizarSugestoes);
    if(turma.value)atualizarSugestoes();
  }
+
+ // Foco automático quando a navegação parte do painel de análise de ajustes.
+ const paramsFoco=new URLSearchParams(window.location.search);
+ const focoNome=(paramsFoco.get('professor')||'').trim().toLocaleLowerCase('pt-BR');
+ const focoBim=paramsFoco.get('foco_bimestre');
+ if(focoNome || focoBim){
+   const alvo=[...document.querySelectorAll('.professor-conferencia')].find(el=>!focoNome || (el.dataset.nome||'').includes(focoNome));
+   if(alvo){
+     const collapseEl=alvo.querySelector('.collapse');
+     if(collapseEl && window.bootstrap){bootstrap.Collapse.getOrCreateInstance(collapseEl,{toggle:false}).show();}
+     const bim=alvo.querySelector('.bimestre-review[data-bimestre="'+focoBim+'"]');
+     setTimeout(()=> (bim||alvo).scrollIntoView({behavior:'smooth',block:'center'}),220);
+   }
+ }
+
 }
 if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',inicializarConferenciaGerEdu,{once:true});}else{inicializarConferenciaGerEdu();}
 </script>
