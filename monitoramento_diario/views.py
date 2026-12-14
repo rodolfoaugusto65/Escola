@@ -2361,6 +2361,17 @@ def confirmar_diario_bimestre(request, registro_id):
             reg.observacao_diario = (request.POST.get('observacao') or '').strip()
             mensagem = 'Diário marcado como conferido no SIGEDUCA.'
         reg.save(update_fields=['diario_conferido','diario_conferido_por','diario_conferido_em','observacao_diario','atualizado_em'])
+    if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+        responsavel = request.user.get_full_name() or request.user.username
+        return JsonResponse({
+            'ok': True,
+            'registro_id': reg.pk,
+            'diario_conferido': reg.diario_conferido,
+            'responsavel': responsavel if reg.diario_conferido else '',
+            'conferido_em': timezone.localtime(reg.diario_conferido_em).strftime('%d/%m/%Y %H:%M') if reg.diario_conferido_em else '',
+            'observacao': reg.observacao_diario,
+            'mensagem': mensagem,
+        })
     messages.success(request, mensagem)
     return redirect(f"{reverse('monitoramento_diario:painel_aulas_coord')}?ano={reg.planejamento.ano}#lista-professores-conferencia")
 

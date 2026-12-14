@@ -110,7 +110,7 @@
         {% if b.justificativa %}<div class="small mt-1"><strong>Justificativa:</strong> {{ b.justificativa }}</div>{% endif %}
         {% if b.observacao %}<div class="small mt-1"><strong>Coordenação:</strong> {{ b.observacao }}</div>{% endif %}
         {% if b.registro and b.status == 'ENVIADO' %}<form method="post" action="{% url 'monitoramento_diario:conferir_aulas_bimestre' b.registro.pk %}" class="mt-2 js-conferencia-form">{% csrf_token %}<input class="form-control form-control-sm mb-2" name="observacao" placeholder="Observação da conferência do lançamento"><div class="d-flex gap-1"><button class="btn btn-sm btn-success" name="acao" value="aprovar">Confirmar lançamento do professor</button><button class="btn btn-sm btn-outline-warning" name="acao" value="devolver">Devolver para ajuste</button></div></form>{% elif b.registro and b.status == 'RASCUNHO' and b.ajuste_coordenacao > 0 %}<div class="alert alert-info py-2 px-2 small mt-2 mb-2">Lançamento registrado pela coordenação. Confira a quantidade e aprove para liberar a confirmação do diário.</div><form method="post" action="{% url 'monitoramento_diario:conferir_aulas_bimestre' b.registro.pk %}" class="mt-2 js-conferencia-form">{% csrf_token %}<input class="form-control form-control-sm mb-2" name="observacao" placeholder="Observação da conferência da coordenação (opcional)"><button class="btn btn-sm btn-success" name="acao" value="aprovar">Confirmar lançamento da coordenação</button><button class="btn btn-sm btn-outline-warning ms-1" name="acao" value="devolver">Devolver para ajuste</button></form>{% endif %}
-        {% if b.registro and b.status == 'APROVADO' %}<div class="border-top mt-2 pt-2"><div class="small fw-semibold mb-1">Conferência do diário no SIGEDUCA</div>{% if b.diario_conferido %}<span class="badge text-bg-success">Diário conferido</span><div class="small text-muted">{{ b.diario_conferido_por.get_full_name|default:b.diario_conferido_por.username }} · {{ b.diario_conferido_em|date:'d/m/Y H:i' }}</div><form method="post" action="{% url 'monitoramento_diario:confirmar_diario_bimestre' b.registro.pk %}" class="mt-1">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary" name="acao" value="reabrir">Reabrir conferência</button></form>{% else %}<form method="post" action="{% url 'monitoramento_diario:confirmar_diario_bimestre' b.registro.pk %}" class="mt-1">{% csrf_token %}<input class="form-control form-control-sm mb-1" name="observacao" placeholder="Observação da conferência do diário"><button class="btn btn-sm btn-primary" name="acao" value="confirmar">Confirmar diário</button></form>{% endif %}{% if b.observacao_diario %}<div class="small text-muted mt-1">{{ b.observacao_diario }}</div>{% endif %}</div>{% endif %}
+        {% if b.registro and b.status == 'APROVADO' %}<div class="border-top mt-2 pt-2 js-diario-conferencia"><div class="small fw-semibold mb-1">Conferência do diário no SIGEDUCA</div>{% if b.diario_conferido %}<span class="badge text-bg-success">Diário conferido</span><div class="small text-muted">{{ b.diario_conferido_por.get_full_name|default:b.diario_conferido_por.username }} · {{ b.diario_conferido_em|date:'d/m/Y H:i' }}</div><form method="post" action="{% url 'monitoramento_diario:confirmar_diario_bimestre' b.registro.pk %}" class="mt-1 js-diario-form">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary" name="acao" value="reabrir">Reabrir conferência</button></form>{% else %}<form method="post" action="{% url 'monitoramento_diario:confirmar_diario_bimestre' b.registro.pk %}" class="mt-1 js-diario-form">{% csrf_token %}<input class="form-control form-control-sm mb-1" name="observacao" placeholder="Observação da conferência do diário"><button class="btn btn-sm btn-primary" name="acao" value="confirmar">Confirmar diário</button></form>{% endif %}{% if b.observacao_diario %}<div class="small text-muted mt-1">{{ b.observacao_diario }}</div>{% endif %}</div>{% endif %}
        </div></div>{% endfor %}
       </div></td></tr>{% endfor %}</tbody>
     </table></div>
@@ -167,10 +167,35 @@ function inicializarConferenciaGerEdu(){
        if(result.status==='APROVADO' && card && !card.querySelector('.js-diario-conferencia')){
          const url=(card.dataset.diarioUrl||'').replace('/0/','/'+result.registro_id+'/');
          const painel=document.createElement('div');painel.className='border-top mt-2 pt-2 js-diario-conferencia';
-         painel.innerHTML='<div class="small fw-semibold mb-1">Conferência do diário no SIGEDUCA</div><form method="post" action="'+url+'"><input type="hidden" name="csrfmiddlewaretoken" value="'+csrf+'"><input class="form-control form-control-sm mb-1" name="observacao" placeholder="Observação da conferência do diário (opcional)"><button class="btn btn-sm btn-primary" name="acao" value="confirmar">Confirmar diário</button></form>';
+         painel.innerHTML='<div class="small fw-semibold mb-1">Conferência do diário no SIGEDUCA</div><form method="post" class="js-diario-form" action="'+url+'"><input type="hidden" name="csrfmiddlewaretoken" value="'+csrf+'"><input class="form-control form-control-sm mb-1" name="observacao" placeholder="Observação da conferência do diário (opcional)"><button class="btn btn-sm btn-primary" name="acao" value="confirmar">Confirmar diário</button></form>';
          card.appendChild(painel);
        }
        const teacher=card?.closest('.professor-conferencia'); if(teacher){const set=(sel,val)=>{const el=teacher.querySelector(sel);if(el)el.textContent=val;};set('.js-summary-lancadas',result.total_lancado_prof);set('.js-summary-confirmadas',result.total_confirmado_prof);set('.js-summary-percentual',result.percentual_prof+'%');set('.js-summary-percentual-confirmado',result.percentual_confirmado_prof+'%');}
+     }catch(error){alert(error.message);buttons.forEach(b=>b.disabled=false);}
+   }
+   if(form.matches('.js-diario-form')){
+     event.preventDefault();
+     const card=form.closest('.bimestre-review') || form.closest('.js-diario-conferencia');
+     const buttons=[...form.querySelectorAll('button')];
+     const submitter=event.submitter;
+     const data=new FormData(form);
+     if(submitter?.name)data.set(submitter.name,submitter.value);
+     buttons.forEach(b=>{b.disabled=true;});
+     try{
+       const response=await fetch(form.action,{method:'POST',body:data,headers:{'X-Requested-With':'XMLHttpRequest','X-CSRFToken':csrfToken(form),'Accept':'application/json'}});
+       let result={};
+       try{result=await response.json();}catch(_){throw new Error('O servidor não retornou uma confirmação válida. Verifique os logs do Railway.');}
+       if(!response.ok || !result.ok)throw new Error(result.error || 'Não foi possível atualizar a conferência do diário.');
+       const painel=card?.querySelector('.js-diario-conferencia') || card;
+       if(!painel)throw new Error('A conferência foi salva, mas o cartão não foi localizado para atualização visual.');
+       if(result.diario_conferido){
+         painel.innerHTML='<div class="small fw-semibold mb-1">Conferência do diário no SIGEDUCA</div><span class="badge text-bg-success">Diário conferido</span><div class="small text-muted"></div><form method="post" class="mt-1 js-diario-form" action="'+form.action+'"><input type="hidden" name="csrfmiddlewaretoken" value="'+csrfToken(form)+'"><button class="btn btn-sm btn-outline-secondary" name="acao" value="reabrir">Reabrir conferência</button></form>';
+         const meta=painel.querySelector('.small.text-muted'); if(meta)meta.textContent=result.responsavel+' · '+result.conferido_em;
+         if(result.observacao){const obs=document.createElement('div');obs.className='small text-muted mt-1';obs.textContent=result.observacao;painel.appendChild(obs);}
+       }else{
+         painel.innerHTML='<div class="small fw-semibold mb-1">Conferência do diário no SIGEDUCA</div><form method="post" class="mt-1 js-diario-form" action="'+form.action+'"><input type="hidden" name="csrfmiddlewaretoken" value="'+csrfToken(form)+'"><input class="form-control form-control-sm mb-1" name="observacao" placeholder="Observação da conferência do diário"><button class="btn btn-sm btn-primary" name="acao" value="confirmar">Confirmar diário</button></form>';
+       }
+       const feedback=document.createElement('div');feedback.className='small text-success mt-1';feedback.textContent=result.mensagem||'Conferência atualizada.';painel.appendChild(feedback);
      }catch(error){alert(error.message);buttons.forEach(b=>b.disabled=false);}
    }
    if(form.matches('.js-nota-professor-form')){
