@@ -1,0 +1,17 @@
+GEREDU R60.64.1 — SELEÇÃO EM ETAPAS PARA REGISTRO DA COORDENAÇÃO
+
+ALTERAÇÃO
+O formulário de registro manual foi reorganizado em três etapas:
+1. Selecionar série (etapa + ano escolar).
+2. Selecionar turma (nome e turno).
+3. Selecionar professor e disciplina, filtrados pela turma escolhida.
+
+Os campos bimestre, quantidade, data SIGEDUCA e observação continuam no formulário.
+O campo enviado ao backend continua se chamando "atribuicao", preservando a view e os registros.
+Não há migração e nenhum dado existente é alterado.
+
+PUBLICAÇÃO
+1. Faça backup normal do projeto.
+2. Substitua os arquivos pelo pacote R60.64.1.
+3. Não é necessário executar makemigrations nem migrate para esta alteração.
+4. Publique no Railway e teste a seleção série > turma > professor/disciplina.
