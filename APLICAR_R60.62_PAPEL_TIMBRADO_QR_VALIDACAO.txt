@@ -1,0 +1,25 @@
+GEREDU R60.62 — PAPEL TIMBRADO E VALIDAÇÃO PÚBLICA DE ATAS
+
+ALTERAÇÕES
+- A tela da ata passou a ser um documento independente, sem herdar a barra superior,
+  menu, avisos, cronômetro ou assistente/mascote do painel GerEdu.
+- Cabeçalho institucional com identificação da unidade escolar e dados da ata.
+- QR Code de validação na visualização e no PDF.
+- Nova página pública /fechamento/ata/validar/<código>/ para consulta da autenticidade.
+- A consulta pública informa turma, ano, data, situação e identificador do registro.
+- Novo campo UUID de verificação em ConselhoFinal.
+
+PUBLICAÇÃO
+1. Faça backup do banco de dados e dos arquivos atuais.
+2. Substitua os arquivos pelo conteúdo deste pacote.
+3. Instale dependências atualizadas: pip install -r requirements.txt
+4. Execute: python manage.py migrate
+5. Execute: python manage.py check
+6. Publique no Railway.
+
+IMPORTANTE
+- A rota de validação é pública e não exige login, para que famílias e terceiros possam
+  ler o QR Code e consultar o registro.
+- O QR Code confirma a existência do registro correspondente no GerEdu; não substitui
+  assinatura física, certificação ICP-Brasil ou outros requisitos legais externos.
+- Verifique após publicar se o domínio público do Railway está acessível sem autenticação.

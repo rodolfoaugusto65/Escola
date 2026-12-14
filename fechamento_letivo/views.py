@@ -1,4 +1,5 @@
 import io
+import base64
 from datetime import date
 import csv
 from decimal import Decimal
@@ -551,6 +552,19 @@ def relatorio_correcao_csv(request):
     return response
 
 
+def _qr_ata_data_uri(url):
+    """Gera QR localmente para validação pública do documento."""
+    import qrcode
+    from qrcode.constants import ERROR_CORRECT_M
+    qr = qrcode.QRCode(version=None, error_correction=ERROR_CORRECT_M, box_size=5, border=3)
+    qr.add_data(url)
+    qr.make(fit=True)
+    image = qr.make_image(fill_color='black', back_color='white')
+    buffer = io.BytesIO()
+    image.save(buffer, format='PNG')
+    return 'data:image/png;base64,' + base64.b64encode(buffer.getvalue()).decode('ascii')
+
+
 @login_required
 @coordenacao_required
 def ata(request, conselho_id):
@@ -575,7 +589,18 @@ def ata(request, conselho_id):
         'reclassificados':sum(d.situacao_final=='RECLASSIFICADO' for d in decisoes),
         'sem_resultado':sum(d.situacao_final=='SEM_RESULTADO' for d in decisoes),
     }
-    return render(request,'fechamento_letivo/ata.html',{'conselho':conselho,'professores_ata':professores_ata,'docentes_assinatura':docentes_assinatura,'resumo_resultados':resumo_resultados,'decisoes_ata':decisoes})
+    url_validacao = request.build_absolute_uri(reverse('fechamento_letivo:validar_ata', args=[conselho.codigo_verificacao]))
+    qr_validacao = _qr_ata_data_uri(url_validacao)
+    return render(request,'fechamento_letivo/ata.html',{'conselho':conselho,'professores_ata':professores_ata,'docentes_assinatura':docentes_assinatura,'resumo_resultados':resumo_resultados,'decisoes_ata':decisoes,'url_validacao':url_validacao,'qr_validacao':qr_validacao})
+
+
+def validar_ata(request, codigo):
+    """Página pública para qualquer pessoa confirmar a emissão da ata pelo GerEdu."""
+    conselho = get_object_or_404(
+        ConselhoFinal.objects.select_related('turma').prefetch_related('decisoes'),
+        codigo_verificacao=codigo,
+    )
+    return render(request, 'fechamento_letivo/validar_ata.html', {'conselho': conselho})
 
 
 @login_required
@@ -587,7 +612,7 @@ def ata_pdf(request, conselho_id):
     from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
     from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY
     from reportlab.lib import colors
-    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, KeepTogether
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, KeepTogether, Image as RLImage
     from reportlab.lib.units import cm
     from monitoramento_diario.models import AtribuicaoDisciplinaTurma
 
@@ -625,7 +650,16 @@ def ata_pdf(request, conselho_id):
     ]
     ident=Table(dados_ident,colWidths=[2.0*cm,5.2*cm,1.6*cm,6.0*cm,1.5*cm,4.8*cm])
     ident.setStyle(TableStyle([('GRID',(0,0),(-1,-1),.35,colors.HexColor('#cbd5e1')),('BACKGROUND',(0,0),(0,-1),colors.HexColor('#edf2f7')),('BACKGROUND',(2,0),(2,-1),colors.HexColor('#edf2f7')),('BACKGROUND',(4,0),(4,-1),colors.HexColor('#edf2f7')),('VALIGN',(0,0),(-1,-1),'TOP'),('LEFTPADDING',(0,0),(-1,-1),5),('RIGHTPADDING',(0,0),(-1,-1),5),('TOPPADDING',(0,0),(-1,-1),5),('BOTTOMPADDING',(0,0),(-1,-1),5)]))
-    story.extend([ident,Spacer(1,8),Paragraph('<b>1. Abertura e finalidade</b>',styles['Heading3']),
+    url_validacao = request.build_absolute_uri(reverse('fechamento_letivo:validar_ata', args=[conselho.codigo_verificacao]))
+    qr_bytes = base64.b64decode(_qr_ata_data_uri(url_validacao).split(',', 1)[1])
+    qr_flowable = RLImage(io.BytesIO(qr_bytes), width=2.0*cm, height=2.0*cm)
+    validacao_tbl = Table([[qr_flowable, P('VALIDAÇÃO DE AUTENTICIDADE', head),
+                            P('Aponte a câmera do celular para o QR Code ou acesse: ' + url_validacao, cell)]],
+                          colWidths=[2.4*cm, 5.0*cm, 16.0*cm])
+    validacao_tbl.setStyle(TableStyle([('GRID',(0,0),(-1,-1),.35,colors.HexColor('#cbd5e1')),
+        ('VALIGN',(0,0),(-1,-1),'MIDDLE'),('LEFTPADDING',(0,0),(-1,-1),5),
+        ('RIGHTPADDING',(0,0),(-1,-1),5),('TOPPADDING',(0,0),(-1,-1),4),('BOTTOMPADDING',(0,0),(-1,-1),4)]))
+    story.extend([ident,Spacer(1,6),validacao_tbl,Spacer(1,8),Paragraph('<b>1. Abertura e finalidade</b>',styles['Heading3']),
         Paragraph(f"Aos {('onze dias do mês de dezembro de dois mil e vinte e seis' if conselho.ano_letivo == 2026 else conselho.data_conselho.strftime('%d/%m/%Y'))}, nas dependências da Escola Estadual Rodolfo Augusto Trechaud Curvo, em Cuiabá/MT, realizou-se o Conselho de Classe Final referente ao ano letivo de {conselho.ano_letivo}, da turma {safe(conselho.turma)}. A reunião foi conduzida pela coordenação pedagógica, com a finalidade de analisar coletivamente o processo de ensino e aprendizagem, os resultados finais, a frequência, as situações individuais dos estudantes e os encaminhamentos necessários ao encerramento do ano letivo.",body),
         Paragraph('<b>2. Participantes</b>',styles['Heading3']),
         Paragraph(safe(conselho.participantes or 'Professores relacionados no quadro de assinaturas, coordenação pedagógica e equipe gestora.'),body),

@@ -121,6 +121,7 @@ class ConselhoFinal(models.Model):
     coordenador_nome = models.CharField(max_length=180, blank=True)
     disciplinas_selecionadas = models.JSONField(default=list, blank=True)
     status = models.CharField(max_length=15, choices=STATUS, default='RASCUNHO')
+    codigo_verificacao = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     criado_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='conselhos_finais_criados')
     finalizado_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='conselhos_finais_finalizados')
     finalizado_em = models.DateTimeField(null=True, blank=True)

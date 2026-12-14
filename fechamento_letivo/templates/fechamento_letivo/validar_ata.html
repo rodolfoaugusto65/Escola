@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="pt-br"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Validação de documento | GerEdu</title>
+<style>
+body{margin:0;background:#eef2f6;color:#172b3d;font:15px/1.55 Arial,sans-serif}.wrap{max-width:760px;margin:7vh auto;padding:0 18px}.card{background:#fff;border:1px solid #d8e1ea;border-radius:12px;padding:30px;box-shadow:0 10px 35px #0f172a10}.brand{text-align:center;border-bottom:2px solid #17324d;padding-bottom:18px}.brand small{letter-spacing:2px;color:#64748b;font-weight:bold}.brand h1{font-size:20px;color:#17324d;margin:8px 0}.status{margin:22px 0;padding:14px;border-radius:8px;background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;font-weight:bold}.status.draft{background:#fffbeb;border-color:#fcd34d;color:#92400e}.row{padding:10px 0;border-bottom:1px solid #e2e8f0}.row small{display:block;color:#64748b;text-transform:uppercase;font-size:10px;letter-spacing:.5px}.foot{color:#64748b;font-size:12px;margin-top:22px}
+</style></head><body><main class="wrap"><article class="card">
+<header class="brand"><small>CONSULTA PÚBLICA DE AUTENTICIDADE</small><h1>GEREDU · ESCOLA ESTADUAL RODOLFO AUGUSTO TRECHAUD CURVO</h1><div>Código INEP: 51036533 · Cuiabá/MT</div></header>
+{% if conselho.status == 'FINALIZADO' %}<div class="status">✓ DOCUMENTO LOCALIZADO E REGISTRADO NO GEREDU</div>{% else %}<div class="status draft">⚠ DOCUMENTO LOCALIZADO, MAS A ATA NÃO ESTÁ FINALIZADA</div>{% endif %}
+<div class="row"><small>Documento</small><b>Ata do Conselho de Classe Final</b></div>
+<div class="row"><small>Turma</small><b>{{ conselho.turma }}</b></div>
+<div class="row"><small>Ano letivo</small><b>{{ conselho.ano_letivo }}</b></div>
+<div class="row"><small>Data do conselho</small><b>{% if conselho.ano_letivo == 2026 %}11/12/2026{% else %}{{ conselho.data_conselho|date:'d/m/Y' }}{% endif %}</b></div>
+<div class="row"><small>Situação no sistema</small><b>{{ conselho.get_status_display }}</b></div>
+<div class="row"><small>Identificador de validação</small><b>{{ conselho.codigo_verificacao }}</b></div>
+<p class="foot">Esta consulta confirma que existe no GerEdu um registro de ata associado aos dados acima. A autenticidade do documento deve ser conferida comparando turma, ano, data e situação com o documento apresentado. Esta página não substitui assinaturas físicas ou exigências legais externas ao sistema.</p>
+</article></main></body></html>
