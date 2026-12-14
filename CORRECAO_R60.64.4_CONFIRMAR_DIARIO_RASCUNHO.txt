@@ -1,0 +1,22 @@
+GEREDU R60.64.4 — CONFIRMAR DIÁRIOS EM RASCUNHO
+
+ALTERAÇÕES
+- A ação "Confirmar diário" passa a aparecer também em bimestres RASCUNHO
+  quando há aulas lançadas pelo professor ou ajuste de coordenação incorporado.
+- A rota de confirmação aceita RASCUNHO e APROVADO, desde que a soma de
+  aulas_lancadas + aulas_ajuste_coordenacao seja maior que zero.
+- Para requisições AJAX inválidas, retorna JSON 400 com mensagem clara, sem
+  redirecionamento HTML inesperado.
+- Mantém o fluxo AJAX existente: sem recarregar a página.
+- A conferência do diário é independente da aprovação do lançamento; confirmar
+  o diário não muda status_conferencia para APROVADO.
+
+PRESERVAÇÃO
+- Nenhuma migração ou alteração de modelo.
+- Nenhum lançamento existente é apagado, substituído ou recalculado.
+- Os valores originais e os ajustes de coordenação permanecem separados.
+
+PUBLICAÇÃO
+- Substitua os arquivos do pacote e publique no Railway.
+- Não execute makemigrations; não há migração nova.
+- Teste um bimestre RASCUNHO com aulas registradas e confirme que o botão aparece.

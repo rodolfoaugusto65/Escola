@@ -2352,8 +2352,16 @@ def confirmar_diario_bimestre(request, registro_id):
             reg.observacao_diario = (request.POST.get('observacao') or '').strip()
             mensagem = 'Conferência do diário reaberta.'
         else:
-            if reg.status_conferencia != 'APROVADO':
-                messages.error(request, 'Primeiro aprove o lançamento do professor. Depois será possível confirmar a conferência do diário no SIGEDUCA.')
+            # A conferência material do diário pode ser registrada mesmo quando
+            # o bimestre ainda está em RASCUNHO, desde que exista lançamento
+            # do professor ou ajuste já incorporado pela coordenação.
+            status_permitidos = {'APROVADO', 'RASCUNHO'}
+            total_registrado = (reg.aulas_lancadas or 0) + (reg.aulas_ajuste_coordenacao or 0)
+            if reg.status_conferencia not in status_permitidos or total_registrado <= 0:
+                erro = 'Só é possível confirmar o diário quando houver aulas registradas e o bimestre estiver em rascunho ou aprovado.'
+                if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+                    return JsonResponse({'ok': False, 'error': erro}, status=400)
+                messages.error(request, erro)
                 return redirect(f"{reverse('monitoramento_diario:painel_aulas_coord')}?ano={reg.planejamento.ano}#lista-professores-conferencia")
             reg.diario_conferido = True
             reg.diario_conferido_por = request.user
