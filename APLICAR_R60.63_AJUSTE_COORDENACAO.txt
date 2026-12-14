@@ -1,0 +1,41 @@
+GEREDU R60.63 — INTEGRAÇÃO DOS LANÇAMENTOS DA COORDENAÇÃO
+
+OBJETIVO
+Os registros manuais de aulas feitos pela coordenação para controle do SIGEDUCA passam
+a exigir conferência explícita antes de compor o fechamento do professor.
+
+FLUXO
+1. A coordenação registra professor, turma, disciplina, bimestre, quantidade e data SIGEDUCA.
+2. O registro aparece como "Aguardando conferência".
+3. A coordenação escolhe "Conferir e incorporar" ou "Rejeitar".
+4. Ao confirmar, o sistema localiza/cria o planejamento e o registro do bimestre do professor.
+5. A quantidade é somada no campo aulas_ajuste_coordenacao, sem alterar aulas_lancadas
+   informadas pelo professor.
+6. O registro manual passa a "Conferido e incorporado", com usuário e data da conferência.
+7. O professor e a coordenação veem "Ajuste coordenação" separado e o total combinado.
+8. Um mesmo registro manual não pode ser incorporado duas vezes.
+
+MIGRAÇÃO
+- Nova migration: monitoramento_diario 0047_integrar_ajustes_coordenacao.py
+- Acrescenta aulas_ajuste_coordenacao em RegistroAulasBimestre.
+- Acrescenta status_verificacao, registro_bimestre, verificado_por e verificado_em
+  em RegistroLancamentoCoordenacao.
+- Registros manuais já existentes ficam como PENDENTE para conferência; não são
+  incorporados automaticamente.
+
+PUBLICAÇÃO
+1. Faça backup do banco PostgreSQL.
+2. Substitua os arquivos pelo conteúdo deste pacote.
+3. Publique no Railway. O comando de deploy existente já executa `python manage.py migrate`.
+4. Confirme nos logs que a migration 0047 foi aplicada.
+5. Abra Fechamento de Diários > Lançamentos da coordenação.
+6. Confira os registros pendentes e use "Conferir e incorporar".
+7. Acesse a conta do professor e confira o campo "Ajuste coordenação".
+
+IMPORTANTE
+- O controle não escreve no SIGEDUCA. Ele registra no GerEdu que a coordenação realizou
+  manualmente o lançamento no SIGEDUCA.
+- O valor informado pelo professor não é apagado nem sobrescrito.
+- O ajuste só entra no total depois da confirmação explícita.
+- Se um ajuste for confirmado, a validação anual ativa do professor é invalidada para
+  que o fechamento seja revisto.

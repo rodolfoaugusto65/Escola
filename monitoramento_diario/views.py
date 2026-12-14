@@ -287,7 +287,7 @@ def meu_painel(request):
     planos_aulas=list(PlanejamentoAulasProfessor.objects.filter(professor=professor,ano=ano_atual).prefetch_related('bimestres'))
     aulas_previstas_ano=sum(p.aulas_previstas_ano for p in planos_aulas)
     aulas_lancadas_ano=sum(p.aulas_lancadas_ano for p in planos_aulas)
-    aulas_confirmadas_ano=sum(sum(r.aulas_lancadas for r in p.bimestres.all() if r.status_conferencia=='APROVADO') for p in planos_aulas)
+    aulas_confirmadas_ano=sum(sum(r.aulas_lancadas + r.aulas_ajuste_coordenacao for r in p.bimestres.all() if r.status_conferencia=='APROVADO') for p in planos_aulas)
     pendencias_conferencia=sum(1 for p in planos_aulas for r in p.bimestres.all() if r.status_conferencia in ('ENVIADO','AJUSTE'))
     return render(request,'monitoramento_diario/meu_painel.html',{
         'professor':professor,'cadastro_vinculado':cadastro_vinculado,'registros':registros,'inconsistencias':inconsistencias,'batch':batch,
@@ -549,8 +549,8 @@ def painel(request):
         for b in range(1,5):
             info['bimestres'][b]['previstas'] += plano.aulas_previstas_bimestre
         for reg_bim in plano.bimestres.all():
-            info['lancadas'] += reg_bim.aulas_lancadas
-            info['bimestres'][reg_bim.bimestre]['lancadas'] += reg_bim.aulas_lancadas
+            info['lancadas'] += reg_bim.aulas_lancadas + reg_bim.aulas_ajuste_coordenacao
+            info['bimestres'][reg_bim.bimestre]['lancadas'] += reg_bim.aulas_lancadas + reg_bim.aulas_ajuste_coordenacao
             status = reg_bim.status_conferencia
             info['bimestres'][reg_bim.bimestre]['status'][status] = info['bimestres'][reg_bim.bimestre]['status'].get(status, 0) + 1
 
@@ -757,7 +757,7 @@ def professor_detalhe(request, pk):
         for b in range(1,5):
             reg_bim = regs_bim.get(b)
             previsto = plano.aulas_previstas_bimestre
-            lancado = reg_bim.aulas_lancadas if reg_bim else 0
+            lancado = (reg_bim.aulas_lancadas + reg_bim.aulas_ajuste_coordenacao) if reg_bim else 0
             status = reg_bim.status_conferencia if reg_bim else 'NAO_INICIADO'
             totais_bimestres[b]['previstas'] += previsto
             totais_bimestres[b]['lancadas'] += lancado
@@ -1075,7 +1075,7 @@ def conferencia_ano(request):
         total=len(itens); concluidos=sum(1 for x in itens if x.situacao=='CONCLUIDO')
         pendencias=sum(1 for x in itens if x.situacao=='PENDENTE')
         planos=list(PlanejamentoAulasProfessor.objects.filter(professor=prof,ano=ano).prefetch_related('bimestres'))
-        aulas=sum(r.aulas_lancadas for plano in planos for r in plano.bimestres.all())
+        aulas=sum(r.aulas_lancadas + r.aulas_ajuste_coordenacao for plano in planos for r in plano.bimestres.all())
         validacao=ValidacaoFechamentoProfessor.objects.filter(professor=prof,ano=ano,ativo=True).first()
         validacoes.append({'professor':prof,'total':total,'concluidos':concluidos,'pendencias':pendencias,'pronto':bool(total and total==concluidos and not pendencias),'validacao':validacao,'aulas':aulas,'planos':len(planos)})
     return render(request,'monitoramento_diario/conferencia_ano.html',{'rows':pagina.object_list,'page_obj':pagina,'ano':ano,'q':q,'turma':turma,'componente':componente,'turmas':turmas,'componentes':componentes,'counts':counts,'choices':ConferenciaAnoLetivo.BIMESTRE_CHOICES,'validacoes':validacoes})
@@ -1107,14 +1107,14 @@ def validar_fechamento_professor(request, professor_id, ano):
     total_bimestres=len(planos)*4
     registros=[r for plano in planos for r in plano.bimestres.all()]
     aprovados=[r for r in registros if r.status_conferencia=='APROVADO']
-    aulas_lancadas=sum(int(r.aulas_lancadas or 0) for r in registros)
-    aulas_conferidas=sum(int(r.aulas_lancadas or 0) for r in aprovados)
+    aulas_lancadas=sum(int(r.aulas_lancadas or 0) + int(r.aulas_ajuste_coordenacao or 0) for r in registros)
+    aulas_conferidas=sum(int(r.aulas_lancadas or 0) + int(r.aulas_ajuste_coordenacao or 0) for r in aprovados)
     # A validação exige os quatro bimestres aprovados em cada atribuição.
     completo=all(sum(1 for r in plano.bimestres.all() if r.status_conferencia=='APROVADO')==4 for plano in planos)
     if not completo:
         messages.error(request,'Não é possível emitir o recibo: todos os quatro bimestres de cada diário precisam estar aprovados pela coordenação.')
         return redirect(f"{reverse('monitoramento_diario:conferencia_ano')}?ano={ano}")
-    resumo={'turmas_componentes':[{'turma':p.turma,'componente':p.componente,'bimestres':[{'bimestre':r.bimestre,'aulas':r.aulas_lancadas,'status':r.get_status_conferencia_display()} for r in p.bimestres.all()]} for p in planos],
+    resumo={'turmas_componentes':[{'turma':p.turma,'componente':p.componente,'bimestres':[{'bimestre':r.bimestre,'aulas':r.aulas_lancadas + r.aulas_ajuste_coordenacao,'ajuste_coordenacao':r.aulas_ajuste_coordenacao,'status':r.get_status_conferencia_display()} for r in p.bimestres.all()]} for p in planos],
             'planejamentos':len(planos),'aulas_lancadas':aulas_lancadas,'aulas_conferidas':aulas_conferidas,
             'diarios_conferidos':len(planos),'total_diarios':len(planos),'total_bimestres':total_bimestres}
     ValidacaoFechamentoProfessor.objects.update_or_create(professor=professor,ano=ano,defaults={'validado_por':request.user,'validado_em':timezone.now(),'ativo':True,'total_diarios':len(planos),'diarios_conferidos':len(planos),'total_bimestres_conferidos':total_bimestres,'aulas_lancadas':aulas_lancadas,'aulas_conferidas':aulas_conferidas,'resumo':resumo,'observacao':request.POST.get('observacao','').strip()})
@@ -1151,8 +1151,8 @@ def consulta_fechamento_professor(request):
                     aprovados=[r for r in registros if r.status_conferencia=='APROVADO']
                     ajustes=sum(1 for r in registros if r.status_conferencia=='AJUSTE')
                     aguardando=sum(1 for r in registros if r.status_conferencia=='ENVIADO')
-                    aulas=sum(int(r.aulas_lancadas or 0) for r in registros)
-                    aulas_conferidas=sum(int(r.aulas_lancadas or 0) for r in aprovados)
+                    aulas=sum(int(r.aulas_lancadas or 0) + int(r.aulas_ajuste_coordenacao or 0) for r in registros)
+                    aulas_conferidas=sum(int(r.aulas_lancadas or 0) + int(r.aulas_ajuste_coordenacao or 0) for r in aprovados)
                     validacao=ValidacaoFechamentoProfessor.objects.filter(professor=prof,ano=ano,ativo=True).select_related('validado_por').first()
                     enviados_ou_analisados=len([r for r in registros if r.status_conferencia in ('ENVIADO','APROVADO','AJUSTE')])
                     rascunhos=sum(1 for r in registros if r.status_conferencia=='RASCUNHO')
@@ -1850,8 +1850,9 @@ def planejamento_aulas_professor(request):
         registros = {r.bimestre: r for r in plan.bimestres.all()}
         plan.registros = registros
         plan.bimestre_items = [(b, registros.get(b)) for b in range(1, 5)]
-        plan.total_lancado = sum(r.aulas_lancadas for r in registros.values())
-        plan.total_confirmado = sum(r.aulas_lancadas for r in registros.values() if r.status_conferencia == 'APROVADO')
+        plan.total_lancado = sum(r.aulas_lancadas + r.aulas_ajuste_coordenacao for r in registros.values())
+        plan.total_confirmado = sum(r.aulas_lancadas + r.aulas_ajuste_coordenacao for r in registros.values() if r.status_conferencia == 'APROVADO')
+        plan.total_ajuste_coordenacao = sum(r.aulas_ajuste_coordenacao for r in registros.values())
         plan.percentual = round(plan.total_lancado * 100 / plan.aulas_previstas_ano, 1) if plan.aulas_previstas_ano else 0
         plan.percentual_confirmado = round(plan.total_confirmado * 100 / plan.aulas_previstas_ano, 1) if plan.aulas_previstas_ano else 0
         plan.status_resumo = 'AJUSTE' if any(r.status_conferencia == 'AJUSTE' for r in registros.values()) else ('ENVIADO' if any(r.status_conferencia == 'ENVIADO' for r in registros.values()) else ('APROVADO' if len([r for r in registros.values() if r.status_conferencia == 'APROVADO']) == 4 else 'RASCUNHO'))
@@ -1870,6 +1871,7 @@ def planejamento_aulas_professor(request):
     return render(request, 'monitoramento_diario/planejamento_aulas_professor.html', {
         'professor': professor, 'planos': planos, 'ano': ano, 'calendario': calendario,
         'total_previstas': total_previstas, 'total_lancadas': total_lancadas,
+        'total_ajuste_coordenacao': sum(getattr(p, 'total_ajuste_coordenacao', 0) for p in planos),
         'total_confirmadas': total_confirmadas,
         'percentual_lancado': round(total_lancadas * 100 / total_previstas, 1) if total_previstas else 0,
         'percentual_confirmado': round(total_confirmadas * 100 / total_previstas, 1) if total_previstas else 0,
@@ -2197,15 +2199,15 @@ def conferir_aulas_bimestre(request, registro_id):
         for plano_prof in planos_prof:
             total_previsto_prof += plano_prof.aulas_previstas_ano
             for registro_prof in plano_prof.bimestres.all():
-                total_lancado_prof += registro_prof.aulas_lancadas
+                total_lancado_prof += registro_prof.aulas_lancadas + registro_prof.aulas_ajuste_coordenacao
                 if registro_prof.status_conferencia == 'APROVADO':
-                    total_confirmado_prof += registro_prof.aulas_lancadas
+                    total_confirmado_prof += registro_prof.aulas_lancadas + registro_prof.aulas_ajuste_coordenacao
         return JsonResponse({
             'ok': True, 'registro_id': reg.pk, 'status': reg.status_conferencia,
             'status_label': reg.get_status_conferencia_display(),
             'observacao': reg.observacao_coordenacao,
             'professor_id': reg.planejamento.professor_id,
-            'aulas_lancadas': reg.aulas_lancadas,
+            'aulas_lancadas': reg.aulas_lancadas + reg.aulas_ajuste_coordenacao,
             'total_lancado_prof': total_lancado_prof,
             'total_confirmado_prof': total_confirmado_prof,
             'percentual_prof': round(total_lancado_prof * 100 / total_previsto_prof, 1) if total_previsto_prof else 0,
@@ -2260,8 +2262,8 @@ def painel_aulas_coord(request):
     total_prev = total_lanc = total_confirmadas = total_enviados = total_ajustes = 0
     for plano in planos:
         registros = {r.bimestre: r for r in plano.bimestres.all()}
-        lancadas = sum(r.aulas_lancadas for r in registros.values())
-        confirmadas = sum(r.aulas_lancadas for r in registros.values() if r.status_conferencia == 'APROVADO')
+        lancadas = sum(r.aulas_lancadas + r.aulas_ajuste_coordenacao for r in registros.values())
+        confirmadas = sum(r.aulas_lancadas + r.aulas_ajuste_coordenacao for r in registros.values() if r.status_conferencia == 'APROVADO')
         previstas = plano.aulas_previstas_ano
         percentual = round(lancadas * 100 / previstas, 1) if previstas else 0
         perc_confirmado = round(confirmadas * 100 / previstas, 1) if previstas else 0
@@ -2270,7 +2272,9 @@ def painel_aulas_coord(request):
             reg = registros.get(b)
             itens_bimestre.append({
                 'numero': b, 'registro': reg, 'previstas': plano.aulas_previstas_bimestre,
-                'lancadas': reg.aulas_lancadas if reg else 0,
+                'lancadas': (reg.aulas_lancadas + reg.aulas_ajuste_coordenacao) if reg else 0,
+                'lancadas_professor': reg.aulas_lancadas if reg else 0,
+                'ajuste_coordenacao': reg.aulas_ajuste_coordenacao if reg else 0,
                 'percentual': reg.percentual if reg else 0,
                 'status': reg.status_conferencia if reg else 'NAO_ENVIADO',
                 'status_label': reg.get_status_conferencia_display() if reg else 'Aguardando lançamento',
@@ -2285,7 +2289,8 @@ def painel_aulas_coord(request):
             'APROVADO':'Conferência concluída','PARCIAL':'Lançamento parcial',
             'SEM_ENVIO':'Aguardando lançamento'}.get(situacao, 'Em acompanhamento')
         item = {'plano': plano, 'lancadas': lancadas, 'previstas': previstas,
-            'confirmadas': confirmadas, 'percentual': percentual,
+            'confirmadas': confirmadas, 'ajuste_coordenacao': sum(r.aulas_ajuste_coordenacao for r in registros.values()),
+            'percentual': percentual,
             'percentual_confirmado': perc_confirmado, 'fechamento_ok': percentual >= 85,
             'bimestre_items': itens_bimestre, 'situacao': situacao, 'situacao_label': situacao_label}
         g = grupos.setdefault(plano.professor_id, {
@@ -2338,9 +2343,9 @@ def painel_aulas_coord(request):
         for plano in planos:
             registro_b = next((r for r in plano.bimestres.all() if r.bimestre == numero), None)
             if registro_b:
-                lancados_b += int(registro_b.aulas_lancadas or 0)
+                lancados_b += int(registro_b.aulas_lancadas or 0) + int(registro_b.aulas_ajuste_coordenacao or 0)
                 if registro_b.status_conferencia == 'APROVADO':
-                    confirmados_b += int(registro_b.aulas_lancadas or 0)
+                    confirmados_b += int(registro_b.aulas_lancadas or 0) + int(registro_b.aulas_ajuste_coordenacao or 0)
                 elif registro_b.status_conferencia == 'ENVIADO':
                     enviados_b += 1
                 elif registro_b.status_conferencia == 'AJUSTE':
@@ -2406,6 +2411,7 @@ def painel_aulas_coord(request):
         'turmas_catalogo': list(__import__('turmas.models', fromlist=['Turma']).Turma.objects.filter(ano_letivo=ano).order_by('ano_escolar','nome','turno')),
         'filtro_status': filtro_status, 'percentual_minimo': request.GET.get('percentual_min', ''),
         'total_previstas': total_prev, 'total_lancadas': total_lanc,
+        'total_ajustes_coordenacao': sum(r.aulas_ajuste_coordenacao for plano in planos for r in plano.bimestres.all()),
         'total_confirmadas': total_confirmadas, 'percentual_geral': percentual,
         'percentual_confirmado': percentual_confirmado,
         'total_professores': len(professores), 'total_atribuicoes': len(planos),
@@ -2452,6 +2458,78 @@ def registrar_lancamento_coordenacao(request):
 
 
 @login_required
+@require_POST
+def verificar_lancamento_coordenacao(request, registro_id):
+    """Confere o registro manual e incorpora a quantidade ao ajuste do diário do professor."""
+    if not coordenacao(request.user):
+        return HttpResponseForbidden('Acesso restrito à coordenação.')
+
+    acao = (request.POST.get('acao') or '').strip().lower()
+    if acao not in ('confirmar', 'rejeitar'):
+        messages.error(request, 'Ação de conferência inválida.')
+        return redirect('monitoramento_diario:painel_aulas_coord')
+
+    with transaction.atomic():
+        controle = get_object_or_404(
+            RegistroLancamentoCoordenacao.objects.select_for_update().select_related(
+                'atribuicao__professor', 'atribuicao__turma'
+            ), pk=registro_id
+        )
+        if controle.status_verificacao != 'PENDENTE':
+            messages.warning(request, 'Este registro já foi conferido. Não é possível aplicar o ajuste novamente.')
+            return redirect(f"{reverse('monitoramento_diario:painel_aulas_coord')}?ano={controle.ano}#lancamentos-coordenacao")
+
+        if acao == 'rejeitar':
+            controle.status_verificacao = 'REJEITADO'
+            controle.verificado_por = request.user
+            controle.verificado_em = timezone.now()
+            controle.save(update_fields=['status_verificacao', 'verificado_por', 'verificado_em'])
+            messages.warning(request, 'Registro da coordenação marcado como não confirmado. Nenhuma aula foi adicionada ao diário do professor.')
+        else:
+            atribuicao = controle.atribuicao
+            professor = atribuicao.professor
+            if professor is None:
+                messages.error(request, 'A atribuição não possui professor vinculado. Nenhuma aula foi incorporada.')
+                return redirect(f"{reverse('monitoramento_diario:painel_aulas_coord')}?ano={controle.ano}#lancamentos-coordenacao")
+
+            plano, _ = PlanejamentoAulasProfessor.objects.select_for_update().get_or_create(
+                professor=professor, ano=controle.ano, turma=str(atribuicao.turma),
+                componente=atribuicao.componente,
+                defaults={'aulas_semanais': atribuicao.aulas_semanais}
+            )
+            registro_bimestre, _ = RegistroAulasBimestre.objects.select_for_update().get_or_create(
+                planejamento=plano, bimestre=controle.bimestre
+            )
+            registro_bimestre.aulas_ajuste_coordenacao += controle.quantidade_aulas
+            nota = (
+                f"Ajuste coordenação: +{controle.quantidade_aulas} aula(s), conferido em "
+                f"{timezone.localtime():%d/%m/%Y %H:%M} por "
+                f"{request.user.get_full_name() or request.user.username} (SIGEDUCA: "
+                f"{controle.data_lancamento_sigeduca:%d/%m/%Y})."
+            )
+            registro_bimestre.observacao_coordenacao = '\n'.join(
+                x for x in [registro_bimestre.observacao_coordenacao.strip(), nota] if x
+            )
+            registro_bimestre.save(update_fields=['aulas_ajuste_coordenacao', 'observacao_coordenacao', 'atualizado_em'])
+
+            controle.status_verificacao = 'CONFIRMADO'
+            controle.registro_bimestre = registro_bimestre
+            controle.verificado_por = request.user
+            controle.verificado_em = timezone.now()
+            controle.save(update_fields=['status_verificacao', 'registro_bimestre', 'verificado_por', 'verificado_em'])
+            ValidacaoFechamentoProfessor.objects.filter(
+                professor=professor, ano=controle.ano, ativo=True
+            ).update(ativo=False)
+            messages.success(
+                request,
+                f"Conferido: {controle.quantidade_aulas} aula(s) incorporadas ao campo Ajuste coordenação de "
+                f"{professor.nome} — {atribuicao.turma} — {atribuicao.componente}, {controle.bimestre}º bimestre."
+            )
+
+    return redirect(f"{reverse('monitoramento_diario:painel_aulas_coord')}?ano={controle.ano}#lancamentos-coordenacao")
+
+
+@login_required
 def detalhe_bimestre_geral(request, numero):
     if not coordenacao(request.user):
         return HttpResponseForbidden('Acesso restrito à coordenação.')
@@ -2468,7 +2546,7 @@ def detalhe_bimestre_geral(request, numero):
     for plano in planos:
         registro = next((r for r in plano.bimestres.all() if r.bimestre == bimestre), None)
         previsto = plano.aulas_previstas_bimestre
-        lancado = int(registro.aulas_lancadas or 0) if registro else 0
+        lancado = (int(registro.aulas_lancadas or 0) + int(registro.aulas_ajuste_coordenacao or 0)) if registro else 0
         status = registro.status_conferencia if registro else 'NAO_INICIADO'
         status_label = registro.get_status_conferencia_display() if registro else 'Não iniciado'
         itens.append({'plano': plano, 'registro': registro, 'previstas': previsto, 'lancadas': lancado,
@@ -2511,11 +2589,12 @@ def detalhe_bimestre_turma(request, turma_id, numero):
     for plano in planos:
         registro = next((r for r in plano.bimestres.all() if r.bimestre == bimestre), None)
         previsto = plano.aulas_previstas_bimestre
-        lancado = int(registro.aulas_lancadas or 0) if registro else 0
+        lancado = (int(registro.aulas_lancadas or 0) + int(registro.aulas_ajuste_coordenacao or 0)) if registro else 0
         status = registro.status_conferencia if registro else 'NAO_INICIADO'
         itens.append({
             'plano': plano, 'registro': registro, 'previstas': previsto, 'lancadas': lancado,
             'percentual': round(lancado * 100 / previsto, 1) if previsto else 0,
+            'ajuste_coordenacao': int(registro.aulas_ajuste_coordenacao or 0) if registro else 0,
             'status': status, 'status_label': registro.get_status_conferencia_display() if registro else 'Não iniciado',
         })
         totais['previstas'] += previsto
@@ -2559,7 +2638,7 @@ def turma_conferencia_detalhe(request, turma_id):
     planos_por_chave = {(p.professor_id, (p.componente or '').strip().casefold()): p for p in planos}
     itens = []
     usados = set()
-    totais = {'previstas': 0, 'lancadas': 0, 'confirmadas': 0, 'enviados': 0, 'ajustes': 0, 'aprovados': 0}
+    totais = {'previstas': 0, 'lancadas': 0, 'ajuste_coordenacao': 0, 'confirmadas': 0, 'enviados': 0, 'ajustes': 0, 'aprovados': 0}
 
     def adicionar(componente, professor, plano=None, atribuicao=None):
         registros = {r.bimestre: r for r in plano.bimestres.all()} if plano else {}
@@ -2570,8 +2649,8 @@ def turma_conferencia_detalhe(request, turma_id):
             aulas_semanais = 0
         previstas_bim = aulas_semanais * 10
         previstas_ano = aulas_semanais * 40
-        lancadas = sum(int(r.aulas_lancadas or 0) for r in registros.values())
-        confirmadas = sum(int(r.aulas_lancadas or 0) for r in registros.values() if r.status_conferencia == 'APROVADO')
+        lancadas = sum(int(r.aulas_lancadas or 0) + int(r.aulas_ajuste_coordenacao or 0) for r in registros.values())
+        confirmadas = sum(int(r.aulas_lancadas or 0) + int(r.aulas_ajuste_coordenacao or 0) for r in registros.values() if r.status_conferencia == 'APROVADO')
         bimestres = []
         for numero in range(1, 5):
             reg = registros.get(numero)
@@ -2583,7 +2662,9 @@ def turma_conferencia_detalhe(request, turma_id):
                 status_codigo = reg.status_conferencia
             bimestres.append({
                 'numero': numero, 'registro': reg,
-                'lancadas': int(reg.aulas_lancadas or 0) if reg else 0,
+                'lancadas': (int(reg.aulas_lancadas or 0) + int(reg.aulas_ajuste_coordenacao or 0)) if reg else 0,
+                'lancadas_professor': int(reg.aulas_lancadas or 0) if reg else 0,
+                'ajuste_coordenacao': int(reg.aulas_ajuste_coordenacao or 0) if reg else 0,
                 'previstas': previstas_bim, 'status': status,
                 'status_codigo': status_codigo,
             })
@@ -2592,11 +2673,12 @@ def turma_conferencia_detalhe(request, turma_id):
             'componente': componente, 'professor': professor, 'plano': plano,
             'atribuicao': atribuicao, 'bimestres': bimestres,
             'previstas': previstas_ano, 'lancadas': lancadas,
-            'confirmadas': confirmadas, 'percentual': percentual,
+            'confirmadas': confirmadas, 'ajuste_coordenacao': sum(int(r.aulas_ajuste_coordenacao or 0) for r in registros.values()), 'percentual': percentual,
         }
         itens.append(item)
         totais['previstas'] += previstas_ano
         totais['lancadas'] += lancadas
+        totais['ajuste_coordenacao'] += sum(int(r.aulas_ajuste_coordenacao or 0) for r in registros.values())
         totais['confirmadas'] += confirmadas
         totais['enviados'] += sum(1 for r in registros.values() if r.status_conferencia == 'ENVIADO')
         totais['ajustes'] += sum(1 for r in registros.values() if r.status_conferencia == 'AJUSTE')
@@ -2644,7 +2726,7 @@ def relatorio_professores_aulas(request):
     response = HttpResponse(content_type='text/csv; charset=utf-8-sig')
     response['Content-Disposition'] = f'attachment; filename="geredu_professores_diarios_{ano}.csv"'
     writer = csv.writer(response, delimiter=';')
-    writer.writerow(['Ano','Professor','Matrícula','E-mail cadastrado','Vínculo ativo','Turma','Disciplina','Aulas semanais','Previstas no ano','Lançadas','Confirmadas','Aguardando conferência','Devolvidas para ajuste','Bimestres sem envio','Percentual lançado','Percentual confirmado'])
+    writer.writerow(['Ano','Professor','Matrícula','E-mail cadastrado','Vínculo ativo','Turma','Disciplina','Aulas semanais','Previstas no ano','Lançadas (total)','Ajuste coordenação','Confirmadas','Aguardando conferência','Devolvidas para ajuste','Bimestres sem envio','Percentual lançado','Percentual confirmado'])
     filtro_professor = (request.GET.get('professor') or '').strip().casefold()
     filtro_turma = (request.GET.get('turma') or '').strip().casefold()
     filtro_status = (request.GET.get('situacao') or '').strip().upper()
@@ -2658,8 +2740,8 @@ def relatorio_professores_aulas(request):
             continue
         p = por_chave.get((a.professor_id, turma, a.componente))
         regs = list(p.bimestres.all()) if p else []
-        lancadas = sum(r.aulas_lancadas for r in regs)
-        confirmadas = sum(r.aulas_lancadas for r in regs if r.status_conferencia == 'APROVADO')
+        lancadas = sum(r.aulas_lancadas + r.aulas_ajuste_coordenacao for r in regs)
+        confirmadas = sum(r.aulas_lancadas + r.aulas_ajuste_coordenacao for r in regs if r.status_conferencia == 'APROVADO')
         aguardando = sum(r.status_conferencia == 'ENVIADO' for r in regs)
         ajustes = sum(r.status_conferencia == 'AJUSTE' for r in regs)
         sem_envio = max(0, 4-len(regs)) + sum(r.status_conferencia == 'RASCUNHO' for r in regs)
@@ -2671,7 +2753,7 @@ def relatorio_professores_aulas(request):
         if filtro_status in {'AJUSTE','SEM_ENVIO','AGUARDANDO','REGULAR'} and situacao_linha != filtro_status:
             continue
         cadastro = cadastros.get(a.professor_id)
-        writer.writerow([ano,a.professor.nome,a.professor.matricula or '',cadastro.email if cadastro else '', 'Ativo',turma,a.componente,a.aulas_semanais,previstas,lancadas,confirmadas,aguardando,ajustes,sem_envio,percentual_lancado,round(confirmadas*100/previstas,1) if previstas else 0])
+        writer.writerow([ano,a.professor.nome,a.professor.matricula or '',cadastro.email if cadastro else '', 'Ativo',turma,a.componente,a.aulas_semanais,previstas,lancadas,sum(r.aulas_ajuste_coordenacao for r in regs),confirmadas,aguardando,ajustes,sem_envio,percentual_lancado,round(confirmadas*100/previstas,1) if previstas else 0])
     return response
 
 

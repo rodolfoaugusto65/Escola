@@ -30,6 +30,7 @@ urlpatterns=[
     path('planejamento-aulas/',views.planejamento_aulas_professor,name='planejamento_aulas_professor'),
     path('fechamento-aulas/',views.painel_aulas_coord,name='painel_aulas_coord'),
     path('fechamento-aulas/registrar-coordenacao/',views.registrar_lancamento_coordenacao,name='registrar_lancamento_coordenacao'),
+    path('fechamento-aulas/registrar-coordenacao/<int:registro_id>/conferir/',views.verificar_lancamento_coordenacao,name='verificar_lancamento_coordenacao'),
     path('fechamento-aulas/turma/<int:turma_id>/',views.turma_conferencia_detalhe,name='turma_conferencia_detalhe'),
     path('fechamento-aulas/turma/<int:turma_id>/bimestre/<int:numero>/',views.detalhe_bimestre_turma,name='detalhe_bimestre_turma'),
     path('fechamento-aulas/bimestre/<int:numero>/',views.detalhe_bimestre_geral,name='detalhe_bimestre_geral'),

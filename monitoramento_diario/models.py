@@ -502,7 +502,10 @@ class PlanejamentoAulasProfessor(models.Model):
     @property
     def aulas_previstas_ano(self): return int(self.aulas_semanais) * 40
     @property
-    def aulas_lancadas_ano(self): return sum(r.aulas_lancadas for r in self.bimestres.all())
+    def aulas_lancadas_ano(self):
+        # Total operacional: lançamento informado pelo professor + ajuste
+        # conferido pela coordenação, sem sobrescrever o valor original.
+        return sum(r.aulas_lancadas + r.aulas_ajuste_coordenacao for r in self.bimestres.all())
     @property
     def percentual_ano(self):
         previsto=self.aulas_previstas_ano
@@ -515,6 +518,7 @@ class RegistroAulasBimestre(models.Model):
     planejamento = models.ForeignKey(PlanejamentoAulasProfessor, on_delete=models.CASCADE, related_name='bimestres')
     bimestre = models.PositiveSmallIntegerField(choices=[(1,'1º'),(2,'2º'),(3,'3º'),(4,'4º')])
     aulas_lancadas = models.PositiveIntegerField(default=0)
+    aulas_ajuste_coordenacao = models.PositiveIntegerField(default=0, help_text='Aulas adicionais verificadas e incorporadas pela coordenação.')
     status_conferencia = models.CharField(max_length=12, choices=STATUS_CONFERENCIA, default='RASCUNHO')
     justificativa = models.TextField(blank=True)
     observacao_coordenacao = models.TextField(blank=True)
@@ -527,7 +531,9 @@ class RegistroAulasBimestre(models.Model):
     @property
     def aulas_previstas(self): return self.planejamento.aulas_previstas_bimestre
     @property
-    def percentual(self): return round(self.aulas_lancadas*100/self.aulas_previstas,1) if self.aulas_previstas else 0
+    def percentual(self):
+        total = self.aulas_lancadas + self.aulas_ajuste_coordenacao
+        return round(total*100/self.aulas_previstas,1) if self.aulas_previstas else 0
     @property
     def dentro_variacao(self): return self.percentual >= 85
 
@@ -644,6 +650,11 @@ class RegistroLancamentoCoordenacao(models.Model):
     quantidade_aulas = models.PositiveIntegerField()
     data_lancamento_sigeduca = models.DateField()
     observacao = models.TextField(blank=True)
+    STATUS_VERIFICACAO = [('PENDENTE', 'Aguardando conferência'), ('CONFIRMADO', 'Conferido e incorporado'), ('REJEITADO', 'Não confirmado')]
+    status_verificacao = models.CharField(max_length=12, choices=STATUS_VERIFICACAO, default='PENDENTE', db_index=True)
+    registro_bimestre = models.ForeignKey('RegistroAulasBimestre', null=True, blank=True, on_delete=models.SET_NULL, related_name='ajustes_coordenacao')
+    verificado_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='ajustes_aulas_verificados')
+    verificado_em = models.DateTimeField(null=True, blank=True)
     registrado_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='registros_lancamento_coordenacao')
     criado_em = models.DateTimeField(auto_now_add=True)
     atualizado_em = models.DateTimeField(auto_now=True)
