@@ -1,4 +1,5 @@
 import tempfile, os
+import logging
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
@@ -2459,7 +2460,7 @@ def registrar_lancamento_coordenacao(request):
 
 @login_required
 @require_POST
-def verificar_lancamento_coordenacao(request, registro_id):
+def _verificar_lancamento_coordenacao_impl(request, registro_id):
     """Confere o registro manual e incorpora a quantidade ao ajuste do diário do professor."""
     if not coordenacao(request.user):
         return HttpResponseForbidden('Acesso restrito à coordenação.')
@@ -2767,3 +2768,22 @@ def salvar_periodos_bimestre(request):
         PeriodoBimestreMonitoramento.objects.update_or_create(ano=ano,bimestre=b,defaults={'inicio':ini,'fim':fim})
     messages.success(request,'Períodos bimestrais atualizados.')
     return redirect(f'{request.path}?ano={ano}')
+
+
+@login_required
+@require_POST
+def verificar_lancamento_coordenacao(request, registro_id):
+    """Executa a conferência com diagnóstico explícito para evitar erro 500 sem contexto."""
+    try:
+        return _verificar_lancamento_coordenacao_impl(request, registro_id)
+    except Exception:
+        logging.getLogger(__name__).exception(
+            "Falha ao conferir/incorporar lançamento da coordenação (registro_id=%s)",
+            registro_id,
+        )
+        messages.error(
+            request,
+            "Não foi possível incorporar este lançamento. Nenhuma alteração parcial foi mantida. "
+            "A equipe técnica recebeu o diagnóstico no log do servidor."
+        )
+        return redirect("monitoramento_diario:painel_aulas_coord")
