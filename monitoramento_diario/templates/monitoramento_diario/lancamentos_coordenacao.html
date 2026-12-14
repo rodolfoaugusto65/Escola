@@ -1,0 +1,80 @@
+{% extends 'core/base.html' %}
+{% load l10n %}
+{% block title %}Lançamentos da coordenação | GerEdu{% endblock %}
+{% block content %}
+<style>
+.coord-wrap{max-width:1500px}.coord-panel{background:#fff;border:1px solid #e4eaf0;border-radius:16px;padding:20px}
+.coord-step{background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:14px;height:100%}
+.coord-table th{font-size:.72rem;text-transform:uppercase;letter-spacing:.04em;color:#64748b;white-space:nowrap}
+.coord-table td{vertical-align:middle}
+</style>
+<div class="container-fluid py-4 coord-wrap">
+ <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+  <div><div class="small text-primary fw-semibold">GEREDU · FECHAMENTO DE DIÁRIOS</div><h1 class="h3 fw-bold mb-1">Lançamentos da coordenação</h1><p class="text-secondary mb-0">Registre, confira e acompanhe os lançamentos manuais feitos no SIGEDUCA.</p></div>
+  <div class="d-flex gap-2 align-items-center">
+   <form method="get" class="d-flex gap-2"><input class="form-control" type="number" name="ano" value="{{ ano }}" style="width:110px"><button class="btn btn-outline-primary">Consultar ano</button></form>
+   <a class="btn btn-outline-primary" href="{% url 'monitoramento_diario:painel_aulas_coord' %}?ano={{ ano }}">Voltar à conferência dos professores</a>
+  </div>
+ </div>
+ <nav class="nav nav-pills gap-2 mb-3"><a class="nav-link" href="{% url 'monitoramento_diario:painel_aulas_coord' %}?ano={{ ano }}">Conferência dos professores</a><a class="nav-link active" href="{% url 'monitoramento_diario:painel_lancamentos_coordenacao' %}?ano={{ ano }}">Lançamentos da coordenação</a></nav>
+ <section class="coord-panel mb-4" id="lancamentos-coordenacao">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3"><div><h2 class="h5 fw-bold mb-1">Novo registro manual</h2><p class="small text-muted mb-0">Selecione série, turma e professor. Após salvar, a tela mantém os dados para facilitar o próximo registro.</p></div><span class="badge text-bg-info">Controle administrativo</span></div>
+  <form method="post" action="{% url 'monitoramento_diario:registrar_lancamento_coordenacao' %}" class="border rounded-3 p-3" id="form-registro-coordenacao">{% csrf_token %}
+   <input type="hidden" name="ano" value="{{ ano }}">
+   <div class="row g-3 align-items-end">
+    <div class="col-12 col-md-4"><label class="form-label small fw-semibold" for="coord-serie">1. Série / etapa</label><select class="form-select" id="coord-serie" required><option value="">Selecione a série</option></select></div>
+    <div class="col-12 col-md-4"><label class="form-label small fw-semibold" for="coord-turma">2. Turma</label><select class="form-select" id="coord-turma" required disabled><option value="">Primeiro selecione a série</option></select></div>
+    <div class="col-12 col-md-4"><label class="form-label small fw-semibold" for="coord-atribuicao">3. Professor e disciplina</label><select class="form-select" id="coord-atribuicao" name="atribuicao" required disabled><option value="">Selecione primeiro a turma</option></select></div>
+    <div class="col-6 col-md-2"><label class="form-label small fw-semibold">Bimestre</label><select class="form-select" name="bimestre" required><option value="">Selecione</option><option value="1">1º</option><option value="2">2º</option><option value="3">3º</option><option value="4">4º</option></select></div>
+    <div class="col-6 col-md-2"><label class="form-label small fw-semibold" for="coord-quantidade">Quantidade de aulas</label><input id="coord-quantidade" class="form-control" type="number" min="1" max="500" name="quantidade_aulas" required></div>
+    <div class="col-12 col-md-3"><label class="form-label small fw-semibold">Data no SIGEDUCA</label><input class="form-control" type="date" name="data_lancamento_sigeduca" required></div>
+    <div class="col-12 col-md-5"><label class="form-label small fw-semibold">Observação (opcional)</label><input class="form-control" name="observacao" maxlength="1000" placeholder="Ex.: conferência e lançamento manual realizados pela coordenação"></div>
+    <div class="col-12 d-flex justify-content-between align-items-center"><span class="small text-muted">O registro só será incorporado ao diário após conferência.</span><button class="btn btn-primary px-4" id="btn-enviar-coord" disabled>Salvar e continuar lançando</button></div>
+   </div>
+  </form>
+  <div id="coord-atribuicoes-data" class="d-none" aria-hidden="true">{% for a in atribuicoes_lancamento %}<span data-id="{{ a.pk }}" data-serie="{{ a.turma.etapa }}|{{ a.turma.ano_escolar }}" data-serie-label="{{ a.turma.get_etapa_display }} · {{ a.turma.ano_escolar }}" data-turma-id="{{ a.turma_id }}" data-turma-label="{{ a.turma.nome }} ({{ a.turma.get_turno_display }})" data-professor="{{ a.professor.nome|default:'Professor não vinculado'|escape }}" data-disciplina="{{ a.componente|escape }}"></span>{% endfor %}</div>
+ </section>
+ <section class="coord-panel">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3"><div><h2 class="h5 fw-bold mb-1">Histórico de lançamentos</h2><p class="small text-muted mb-0">Somente registros confirmados são incorporados ao Ajuste coordenação.</p></div><span class="badge text-bg-light">{{ registros_coordenacao|length }} registro(s) recentes</span></div>
+  <div class="table-responsive"><table class="table table-sm table-hover align-middle coord-table"><thead><tr><th>Data SIGEDUCA</th><th>Professor</th><th>Turma</th><th>Disciplina</th><th>Bimestre</th><th>Aulas</th><th>Registrado por</th><th>Situação</th><th>Observação</th><th>Ação</th></tr></thead><tbody>
+  {% for r in registros_coordenacao %}
+   <tr><td>{{ r.data_lancamento_sigeduca|date:'d/m/Y' }}</td><td>{{ r.atribuicao.professor.nome|default:'—' }}</td><td>{{ r.atribuicao.turma }}</td><td>{{ r.atribuicao.componente }}</td><td>{{ r.bimestre }}º</td><td class="fw-bold">{{ r.quantidade_aulas }}</td><td>{{ r.registrado_por.get_full_name|default:r.registrado_por.username|default:'—' }}</td>
+   <td>{% if r.status_verificacao == 'CONFIRMADO' %}<span class="badge text-bg-success">Conferido e incorporado</span>{% elif r.status_verificacao == 'REJEITADO' %}<span class="badge text-bg-danger">Não confirmado</span>{% elif r.status_verificacao == 'EXCLUIDO' %}<span class="badge text-bg-secondary">Excluído (histórico)</span>{% else %}<span class="badge text-bg-warning">Aguardando conferência</span>{% endif %}{% if r.verificado_por %}<div class="small text-muted mt-1">{{ r.verificado_por.get_full_name|default:r.verificado_por.username }} · {{ r.verificado_em|date:'d/m/Y H:i' }}</div>{% endif %}</td><td>{{ r.observacao|default:'—' }}</td>
+   <td class="text-nowrap">
+    {% if r.status_verificacao == 'PENDENTE' %}<form method="post" action="{% url 'monitoramento_diario:verificar_lancamento_coordenacao' r.pk %}" class="d-flex gap-1 flex-wrap mb-2">{% csrf_token %}<button class="btn btn-sm btn-success" name="acao" value="confirmar">Conferir e incorporar</button><button class="btn btn-sm btn-outline-danger" name="acao" value="rejeitar">Rejeitar</button></form>{% elif r.status_verificacao == 'CONFIRMADO' %}<span class="small text-success d-block mb-2">+{{ r.quantidade_aulas }} no ajuste</span>{% endif %}
+    {% if r.status_verificacao != 'EXCLUIDO' %}<details><summary class="small text-primary" style="cursor:pointer">Editar / excluir</summary><form method="post" action="{% url 'monitoramento_diario:editar_lancamento_coordenacao' r.pk %}" class="border rounded p-2 mt-2">{% csrf_token %}<label class="form-label small">Professor · turma · disciplina</label><select class="form-select form-select-sm mb-1" name="atribuicao" required>{% for a in atribuicoes_lancamento %}<option value="{{ a.pk }}" {% if a.pk == r.atribuicao_id %}selected{% endif %}>{{ a.professor.nome }} · {{ a.turma }} · {{ a.componente }}</option>{% endfor %}</select><input type="hidden" name="ano" value="{{ ano }}"><div class="row g-1"><div class="col-4"><label class="form-label small">Bimestre</label><select name="bimestre" class="form-select form-select-sm"><option value="1" {% if r.bimestre == 1 %}selected{% endif %}>1º</option><option value="2" {% if r.bimestre == 2 %}selected{% endif %}>2º</option><option value="3" {% if r.bimestre == 3 %}selected{% endif %}>3º</option><option value="4" {% if r.bimestre == 4 %}selected{% endif %}>4º</option></select></div><div class="col-4"><label class="form-label small">Aulas</label><input class="form-control form-control-sm" type="number" min="1" max="500" name="quantidade_aulas" value="{{ r.quantidade_aulas }}" required></div><div class="col-4"><label class="form-label small">Data SIGEDUCA</label><input class="form-control form-control-sm" type="date" name="data_lancamento_sigeduca" value="{{ r.data_lancamento_sigeduca|date:'Y-m-d' }}" required></div></div><input class="form-control form-control-sm mt-1" name="observacao" value="{{ r.observacao }}" placeholder="Observação"><button class="btn btn-sm btn-primary mt-2">Salvar edição</button></form><form method="post" action="{% url 'monitoramento_diario:excluir_lancamento_coordenacao' r.pk %}" class="mt-1" onsubmit="return confirm('Excluir este lançamento? Se já incorporado, o ajuste será revertido.');">{% csrf_token %}<button class="btn btn-sm btn-outline-danger">Excluir registro</button></form></details>{% else %}<span class="small text-muted">Registro preservado no histórico</span>{% endif %}
+   </td></tr>
+  {% empty %}<tr><td colspan="10" class="text-center text-muted py-4">Nenhum lançamento registrado neste ano.</td></tr>{% endfor %}
+  </tbody></table></div>
+ </section>
+</div>
+<script>
+(function(){
+ const root=document.getElementById('coord-atribuicoes-data'); if(!root)return;
+ const form=document.getElementById('form-registro-coordenacao');
+ const serie=document.getElementById('coord-serie'), turma=document.getElementById('coord-turma'), atrib=document.getElementById('coord-atribuicao');
+ const enviar=document.getElementById('btn-enviar-coord'), quantidade=document.getElementById('coord-quantidade');
+ const dados=[...root.querySelectorAll('span')].map(x=>x.dataset);
+ const reset=(el,label)=>{el.innerHTML='';const o=document.createElement('option');o.value='';o.textContent=label;el.append(o);};
+ const series=new Map();dados.forEach(d=>{if(!series.has(d.serie))series.set(d.serie,d.serieLabel);});
+ [...series].sort((a,b)=>a[1].localeCompare(b[1],'pt-BR',{numeric:true})).forEach(([v,l])=>{const o=document.createElement('option');o.value=v;o.textContent=l;serie.append(o);});
+ function montarTurmas(selected=''){reset(turma,serie.value?'Selecione a turma':'Primeiro selecione a série');reset(atrib,'Selecione professor e disciplina');turma.disabled=!serie.value;atrib.disabled=true;enviar.disabled=true;
+  const map=new Map();dados.filter(d=>d.serie===serie.value).forEach(d=>{if(!map.has(d.turmaId))map.set(d.turmaId,d.turmaLabel);});
+  [...map].sort((a,b)=>a[1].localeCompare(b[1],'pt-BR',{numeric:true})).forEach(([v,l])=>{const o=document.createElement('option');o.value=v;o.textContent=l;turma.append(o);});
+  if(selected){turma.value=selected;montarAtribuicoes();}
+ }
+ function montarAtribuicoes(selected=''){reset(atrib,turma.value?'Selecione professor e disciplina':'Selecione primeiro a turma');atrib.disabled=!turma.value;enviar.disabled=true;
+  dados.filter(d=>d.serie===serie.value&&d.turmaId===turma.value).sort((a,b)=>(a.professor+a.disciplina).localeCompare(b.professor+b.disciplina,'pt-BR')).forEach(d=>{const o=document.createElement('option');o.value=d.id;o.textContent=d.professor+' · '+d.disciplina;atrib.append(o);});
+  if(selected){atrib.value=selected;enviar.disabled=!atrib.value;}
+ }
+ serie.addEventListener('change',()=>montarTurmas());turma.addEventListener('change',()=>montarAtribuicoes());atrib.addEventListener('change',()=>{enviar.disabled=!atrib.value;});
+ form.addEventListener('submit',()=>{const state={serie:serie.value,turma:turma.value,atribuicao:atrib.value,bimestre:form.elements.bimestre.value,quantidade:quantidade.value,data:form.elements.data_lancamento_sigeduca.value,observacao:form.elements.observacao.value};try{sessionStorage.setItem('gereduCoordForm',JSON.stringify(state));}catch(e){}});
+ const params=new URLSearchParams(location.search);
+ if(params.get('continuar')==='1'){
+  try{const state=JSON.parse(sessionStorage.getItem('gereduCoordForm')||'{}');if(state.serie){serie.value=state.serie;montarTurmas(state.turma);montarAtribuicoes(state.atribuicao);}if(state.bimestre)form.elements.bimestre.value=state.bimestre;if(params.get('salvo')==='1'){quantidade.value='';}else if(state.quantidade){quantidade.value=state.quantidade;}if(state.data)form.elements.data_lancamento_sigeduca.value=state.data;if(state.observacao)form.elements.observacao.value=state.observacao;}catch(e){}
+  sessionStorage.removeItem('gereduCoordForm');
+  setTimeout(()=>{quantidade.focus();quantidade.select();},150);
+ }
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,54 @@
+GEREDU R60.64.2 — FLUXO DE CONFERÊNCIA E ABA DE LANÇAMENTOS
+
+ALTERAÇÕES
+1. Lançamentos da coordenação em página/aba independente:
+   /monitoramento-diario/fechamento-aulas/lancamentos/
+   O dashboard principal deixa de consultar e carregar a lista de lançamentos e as
+   atribuições usadas pelo formulário manual. Isso reduz consultas na abertura da
+   conferência dos professores.
+2. Formulário de lançamentos:
+   - seleção em cascata de série, turma e professor/disciplina;
+   - após salvar, mantém série, turma, professor, bimestre, data e observação;
+   - limpa somente a quantidade para o próximo registro;
+   - devolve o foco ao campo quantidade para continuar lançando.
+3. Rascunhos com ajuste de coordenação:
+   - quando há aulas incorporadas pela coordenação em um registro RASCUNHO,
+     ele passa a ser exibido como aguardando conferência;
+   - são exibidos botões para aprovar ou devolver o lançamento da coordenação;
+   - depois da aprovação, o botão de confirmação do diário SIGEDUCA aparece
+     imediatamente sem recarregar a página;
+   - após confirmar o diário, o sistema volta ao painel de conferência.
+4. Contagens do dashboard:
+   - rascunhos com ajuste de coordenação são contados como aguardando conferência,
+     não como bimestres sem envio.
+5. Histórico:
+   - registros excluídos logicamente continuam visíveis como histórico;
+   - não são editáveis novamente.
+6. Auditoria:
+   - a observação de conferência é acrescentada ao histórico existente, sem
+     apagar a trilha de ajustes da coordenação.
+
+PRESERVAÇÃO
+- Nenhum model foi alterado.
+- Nenhuma migração nova.
+- Nenhum lançamento existente é excluído ou regravado.
+- A quantidade original do professor permanece separada do Ajuste coordenação.
+
+PUBLICAÇÃO
+1. Faça backup do banco PostgreSQL.
+2. Substitua os arquivos pelo conteúdo do pacote.
+3. Não execute makemigrations.
+4. O migrate habitual do Railway pode permanecer; esta atualização não possui migração.
+5. Publique e teste:
+   a) abrir Conferência dos professores;
+   b) abrir Lançamentos da coordenação;
+   c) registrar uma quantidade e confirmar que os campos permanecem e o foco volta
+      para Quantidade de aulas;
+   d) no perfil de um professor com RASCUNHO e Ajuste coordenação > 0, confirmar
+      o lançamento da coordenação;
+   e) confirmar o diário SIGEDUCA no mesmo cartão.
+
+VALIDAÇÃO
+A sintaxe dos arquivos Python e verificações estruturais foram executadas.
+O comando manage.py check não pôde ser executado neste ambiente porque Django
+não está instalado. A validação integrada deve ocorrer no Railway após backup.

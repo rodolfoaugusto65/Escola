@@ -49,114 +49,13 @@
    {% endfor %}
   </div>
  </section>
- <nav class="nav nav-pills gap-2 mb-3" aria-label="Abas do fechamento de diários"><a class="nav-link active" href="#">Visão geral</a><a class="nav-link" href="#pendencias-bimestres">Pendências por bimestre</a><a class="nav-link" href="#lancamentos-coordenacao">Lançamentos da coordenação</a></nav>
+ <nav class="nav nav-pills gap-2 mb-3" aria-label="Abas do fechamento de diários"><a class="nav-link active" href="{% url 'monitoramento_diario:painel_aulas_coord' %}?ano={{ ano }}">Conferência dos professores</a><a class="nav-link" href="{% url 'monitoramento_diario:painel_lancamentos_coordenacao' %}?ano={{ ano }}">Lançamentos da coordenação</a><a class="nav-link" href="#pendencias-bimestres">Pendências por bimestre</a></nav>
  <section class="monitor-stat mb-4" id="pendencias-bimestres">
   <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3"><div><h2 class="h5 fw-bold mb-1">Pendências por bimestre</h2><p class="small text-muted mb-0">Bimestres sem envio, devolvidos ou abaixo de 85% das aulas previstas.</p></div><span class="badge text-bg-warning">{{ bimestres_com_problemas|length }} bimestre(s) com alerta</span></div>
   <div class="table-responsive"><table class="table table-sm table-hover align-middle"><thead><tr><th>Bimestre</th><th>Previstas</th><th>Lançadas</th><th>Percentual</th><th>Sem envio</th><th>Devolvidos</th><th>Abaixo de 85%</th><th></th></tr></thead><tbody>
   {% for b in resumo_bimestres %}<tr><td class="fw-bold">{{ b.numero }}º bimestre</td><td>{{ b.previstas }}</td><td>{{ b.lancadas }}</td><td><span class="badge {% if b.percentual >= 85 %}text-bg-success{% else %}text-bg-warning{% endif %}">{{ b.percentual }}%</span></td><td>{{ b.sem_envio }}</td><td>{{ b.ajustes }}</td><td>{{ b.abaixo_meta }}</td><td><a class="btn btn-sm btn-outline-primary" href="{% url 'monitoramento_diario:detalhe_bimestre_geral' b.numero %}?ano={{ ano }}">Conferir</a></td></tr>{% endfor %}
   </tbody></table></div>
   {% if not bimestres_com_problemas %}<div class="alert alert-success mb-0">Não há pendências identificadas nos quatro bimestres.</div>{% endif %}
- </section>
- <section class="monitor-stat mb-4" id="lancamentos-coordenacao">
-  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3"><div><h2 class="h5 fw-bold mb-1">Registro manual da coordenação</h2><p class="small text-muted mb-0">Registre as aulas realizadas no SIGEDUCA. Após conferência, a quantidade será incorporada ao campo Ajuste coordenação do diário do professor.</p></div><span class="badge text-bg-info">Controle administrativo</span></div>
-  <form method="post" action="{% url 'monitoramento_diario:registrar_lancamento_coordenacao' %}" class="border rounded-3 p-3 mb-3" id="form-registro-coordenacao">{% csrf_token %}
-    <input type="hidden" name="ano" value="{{ ano }}">
-    <div class="row g-3 align-items-end">
-      <div class="col-12 col-md-4">
-        <label class="form-label small fw-semibold" for="coord-serie">1. Selecione a série</label>
-        <select class="form-select" id="coord-serie" required>
-          <option value="">Selecione a série</option>
-        </select>
-      </div>
-      <div class="col-12 col-md-4">
-        <label class="form-label small fw-semibold" for="coord-turma">2. Selecione a turma</label>
-        <select class="form-select" id="coord-turma" required disabled>
-          <option value="">Primeiro selecione a série</option>
-        </select>
-      </div>
-      <div class="col-12 col-md-4">
-        <label class="form-label small fw-semibold" for="coord-atribuicao">3. Professor e disciplina</label>
-        <select class="form-select" id="coord-atribuicao" name="atribuicao" required disabled>
-          <option value="">Selecione primeiro a turma</option>
-        </select>
-        <div class="form-text">Os professores e componentes serão exibidos conforme a turma escolhida.</div>
-      </div>
-      <div class="col-6 col-md-2">
-        <label class="form-label small fw-semibold">Bimestre</label>
-        <select class="form-select" name="bimestre" required><option value="">Selecione</option><option value="1">1º</option><option value="2">2º</option><option value="3">3º</option><option value="4">4º</option></select>
-      </div>
-      <div class="col-6 col-md-2">
-        <label class="form-label small fw-semibold">Quantidade de aulas</label>
-        <input class="form-control" type="number" min="1" max="500" name="quantidade_aulas" required>
-      </div>
-      <div class="col-12 col-md-3">
-        <label class="form-label small fw-semibold">Data no SIGEDUCA</label>
-        <input class="form-control" type="date" name="data_lancamento_sigeduca" required>
-      </div>
-      <div class="col-12 col-md-5">
-        <label class="form-label small fw-semibold">Observação (opcional)</label>
-        <input class="form-control" name="observacao" maxlength="1000" placeholder="Ex.: conferência e lançamento manual realizados pela coordenação">
-      </div>
-      <div class="col-12 d-flex justify-content-end">
-        <button class="btn btn-primary" id="btn-enviar-coord" disabled>Enviar para conferência</button>
-      </div>
-    </div>
-  </form>
-  <div id="coord-atribuicoes-data" class="d-none" aria-hidden="true">
-    {% for a in atribuicoes_lancamento %}
-      <span data-id="{{ a.pk }}"
-            data-serie="{{ a.turma.etapa }}|{{ a.turma.ano_escolar }}"
-            data-serie-label="{{ a.turma.get_etapa_display }} · {{ a.turma.ano_escolar }}"
-            data-turma-id="{{ a.turma_id }}"
-            data-turma-label="{{ a.turma.nome }} ({{ a.turma.get_turno_display }})"
-            data-professor="{{ a.professor.nome|default:'Professor não vinculado'|escape }}"
-            data-disciplina="{{ a.componente|escape }}"></span>
-    {% endfor %}
-  </div>
-  <script>
-  (function () {
-    const root = document.getElementById('lancamentos-coordenacao');
-    if (!root) return;
-    const serie = root.querySelector('#coord-serie');
-    const turma = root.querySelector('#coord-turma');
-    const atribuicao = root.querySelector('#coord-atribuicao');
-    const enviar = root.querySelector('#btn-enviar-coord');
-    const dados = Array.from(root.querySelectorAll('#coord-atribuicoes-data span')).map(el => el.dataset);
-    const reset = (select, label) => { select.innerHTML = ''; const op = document.createElement('option'); op.value = ''; op.textContent = label; select.appendChild(op); };
-    const series = new Map();
-    dados.forEach(d => { if (!series.has(d.serie)) series.set(d.serie, d.serieLabel); });
-    Array.from(series.entries()).sort((a,b) => a[1].localeCompare(b[1], 'pt-BR', {numeric:true})).forEach(([value,label]) => {
-      const op = document.createElement('option'); op.value = value; op.textContent = label; serie.appendChild(op);
-    });
-    serie.addEventListener('change', () => {
-      reset(turma, serie.value ? 'Selecione a turma' : 'Primeiro selecione a série');
-      reset(atribuicao, 'Selecione professor e disciplina');
-      turma.disabled = !serie.value; atribuicao.disabled = true; enviar.disabled = true;
-      if (!serie.value) return;
-      const turmas = new Map();
-      dados.filter(d => d.serie === serie.value).forEach(d => {
-        if (!turmas.has(d.turmaId)) turmas.set(d.turmaId, d.turmaLabel);
-      });
-      Array.from(turmas.entries()).sort((a,b) => a[1].localeCompare(b[1], 'pt-BR', {numeric:true})).forEach(([value,label]) => {
-        const op = document.createElement('option'); op.value = value; op.textContent = label; turma.appendChild(op);
-      });
-    });
-    turma.addEventListener('change', () => {
-      reset(atribuicao, turma.value ? 'Selecione o professor e a disciplina' : 'Selecione primeiro a turma');
-      atribuicao.disabled = !turma.value; enviar.disabled = true;
-      if (!turma.value) return;
-      dados.filter(d => d.serie === serie.value && d.turmaId === turma.value)
-        .sort((a,b) => (a.professor + a.disciplina).localeCompare(b.professor + b.disciplina, 'pt-BR'))
-        .forEach(d => {
-          const op = document.createElement('option'); op.value = d.id;
-          op.textContent = d.professor + ' · ' + d.disciplina; atribuicao.appendChild(op);
-        });
-    });
-    atribuicao.addEventListener('change', () => { enviar.disabled = !atribuicao.value; });
-  })();
-  </script>
-  <div class="table-responsive"><table class="table table-sm table-hover align-middle"><thead><tr><th>Data SIGEDUCA</th><th>Professor</th><th>Turma</th><th>Disciplina</th><th>Bimestre</th><th>Aulas</th><th>Registrado por</th><th>Situação</th><th>Observação</th><th>Ação</th></tr></thead><tbody>{% for r in registros_coordenacao %}<tr><td>{{ r.data_lancamento_sigeduca|date:'d/m/Y' }}</td><td>{{ r.atribuicao.professor.nome|default:'—' }}</td><td>{{ r.atribuicao.turma }}</td><td>{{ r.atribuicao.componente }}</td><td>{{ r.bimestre }}º</td><td class="fw-bold">{{ r.quantidade_aulas }}</td><td>{{ r.registrado_por.get_full_name|default:r.registrado_por.username|default:'—' }}</td><td>{% if r.status_verificacao == 'CONFIRMADO' %}<span class="badge text-bg-success">Conferido e incorporado</span>{% elif r.status_verificacao == 'REJEITADO' %}<span class="badge text-bg-danger">Não confirmado</span>{% elif r.status_verificacao == 'EXCLUIDO' %}<span class="badge text-bg-secondary">Excluído</span>{% else %}<span class="badge text-bg-warning">Aguardando conferência</span>{% endif %}{% if r.verificado_por %}<div class="small text-muted mt-1">{{ r.verificado_por.get_full_name|default:r.verificado_por.username }} · {{ r.verificado_em|date:'d/m/Y H:i' }}</div>{% endif %}{% if r.excluido_por %}<div class="small text-muted">Excluído por {{ r.excluido_por.get_full_name|default:r.excluido_por.username }} · {{ r.excluido_em|date:'d/m/Y H:i' }}</div>{% endif %}</td><td>{{ r.observacao|default:'—' }}</td><td>{% if r.status_verificacao == 'PENDENTE' %}<form method="post" action="{% url 'monitoramento_diario:verificar_lancamento_coordenacao' r.pk %}" class="d-flex gap-1 flex-wrap mb-2">{% csrf_token %}<button class="btn btn-sm btn-success" name="acao" value="confirmar">Conferir e incorporar</button><button class="btn btn-sm btn-outline-danger" name="acao" value="rejeitar">Rejeitar</button></form>{% elif r.status_verificacao == 'CONFIRMADO' %}<span class="small text-success d-block mb-2">+{{ r.quantidade_aulas }} no ajuste</span>{% endif %}{% if r.status_verificacao != 'EXCLUIDO' %}<details><summary class="small text-primary" style="cursor:pointer">Editar / excluir</summary><form method="post" action="{% url 'monitoramento_diario:editar_lancamento_coordenacao' r.pk %}" class="border rounded p-2 mt-2">{% csrf_token %}<label class="form-label small">Professor · turma · disciplina</label><select class="form-select form-select-sm mb-1" name="atribuicao" required>{% for a in atribuicoes_lancamento %}<option value="{{ a.pk }}" {% if a.pk == r.atribuicao_id %}selected{% endif %}>{{ a.professor.nome }} · {{ a.turma }} · {{ a.componente }}</option>{% endfor %}</select><input type="hidden" name="ano" value="{{ ano }}"><div class="row g-1"><div class="col-4"><label class="form-label small">Bimestre</label><select name="bimestre" class="form-select form-select-sm"><option value="1" {% if r.bimestre == 1 %}selected{% endif %}>1º</option><option value="2" {% if r.bimestre == 2 %}selected{% endif %}>2º</option><option value="3" {% if r.bimestre == 3 %}selected{% endif %}>3º</option><option value="4" {% if r.bimestre == 4 %}selected{% endif %}>4º</option></select></div><div class="col-4"><label class="form-label small">Aulas</label><input class="form-control form-control-sm" type="number" min="1" max="500" name="quantidade_aulas" value="{{ r.quantidade_aulas }}" required></div><div class="col-4"><label class="form-label small">Data SIGEDUCA</label><input class="form-control form-control-sm" type="date" name="data_lancamento_sigeduca" value="{{ r.data_lancamento_sigeduca|date:'Y-m-d' }}" required></div></div><input class="form-control form-control-sm mt-1" name="observacao" value="{{ r.observacao }}" placeholder="Observação"><button class="btn btn-sm btn-primary mt-2">Salvar edição</button></form><form method="post" action="{% url 'monitoramento_diario:excluir_lancamento_coordenacao' r.pk %}" class="mt-1" onsubmit="return confirm('Excluir este lançamento? Se já incorporado, o ajuste será revertido.');">{% csrf_token %}<button class="btn btn-sm btn-outline-danger">Excluir registro</button></form></details>{% else %}<span class="small text-muted">Registro encerrado</span>{% endif %}</td></tr>{% empty %}<tr><td colspan="10" class="text-center text-muted py-3">Nenhum registro manual da coordenação neste ano.</td></tr>{% endfor %}</tbody></table></div>
-   <div class="small text-muted">Somente registros confirmados são incorporados ao total do professor. O valor original permanece preservado e o acréscimo aparece discriminado como Ajuste coordenação.</div>
  </section>
  <section class="monitor-stat mb-4">
   <h2 class="h5 fw-bold mb-3">Cumprimento das aulas por turma</h2>
@@ -207,10 +106,10 @@
      <thead><tr><th>Turma</th><th>Disciplina</th><th>Aulas/semana</th><th>Previstas/ano</th><th>Lançadas (total)</th><th>Ajuste coordenação</th><th>Percentual lançado</th><th>Confirmado</th><th>Situação</th></tr></thead>
      <tbody>{% for item in grupo.itens %}<tr><td class="fw-semibold">{{ item.plano.turma }}</td><td>{{ item.plano.componente }}</td><td>{{ item.plano.aulas_semanais }}</td><td>{{ item.previstas }}</td><td>{{ item.lancadas }}</td><td>{% if item.ajuste_coordenacao %}<span class="text-primary fw-bold">+{{ item.ajuste_coordenacao }}</span>{% else %}—{% endif %}</td><td>{{ item.percentual }}%</td><td class="text-success fw-semibold">{{ item.percentual_confirmado }}%</td><td><span class="status-pill {% if item.situacao == 'APROVADO' %}bg-success-subtle text-success{% elif item.situacao == 'AJUSTE' %}bg-danger-subtle text-danger{% elif item.situacao == 'SEM_ENVIO' %}bg-warning-subtle text-warning-emphasis{% else %}bg-info-subtle text-info-emphasis{% endif %}">{{ item.situacao_label }}</span></td></tr>
       <tr><td colspan="9" class="pt-0"><div class="row g-2">
-       {% for b in item.bimestre_items %}<div class="col-12 col-md-6 col-xl-3"><div class="border rounded-3 p-2 h-100 bg-white bimestre-review" data-registro="{{ b.registro.pk|default:'' }}"><div class="d-flex justify-content-between gap-2"><strong class="small">{{ b.numero }}º bimestre</strong><span class="small text-muted">{{ b.lancadas }}/{{ b.previstas }}</span></div><div class="small text-primary fw-semibold">Ajuste coordenação: +{{ b.ajuste_coordenacao }}</div><div class="progress my-2"><div class="progress-bar {{ b.barra_classe }}" style="width:{{ b.barra_largura|unlocalize }}%"></div></div><div class="small text-secondary js-status-label">{{ b.status_label }}</div>
+       {% for b in item.bimestre_items %}<div class="col-12 col-md-6 col-xl-3"><div class="border rounded-3 p-2 h-100 bg-white bimestre-review" data-registro="{{ b.registro.pk|default:'' }}" data-diario-url="{% url 'monitoramento_diario:confirmar_diario_bimestre' 0 %}"><div class="d-flex justify-content-between gap-2"><strong class="small">{{ b.numero }}º bimestre</strong><span class="small text-muted">{{ b.lancadas }}/{{ b.previstas }}</span></div><div class="small text-primary fw-semibold">Ajuste coordenação: +{{ b.ajuste_coordenacao }}</div><div class="progress my-2"><div class="progress-bar {{ b.barra_classe }}" style="width:{{ b.barra_largura|unlocalize }}%"></div></div><div class="small text-secondary js-status-label">{{ b.status_label }}</div>
         {% if b.justificativa %}<div class="small mt-1"><strong>Justificativa:</strong> {{ b.justificativa }}</div>{% endif %}
         {% if b.observacao %}<div class="small mt-1"><strong>Coordenação:</strong> {{ b.observacao }}</div>{% endif %}
-        {% if b.registro and b.status == 'ENVIADO' %}<form method="post" action="{% url 'monitoramento_diario:conferir_aulas_bimestre' b.registro.pk %}" class="mt-2 js-conferencia-form">{% csrf_token %}<input class="form-control form-control-sm mb-2" name="observacao" placeholder="Observação da conferência do lançamento"><div class="d-flex gap-1"><button class="btn btn-sm btn-success" name="acao" value="aprovar">Confirmar lançamento do professor</button><button class="btn btn-sm btn-outline-warning" name="acao" value="devolver">Devolver para ajuste</button></div></form>{% endif %}
+        {% if b.registro and b.status == 'ENVIADO' %}<form method="post" action="{% url 'monitoramento_diario:conferir_aulas_bimestre' b.registro.pk %}" class="mt-2 js-conferencia-form">{% csrf_token %}<input class="form-control form-control-sm mb-2" name="observacao" placeholder="Observação da conferência do lançamento"><div class="d-flex gap-1"><button class="btn btn-sm btn-success" name="acao" value="aprovar">Confirmar lançamento do professor</button><button class="btn btn-sm btn-outline-warning" name="acao" value="devolver">Devolver para ajuste</button></div></form>{% elif b.registro and b.status == 'RASCUNHO' and b.ajuste_coordenacao > 0 %}<div class="alert alert-info py-2 px-2 small mt-2 mb-2">Lançamento registrado pela coordenação. Confira a quantidade e aprove para liberar a confirmação do diário.</div><form method="post" action="{% url 'monitoramento_diario:conferir_aulas_bimestre' b.registro.pk %}" class="mt-2 js-conferencia-form">{% csrf_token %}<input class="form-control form-control-sm mb-2" name="observacao" placeholder="Observação da conferência da coordenação (opcional)"><button class="btn btn-sm btn-success" name="acao" value="aprovar">Confirmar lançamento da coordenação</button><button class="btn btn-sm btn-outline-warning ms-1" name="acao" value="devolver">Devolver para ajuste</button></form>{% endif %}
         {% if b.registro and b.status == 'APROVADO' %}<div class="border-top mt-2 pt-2"><div class="small fw-semibold mb-1">Conferência do diário no SIGEDUCA</div>{% if b.diario_conferido %}<span class="badge text-bg-success">Diário conferido</span><div class="small text-muted">{{ b.diario_conferido_por.get_full_name|default:b.diario_conferido_por.username }} · {{ b.diario_conferido_em|date:'d/m/Y H:i' }}</div><form method="post" action="{% url 'monitoramento_diario:confirmar_diario_bimestre' b.registro.pk %}" class="mt-1">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary" name="acao" value="reabrir">Reabrir conferência</button></form>{% else %}<form method="post" action="{% url 'monitoramento_diario:confirmar_diario_bimestre' b.registro.pk %}" class="mt-1">{% csrf_token %}<input class="form-control form-control-sm mb-1" name="observacao" placeholder="Observação da conferência do diário"><button class="btn btn-sm btn-primary" name="acao" value="confirmar">Confirmar diário</button></form>{% endif %}{% if b.observacao_diario %}<div class="small text-muted mt-1">{{ b.observacao_diario }}</div>{% endif %}</div>{% endif %}
        </div></div>{% endfor %}
       </div></td></tr>{% endfor %}</tbody>
@@ -263,7 +162,14 @@ function inicializarConferenciaGerEdu(){
        const result=await response.json(); if(!response.ok||!result.ok)throw new Error(result.error||'Não foi possível registrar a conferência.');
        const status=card?.querySelector('.js-status-label'); if(status)status.textContent=result.status_label;
        const feedback=card?.querySelector('.js-review-feedback'); if(feedback)feedback.textContent=result.observacao?'Retorno da coordenação: '+result.observacao:(result.status==='APROVADO'?'Aprovado pela coordenação.':'Devolvido para ajuste.');
+       const csrf=csrfToken(form);
        form.remove(); if(card){card.dataset.status=result.status;card.classList.add(result.status==='APROVADO'?'border-success':'border-warning');}
+       if(result.status==='APROVADO' && card && !card.querySelector('.js-diario-conferencia')){
+         const url=(card.dataset.diarioUrl||'').replace('/0/','/'+result.registro_id+'/');
+         const painel=document.createElement('div');painel.className='border-top mt-2 pt-2 js-diario-conferencia';
+         painel.innerHTML='<div class="small fw-semibold mb-1">Conferência do diário no SIGEDUCA</div><form method="post" action="'+url+'"><input type="hidden" name="csrfmiddlewaretoken" value="'+csrf+'"><input class="form-control form-control-sm mb-1" name="observacao" placeholder="Observação da conferência do diário (opcional)"><button class="btn btn-sm btn-primary" name="acao" value="confirmar">Confirmar diário</button></form>';
+         card.appendChild(painel);
+       }
        const teacher=card?.closest('.professor-conferencia'); if(teacher){const set=(sel,val)=>{const el=teacher.querySelector(sel);if(el)el.textContent=val;};set('.js-summary-lancadas',result.total_lancado_prof);set('.js-summary-confirmadas',result.total_confirmado_prof);set('.js-summary-percentual',result.percentual_prof+'%');set('.js-summary-percentual-confirmado',result.percentual_confirmado_prof+'%');}
      }catch(error){alert(error.message);buttons.forEach(b=>b.disabled=false);}
    }
