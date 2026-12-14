@@ -1,3 +1,5 @@
+ATENÇÃO: este roteiro refere-se exclusivamente à R60.60 e foi substituído pela R60.61. Para a versão atual, siga integralmente APLICAR_R60.61_MELHORIAS_ATA_FECHAMENTO_COORDENACAO.txt, que inclui uma migração obrigatória.
+
 APLICAÇÃO — GEREDU R60.60
 
 1. Faça backup do projeto e do banco de dados.

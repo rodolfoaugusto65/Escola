@@ -1,0 +1,31 @@
+GEREDU R60.61 — MELHORIAS NA ATA FINAL, FECHAMENTO BIMESTRAL E CONTROLE DA COORDENAÇÃO
+
+ANTES DE APLICAR
+1. Faça backup completo do código e do banco de dados PostgreSQL.
+2. Preserve as variáveis de ambiente, credenciais, configurações de storage e configurações do Railway.
+3. A atualização foi preparada sobre a estrutura R60.60. Não substitua o projeto por uma cópia parcial.
+
+APLICAÇÃO
+1. Extraia/mescle o conteúdo deste pacote mantendo a estrutura de diretórios.
+2. No diretório que contém manage.py, execute: python manage.py migrate monitoramento_diario
+3. Execute: python manage.py check
+4. Reinicie/republique o serviço no Railway.
+
+O QUE MUDA
+- Ata do Conselho de Classe Final: texto institucional mais detalhado, síntese quantitativa, resultados com colunas ajustadas, médias/frequências e alertas por disciplina, justificativas e quadro de assinatura individual por disciplina e professor. PDF em A4 paisagem com quebra de texto e repetição do cabeçalho da tabela.
+- Para o ano letivo de 2026, a data da ata é fixada em 11/12/2026, inclusive para registros que anteriormente exibiam outra data.
+- Quadro de assinaturas usa as atribuições docentes ativas da turma, inclusive quando a lista de disciplinas não foi marcada previamente.
+- Fechamento dos diários: painel com visão específica de pendências por bimestre (sem envio, devoluções e abaixo de 85%).
+- Registro manual da coordenação: registra professor, turma, disciplina, bimestre, quantidade de aulas, data do lançamento no SIGEDUCA, observação e usuário responsável. É apenas controle administrativo: NÃO cria, edita ou envia aulas ao diário oficial do professor.
+- Nova migração: monitoramento_diario.0046_registro_lancamento_coordenacao.
+
+VALIDAÇÃO APÓS PUBLICAÇÃO
+1. Abra Monitoramento Diário > Fechamento de aulas.
+2. Confira os quatro bimestres e abra a área Pendências por bimestre.
+3. Registre um teste de quantidade de aulas da coordenação e confira a autoria/data na tabela.
+4. Confirme que o registro não aparece como lançamento do professor e não altera o diário oficial.
+5. Abra uma turma no Fechamento do Ano Letivo > Conselho de Classe Final; confira data 11/12/2026, professores e disciplinas.
+6. Emita o PDF da ata e verifique quebra de linhas, estudantes, justificativas e espaços de assinatura.
+
+OBSERVAÇÃO DE TESTES
+A verificação estática de sintaxe Python foi executada na preparação. O comando manage.py check não pôde ser executado neste ambiente de montagem porque o Django não está instalado. Execute-o no ambiente virtual/deploy do projeto antes de publicar.

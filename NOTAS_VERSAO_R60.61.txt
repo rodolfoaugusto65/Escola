@@ -1,0 +1,9 @@
+GEREDU R60.61 — ATA FINAL DETALHADA E CONTROLE DE FECHAMENTO
+
+Atualização incremental sobre a R60.60.
+
+1. Ata do Conselho de Classe Final revisada, com data oficial de 11/12/2026, narrativa institucional, síntese das decisões, resultados tabulares com melhor legibilidade e quadro de assinaturas por professor/disciplina.
+2. PDF em A4 paisagem com células em Paragraph para quebra de texto, cabeçalhos repetidos e espaços individuais para assinatura.
+3. Dashboard do fechamento de diários com bloco de pendências por bimestre.
+4. Registro administrativo de aulas que a coordenação lançou manualmente no SIGEDUCA, com trilha de autoria, data, turma, disciplina, professor, bimestre e quantidade. O registro não altera o diário oficial.
+5. Migração 0046 adiciona a tabela de registros manuais da coordenação sem modificar os registros existentes.

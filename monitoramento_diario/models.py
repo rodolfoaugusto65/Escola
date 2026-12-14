@@ -631,3 +631,27 @@ class ValidacaoFechamentoProfessor(models.Model):
         constraints = [models.UniqueConstraint(fields=['professor', 'ano'], name='monitor_validacao_prof_ano_unica')]
     def __str__(self):
         return f'Recibo {self.professor.nome} — {self.ano}'
+
+
+class RegistroLancamentoCoordenacao(models.Model):
+    """Controle administrativo de aulas lançadas manualmente no SIGEDUCA pela coordenação.
+
+    Este registro NÃO cria nem altera aulas no diário oficial do professor.
+    """
+    atribuicao = models.ForeignKey(AtribuicaoDisciplinaTurma, on_delete=models.PROTECT, related_name='registros_coordenacao')
+    ano = models.PositiveIntegerField(db_index=True)
+    bimestre = models.PositiveSmallIntegerField(choices=[(1, '1º'), (2, '2º'), (3, '3º'), (4, '4º')])
+    quantidade_aulas = models.PositiveIntegerField()
+    data_lancamento_sigeduca = models.DateField()
+    observacao = models.TextField(blank=True)
+    registrado_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='registros_lancamento_coordenacao')
+    criado_em = models.DateTimeField(auto_now_add=True)
+    atualizado_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-data_lancamento_sigeduca', '-criado_em']
+        verbose_name = 'Registro de aulas lançado pela coordenação'
+        verbose_name_plural = 'Registros de aulas lançados pela coordenação'
+
+    def __str__(self):
+        return f'{self.atribuicao} — {self.quantidade_aulas} aula(s) — {self.bimestre}º bim./{self.ano}'

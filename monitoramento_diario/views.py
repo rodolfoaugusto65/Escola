@@ -14,7 +14,7 @@ from django.core.paginator import Paginator
 from django.core.mail import send_mail
 from django.conf import settings
 from django.http import JsonResponse
-from .models import ValidacaoFechamentoProfessor, ImportacaoMonitoramento, ProfessorMonitorado, RegistroAtribuicaoMonitoramento, PreCadastroProfessor, AcompanhamentoInconsistencia, HistoricoAcompanhamento, HistoricoAcessoProfessor, EmailNotificacaoMonitoramento, NotaProfessor, ConferenciaAnoLetivo, ChatPresenca, ChatMensagem, ConfigEmailMonitoramento, AlertaCampoDiario, ImportacaoAlertaCSV, LinhaMonitoramentoCSV, PlanejamentoAulasProfessor, RegistroAulasBimestre, PeriodoBimestreMonitoramento, AtribuicaoDisciplinaTurma, DisciplinaCatalogo, AtuacaoProfessor, AtuacaoDisciplinaTurma, VinculoManualMonitoramentoCSV
+from .models import ValidacaoFechamentoProfessor, ImportacaoMonitoramento, ProfessorMonitorado, RegistroAtribuicaoMonitoramento, PreCadastroProfessor, AcompanhamentoInconsistencia, HistoricoAcompanhamento, HistoricoAcessoProfessor, EmailNotificacaoMonitoramento, NotaProfessor, ConferenciaAnoLetivo, ChatPresenca, ChatMensagem, ConfigEmailMonitoramento, AlertaCampoDiario, ImportacaoAlertaCSV, LinhaMonitoramentoCSV, PlanejamentoAulasProfessor, RegistroAulasBimestre, PeriodoBimestreMonitoramento, AtribuicaoDisciplinaTurma, DisciplinaCatalogo, AtuacaoProfessor, AtuacaoDisciplinaTurma, VinculoManualMonitoramentoCSV, RegistroLancamentoCoordenacao
 from .forms import PreCadastroForm, ImportarMonitoramentoForm
 from .importacao import importar_planilha
 from turmas.models import Turma
@@ -2407,8 +2407,40 @@ def painel_aulas_coord(request):
         'total_bimestres_aguardando': total_bimestres_aguardando,
         'total_bimestres_ajuste': total_bimestres_ajuste,
         'resumo_bimestres': resumo_bimestres,
+        'bimestres_com_problemas': [b for b in resumo_bimestres if b['problemas']],
+        'registros_coordenacao': RegistroLancamentoCoordenacao.objects.filter(ano=ano).select_related('atribuicao__professor','atribuicao__turma','registrado_por')[:100],
+        'atribuicoes_lancamento': AtribuicaoDisciplinaTurma.objects.filter(ativa=True, professor__isnull=False, turma__ano_letivo=ano).select_related('professor','turma').order_by('turma__ano_escolar','turma__nome','componente','professor__nome'),
         'validacoes': validacoes,
     })
+
+
+@login_required
+def registrar_lancamento_coordenacao(request):
+    """Registra controle manual de aulas lançadas no SIGEDUCA; não altera o diário oficial."""
+    if not coordenacao(request.user):
+        return HttpResponseForbidden('Acesso restrito à coordenação.')
+    from django.utils.dateparse import parse_date
+    if request.method != 'POST':
+        return redirect('monitoramento_diario:painel_aulas_coord')
+    atribuicao_id = request.POST.get('atribuicao')
+    atribuicao = get_object_or_404(AtribuicaoDisciplinaTurma.objects.select_related('professor','turma'), pk=atribuicao_id, ativa=True)
+    try:
+        ano = int(request.POST.get('ano') or atribuicao.turma.ano_letivo)
+        bimestre = int(request.POST.get('bimestre'))
+        quantidade = int(request.POST.get('quantidade_aulas'))
+    except (TypeError, ValueError):
+        messages.error(request, 'Informe ano, bimestre e quantidade de aulas válidos.')
+        return redirect('monitoramento_diario:painel_aulas_coord')
+    data_lancamento = parse_date(request.POST.get('data_lancamento_sigeduca') or '')
+    if ano != atribuicao.turma.ano_letivo or bimestre not in (1,2,3,4) or quantidade < 1 or quantidade > 500 or not data_lancamento:
+        messages.error(request, 'Confira o ano, bimestre, quantidade e data do lançamento no SIGEDUCA.')
+        return redirect('monitoramento_diario:painel_aulas_coord')
+    RegistroLancamentoCoordenacao.objects.create(
+        atribuicao=atribuicao, ano=ano, bimestre=bimestre, quantidade_aulas=quantidade,
+        data_lancamento_sigeduca=data_lancamento, observacao=(request.POST.get('observacao') or '').strip(),
+        registrado_por=request.user)
+    messages.success(request, f'Registro administrativo salvo: {quantidade} aula(s) de {atribuicao.componente} — {atribuicao.turma}. Nenhum lançamento foi feito no diário oficial.')
+    return redirect(f"{reverse('monitoramento_diario:painel_aulas_coord')}?ano={ano}#lancamentos-coordenacao")
 
 
 @login_required

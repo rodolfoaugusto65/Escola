@@ -48,6 +48,27 @@
    {% endfor %}
   </div>
  </section>
+ <nav class="nav nav-pills gap-2 mb-3" aria-label="Abas do fechamento de diários"><a class="nav-link active" href="#">Visão geral</a><a class="nav-link" href="#pendencias-bimestres">Pendências por bimestre</a><a class="nav-link" href="#lancamentos-coordenacao">Lançamentos da coordenação</a></nav>
+ <section class="monitor-stat mb-4" id="pendencias-bimestres">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3"><div><h2 class="h5 fw-bold mb-1">Pendências por bimestre</h2><p class="small text-muted mb-0">Bimestres sem envio, devolvidos ou abaixo de 85% das aulas previstas.</p></div><span class="badge text-bg-warning">{{ bimestres_com_problemas|length }} bimestre(s) com alerta</span></div>
+  <div class="table-responsive"><table class="table table-sm table-hover align-middle"><thead><tr><th>Bimestre</th><th>Previstas</th><th>Lançadas</th><th>Percentual</th><th>Sem envio</th><th>Devolvidos</th><th>Abaixo de 85%</th><th></th></tr></thead><tbody>
+  {% for b in resumo_bimestres %}<tr><td class="fw-bold">{{ b.numero }}º bimestre</td><td>{{ b.previstas }}</td><td>{{ b.lancadas }}</td><td><span class="badge {% if b.percentual >= 85 %}text-bg-success{% else %}text-bg-warning{% endif %}">{{ b.percentual }}%</span></td><td>{{ b.sem_envio }}</td><td>{{ b.ajustes }}</td><td>{{ b.abaixo_meta }}</td><td><a class="btn btn-sm btn-outline-primary" href="{% url 'monitoramento_diario:detalhe_bimestre_geral' b.numero %}?ano={{ ano }}">Conferir</a></td></tr>{% endfor %}
+  </tbody></table></div>
+  {% if not bimestres_com_problemas %}<div class="alert alert-success mb-0">Não há pendências identificadas nos quatro bimestres.</div>{% endif %}
+ </section>
+ <section class="monitor-stat mb-4" id="lancamentos-coordenacao">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3"><div><h2 class="h5 fw-bold mb-1">Registro manual da coordenação</h2><p class="small text-muted mb-0">Controle das quantidades lançadas manualmente no SIGEDUCA. Não altera o diário oficial.</p></div><span class="badge text-bg-info">Controle administrativo</span></div>
+  <form method="post" action="{% url 'monitoramento_diario:registrar_lancamento_coordenacao' %}" class="border rounded-3 p-3 mb-3">{% csrf_token %}<input type="hidden" name="ano" value="{{ ano }}"><div class="row g-2 align-items-end">
+   <div class="col-12 col-lg-5"><label class="form-label small fw-semibold">Professor · turma · disciplina</label><select class="form-select" name="atribuicao" required><option value="">Selecione uma atribuição</option>{% for a in atribuicoes_lancamento %}<option value="{{ a.pk }}">{{ a.professor.nome|default:'Professor não vinculado' }} · {{ a.turma }} · {{ a.componente }}</option>{% endfor %}</select></div>
+   <div class="col-6 col-md-2"><label class="form-label small fw-semibold">Bimestre</label><select class="form-select" name="bimestre" required><option value="">Selecione</option><option value="1">1º</option><option value="2">2º</option><option value="3">3º</option><option value="4">4º</option></select></div>
+   <div class="col-6 col-md-2"><label class="form-label small fw-semibold">Quantidade de aulas</label><input class="form-control" type="number" min="1" max="500" name="quantidade_aulas" required></div>
+   <div class="col-6 col-md-3"><label class="form-label small fw-semibold">Data no SIGEDUCA</label><input class="form-control" type="date" name="data_lancamento_sigeduca" required></div>
+   <div class="col-12"><label class="form-label small fw-semibold">Observação (opcional)</label><input class="form-control" name="observacao" maxlength="1000" placeholder="Ex.: conferência e lançamento manual realizados pela coordenação"></div>
+   <div class="col-12 d-flex justify-content-end"><button class="btn btn-primary">Salvar registro de controle</button></div>
+  </div></form>
+  <div class="table-responsive"><table class="table table-sm table-hover align-middle"><thead><tr><th>Data SIGEDUCA</th><th>Professor</th><th>Turma</th><th>Disciplina</th><th>Bimestre</th><th>Aulas</th><th>Registrado por</th><th>Observação</th></tr></thead><tbody>{% for r in registros_coordenacao %}<tr><td>{{ r.data_lancamento_sigeduca|date:'d/m/Y' }}</td><td>{{ r.atribuicao.professor.nome|default:'—' }}</td><td>{{ r.atribuicao.turma }}</td><td>{{ r.atribuicao.componente }}</td><td>{{ r.bimestre }}º</td><td class="fw-bold">{{ r.quantidade_aulas }}</td><td>{{ r.registrado_por.get_full_name|default:r.registrado_por.username|default:'—' }}</td><td>{{ r.observacao|default:'—' }}</td></tr>{% empty %}<tr><td colspan="8" class="text-center text-muted py-3">Nenhum registro manual da coordenação neste ano.</td></tr>{% endfor %}</tbody></table></div>
+  <div class="small text-muted">Registros independentes dos lançamentos informados pelos professores, com identificação de quem registrou e data.</div>
+ </section>
  <section class="monitor-stat mb-4">
   <h2 class="h5 fw-bold mb-3">Cumprimento das aulas por turma</h2>
   <div class="row g-2">
