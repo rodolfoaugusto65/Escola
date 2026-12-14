@@ -2345,9 +2345,17 @@ def painel_aulas_coord(request):
                     enviados_b += 1
                 elif registro_b.status_conferencia == 'AJUSTE':
                     ajustes_b += 1
+        # A chave problemas é usada no filtro do dashboard. Sem ela, a
+        # compreensão abaixo gerava KeyError e HTTP 500 em toda a página.
+        sem_envio_b = sum(
+            1 for plano in planos
+            if not any(r.bimestre == numero for r in plano.bimestres.all())
+        )
+        problemas_b = enviados_b + ajustes_b + sem_envio_b
         resumo_bimestres.append({
             'numero': numero, 'previstas': previstos_b, 'lancadas': lancados_b,
             'confirmadas': confirmados_b, 'enviados': enviados_b, 'ajustes': ajustes_b,
+            'sem_envio': sem_envio_b, 'problemas': problemas_b,
             'percentual': round(lancados_b * 100 / previstos_b, 1) if previstos_b else 0,
         })
 

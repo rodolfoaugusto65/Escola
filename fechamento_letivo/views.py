@@ -610,7 +610,7 @@ def ata_pdf(request, conselho_id):
     title=ParagraphStyle('AtaTitleR61',parent=styles['Title'],alignment=TA_CENTER,fontSize=13,leading=16,spaceAfter=3)
     subtitle=ParagraphStyle('AtaSubtitleR61',parent=styles['Normal'],alignment=TA_CENTER,fontSize=8,leading=10)
     body=ParagraphStyle('AtaBodyR61',parent=styles['BodyText'],fontSize=8.5,leading=12,alignment=TA_JUSTIFY,spaceAfter=5)
-    small=ParagraphStyle('AtaSmallR61',parent=styles['BodyText'],fontSize=7,leading=9,wordWrap='CJK')
+    small=ParagraphStyle('AtaSmallR61',parent=styles['BodyText'],fontSize=6.5,leading=8,wordWrap='CJK')
     cell=ParagraphStyle('AtaCellR61',parent=small,spaceAfter=0)
     head=ParagraphStyle('AtaHeadR61',parent=cell,fontName='Helvetica-Bold',textColor=colors.HexColor('#17324d'))
     safe=lambda value: html.escape(str('—' if value is None or value == '' else value)).replace('\n','<br/>')
@@ -652,8 +652,8 @@ def ata_pdf(request, conselho_id):
         just=d.justificativa.strip() if d.justificativa else ''
         situacao_completa=situacao + (('<br/><b>Justificativa:</b> '+safe(just)) if just else '')
         data.append([P(d.ficha.nome_extraido),P(d.ficha.media_anual if d.ficha.media_anual is not None else '—'),P(f'{d.ficha.frequencia_percentual}%' if d.ficha.frequencia_percentual is not None else '—'),P('; '.join(alertas) or '—'),Paragraph(situacao_completa,cell)])
-    table=Table(data,colWidths=[5.0*cm,2.0*cm,2.0*cm,9.2*cm,5.2*cm],repeatRows=1,splitByRow=1)
-    table.setStyle(TableStyle([('BACKGROUND',(0,0),(-1,0),colors.HexColor('#e8eef5')),('GRID',(0,0),(-1,-1),.3,colors.HexColor('#cbd5e1')),('FONTNAME',(0,0),(-1,0),'Helvetica-Bold'),('VALIGN',(0,0),(-1,-1),'TOP'),('ROWBACKGROUNDS',(0,1),(-1,-1),[colors.white,colors.HexColor('#f8fafc')]),('LEFTPADDING',(0,0),(-1,-1),4),('RIGHTPADDING',(0,0),(-1,-1),4),('TOPPADDING',(0,0),(-1,-1),4),('BOTTOMPADDING',(0,0),(-1,-1),4)]))
+    table=Table(data,colWidths=[6.2*cm,1.8*cm,1.8*cm,10.2*cm,6.2*cm],repeatRows=1,splitByRow=1)
+    table.setStyle(TableStyle([('BACKGROUND',(0,0),(-1,0),colors.HexColor('#e8eef5')),('GRID',(0,0),(-1,-1),.3,colors.HexColor('#cbd5e1')),('FONTNAME',(0,0),(-1,0),'Helvetica-Bold'),('VALIGN',(0,0),(-1,-1),'TOP'),('ROWBACKGROUNDS',(0,1),(-1,-1),[colors.white,colors.HexColor('#f8fafc')]),('LEFTPADDING',(0,0),(-1,-1),4),('RIGHTPADDING',(0,0),(-1,-1),4),('TOPPADDING',(0,0),(-1,-1),2),('BOTTOMPADDING',(0,0),(-1,-1),2)]))
     story.extend([table,Spacer(1,10),Paragraph('<b>6. Disciplinas, docentes presentes e assinaturas</b>',styles['Heading3'])])
     assinatura=[[P('Componente curricular',head),P('Nome do(a) professor(a)',head),P('Assinatura',head)]]
     for disciplina in sorted(docentes.keys(), key=str.casefold):
