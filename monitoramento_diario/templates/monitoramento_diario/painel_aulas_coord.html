@@ -49,7 +49,7 @@
    {% endfor %}
   </div>
  </section>
- <nav class="nav nav-pills gap-2 mb-3" aria-label="Abas do fechamento de diários"><a class="nav-link active" href="{% url 'monitoramento_diario:painel_aulas_coord' %}?ano={{ ano }}">Conferência dos professores</a><a class="nav-link" href="{% url 'monitoramento_diario:painel_lancamentos_coordenacao' %}?ano={{ ano }}">Lançamentos da coordenação</a><a class="nav-link" href="#pendencias-bimestres">Pendências por bimestre</a></nav>
+ <nav class="nav nav-pills gap-2 mb-3" aria-label="Abas do fechamento de diários"><a class="nav-link active" href="{% url 'monitoramento_diario:painel_aulas_coord' %}?ano={{ ano }}">Conferência dos professores</a><a class="nav-link" href="{% url 'monitoramento_diario:painel_lancamentos_coordenacao' %}?ano={{ ano }}">Lançamentos da coordenação</a><a class="nav-link" href="#pendencias-bimestres">Pendências por bimestre</a><a class="nav-link" href="{% url 'monitoramento_diario:dashboard_ajustes_bimestres' %}?ano={{ ano }}">Andamento e problemas</a></nav>
  <section class="monitor-stat mb-4" id="pendencias-bimestres">
   <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3"><div><h2 class="h5 fw-bold mb-1">Pendências por bimestre</h2><p class="small text-muted mb-0">Bimestres sem envio, devolvidos ou abaixo de 85% das aulas previstas.</p></div><span class="badge text-bg-warning">{{ bimestres_com_problemas|length }} bimestre(s) com alerta</span></div>
   <div class="table-responsive"><table class="table table-sm table-hover align-middle"><thead><tr><th>Bimestre</th><th>Previstas</th><th>Lançadas</th><th>Percentual</th><th>Sem envio</th><th>Devolvidos</th><th>Abaixo de 85%</th><th></th></tr></thead><tbody>

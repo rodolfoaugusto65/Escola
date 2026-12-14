@@ -1,0 +1,21 @@
+GEREDU R60.67 — DASHBOARD DE ANDAMENTO E CONCLUSÃO
+
+ONDE ACESSAR
+- No painel de fechamento dos diários, nova aba "Andamento e problemas".
+- URL: /monitoramento-diario/fechamento-aulas/analise-ajustes/?ano=2026
+
+O QUE MOSTRA
+- Indicadores de bimestres concluídos (90% ou mais), problemas ativos (abaixo de 90%),
+  aulas previstas, aulas lançadas e cobertura consolidada.
+- Barra geral de conclusão dos bimestres.
+- Balões de pendências agrupados por turma, disciplina e bimestre, com ações.
+- Seção separada "Bimestres concluídos", com turma, disciplina, professor,
+  bimestre, percentual e quantidade de aulas.
+- Quando um bimestre cruza 90%, deixa de aparecer em problemas e passa para concluídos
+  na próxima atualização do dashboard.
+
+PRESERVAÇÃO E PUBLICAÇÃO
+- Nenhuma migração/modelo alterado.
+- Nenhum lançamento é apagado ou modificado.
+- Substitua os arquivos do ZIP e publique no Railway; não executar makemigrations/migrate.
+- Sintaxe Python validada. Teste funcional no Railway ainda necessário.

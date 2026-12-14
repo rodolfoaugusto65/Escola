@@ -22,8 +22,8 @@
 <div class="container-fluid py-4 issue-wrap">
  <header class="issue-hero mb-4 d-flex justify-content-between align-items-center flex-wrap gap-3">
   <div><div class="small text-primary fw-bold mb-1">GEREDU · CONTROLE DE FECHAMENTO</div>
-   <h1 class="h3 fw-bold mb-1">Conferências de problemas</h1>
-   <p class="text-secondary mb-0">Balões por turma, disciplina e bimestre. Clique em um problema para lançar aulas, aprovar o lançamento ou confirmar o diário.</p></div>
+   <h1 class="h3 fw-bold mb-1">Dashboard de fechamento — andamento e conclusão</h1>
+   <p class="text-secondary mb-0">Acompanhe o que já foi concluído e o que ainda precisa de ajuste. Os problemas ficam em balões interativos por turma, disciplina e bimestre.</p></div>
   <div class="d-flex flex-wrap gap-2">
    <form method="get" class="d-flex gap-2"><input class="form-control" type="number" name="ano" value="{{ ano }}" style="width:110px" aria-label="Ano letivo"><button class="btn btn-outline-primary">Consultar</button></form>
    <a class="btn btn-outline-secondary" href="{% url 'monitoramento_diario:painel_aulas_coord' %}?ano={{ ano }}">Dashboard de fechamento</a>
@@ -31,11 +31,20 @@
   </div>
  </header>
  <div class="row g-3 mb-4">
-  <div class="col-6 col-xl-3"><div class="issue-stat"><div class="small text-secondary">Problemas ativos</div><div class="fs-2 fw-bold" id="issue-count">{{ totais.quantidade }}</div><div class="small text-muted">Bimestres abaixo de 90%</div></div></div>
-  <div class="col-6 col-xl-3"><div class="issue-stat"><div class="small text-secondary">Aulas previstas</div><div class="fs-2 fw-bold">{{ totais.previstas }}</div><div class="small text-muted">Nos itens com problema</div></div></div>
-  <div class="col-6 col-xl-3"><div class="issue-stat"><div class="small text-secondary">Aulas lançadas</div><div class="fs-2 fw-bold">{{ totais.lancadas }}</div><div class="small text-muted">Professor + coordenação</div></div></div>
-  <div class="col-6 col-xl-3"><div class="issue-stat"><div class="small text-secondary">Cobertura consolidada</div><div class="fs-2 fw-bold">{{ totais.percentual }}%</div><div class="small text-muted">Meta para retirar o balão: 90%</div></div></div>
+  <div class="col-6 col-xl-2"><div class="issue-stat"><div class="small text-secondary">Bimestres concluídos (≥90%)</div><div class="fs-2 fw-bold text-success">{{ totais.concluidos }}</div><div class="small text-muted">Meta de lançamentos atingida</div></div></div>
+  <div class="col-6 col-xl-2"><div class="issue-stat"><div class="small text-secondary">Problemas ativos</div><div class="fs-2 fw-bold" id="issue-count">{{ totais.quantidade }}</div><div class="small text-muted">Bimestres abaixo de 90%</div></div></div>
+  <div class="col-6 col-xl-2"><div class="issue-stat"><div class="small text-secondary">Aulas previstas</div><div class="fs-2 fw-bold">{{ totais.previstas }}</div><div class="small text-muted">Nos itens com problema</div></div></div>
+  <div class="col-6 col-xl-2"><div class="issue-stat"><div class="small text-secondary">Aulas lançadas</div><div class="fs-2 fw-bold">{{ totais.lancadas }}</div><div class="small text-muted">Professor + coordenação</div></div></div>
+  <div class="col-6 col-xl-2"><div class="issue-stat"><div class="small text-secondary">Cobertura consolidada</div><div class="fs-2 fw-bold">{{ totais.percentual }}%</div><div class="small text-muted">Meta para retirar o balão: 90%</div></div></div>
  </div>
+ <section class="issue-group mb-4">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+   <div><div class="small text-primary fw-bold">VISÃO GERAL</div><h2 class="h5 fw-bold mb-0">O que estamos concluindo</h2></div>
+   <strong>{{ totais.concluidos }} de {{ totais.total_bimestres }} bimestres atingiram 90%</strong>
+  </div>
+  <div class="issue-progress" style="height:12px"><span style="width:{% if totais.total_bimestres %}{{ totais.percentual_concluido|unlocalize }}{% else %}0{% endif %}%"></span></div>
+  <p class="small text-secondary mt-2 mb-0">A barra resume a quantidade de bimestres que atingiram a meta. Abaixo, os balões mostram somente o que ainda exige ação.</p>
+ </section>
  <div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-3">
   <div><h2 class="h5 fw-bold mb-1">Problemas por turma e disciplina</h2><p class="small text-secondary mb-0">O balão desaparece quando o bimestre alcança 90% ou mais das aulas previstas.</p></div>
   <span class="badge text-bg-warning" id="issue-counter">{{ totais.quantidade }} bimestre(s) pendente(s)</span>
@@ -107,6 +116,29 @@
  {% empty %}
  <div class="issue-ok" id="all-regular"><div class="display-5 text-success mb-2">✓</div><h2 class="h4 fw-bold">Tudo regular!</h2><p class="text-secondary mb-0">Não há disciplinas ou bimestres abaixo de 90% em {{ ano }}.</p></div>
  {% endfor %}
+ {% if concluidos %}
+ <section class="issue-group mt-4" id="bimestres-concluidos">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+   <div><div class="small text-success fw-bold">META ATINGIDA</div><h2 class="h5 fw-bold mb-0">Bimestres concluídos</h2></div>
+   <span class="badge text-bg-success">{{ totais.concluidos }} concluído(s)</span>
+  </div>
+  {% regroup concluidos by turma_nome as concluidos_turmas %}
+  {% for grupo in concluidos_turmas %}
+   <div class="mb-3"><strong>{{ grupo.grouper }}</strong>
+    <div class="issue-bubbles mt-2">
+     {% for p in grupo.list %}
+      <div class="issue-bubble" style="border-color:#a7dfba;background:#f0fdf4;cursor:default">
+       <div class="d-flex justify-content-between"><strong>{{ p.componente }}</strong><span class="badge text-bg-success">{{ p.percentual }}%</span></div>
+       <div class="bubble-meta">{{ p.bimestre }}º bimestre · {{ p.professor_nome }}</div>
+       <div class="bubble-meta">{{ p.lancadas }} / {{ p.previstas }} aulas</div>
+       <div class="small text-success fw-bold mt-2">✓ Meta de lançamentos atingida</div>
+      </div>
+     {% endfor %}
+    </div>
+   </div>
+  {% endfor %}
+ </section>
+ {% endif %}
  <p class="small text-secondary mt-3">Os percentuais consideram aulas do professor somadas aos ajustes já incorporados pela coordenação. Aprovação do lançamento e confirmação do diário são etapas independentes.</p>
 </div>
 <script>

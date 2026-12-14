@@ -3037,8 +3037,10 @@ def dashboard_ajustes_bimestres(request):
               .select_related('professor').prefetch_related('bimestres')
               .order_by('turma', 'professor__nome', 'componente'))
     problemas = []
-    totais = {'previstas': 0, 'lancadas': 0, 'quantidade': 0, 'sem_diario': 0,
-              'aguardando': 0, 'devolvidos': 0, 'sem_envio': 0}
+    concluidos = []
+    totais = {'previstas': 0, 'lancadas': 0, 'quantidade': 0, 'concluidos': 0,
+              'total_bimestres': 0, 'sem_diario': 0, 'aguardando': 0,
+              'devolvidos': 0, 'sem_envio': 0}
     for plano in planos:
         registros = {r.bimestre: r for r in plano.bimestres.all()}
         try:
@@ -3053,8 +3055,6 @@ def dashboard_ajustes_bimestres(request):
             ajuste_coord = int(getattr(registro, 'aulas_ajuste_coordenacao', 0) or 0) if registro else 0
             total = lancadas_prof + ajuste_coord
             percentual = round(total * 100 / previsto, 1)
-            if percentual >= 90:
-                continue
             status = registro.status_conferencia if registro else 'NAO_INICIADO'
             if status == 'AJUSTE':
                 status_label = 'Devolvido para ajuste'
@@ -3082,15 +3082,21 @@ def dashboard_ajustes_bimestres(request):
                 'turma_nome': plano.turma,
                 'componente': plano.componente,
             }
-            problemas.append(item)
             totais['previstas'] += previsto
             totais['lancadas'] += total
-            totais['quantidade'] += 1
+            totais['total_bimestres'] += 1
+            if percentual >= 90:
+                concluidos.append(item)
+                totais['concluidos'] += 1
+            else:
+                problemas.append(item)
+                totais['quantidade'] += 1
 
     problemas.sort(key=lambda x: (str(x['turma_nome']), str(x['componente']), x['bimestre'], x['percentual']))
+    concluidos.sort(key=lambda x: (str(x['turma_nome']), str(x['componente']), x['bimestre']))
     totais['percentual'] = round(totais['lancadas'] * 100 / totais['previstas'], 1) if totais['previstas'] else 0
     return render(request, 'monitoramento_diario/dashboard_ajustes_bimestres.html', {
-        'ano': ano, 'problemas': problemas, 'totais': totais,
+        'ano': ano, 'problemas': problemas, 'concluidos': concluidos, 'totais': totais,
         'limite_percentual': 90,
     })
 
