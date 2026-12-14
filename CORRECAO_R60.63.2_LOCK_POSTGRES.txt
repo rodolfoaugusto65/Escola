@@ -1,0 +1,30 @@
+GEREDU R60.63.2 — CORREÇÃO DA CONFERÊNCIA DE AULAS DA COORDENAÇÃO
+
+CAUSA CONFIRMADA PELO TRACEBACK
+PostgreSQL não permite FOR UPDATE em uma parte nullable de OUTER JOIN.
+O queryset bloqueava a linha do RegistroLancamentoCoordenacao e também fazia
+select_related('atribuicao__professor'), cujo vínculo professor é nullable.
+
+CORREÇÃO
+A consulta usa select_for_update(of=('self',)), bloqueando somente a linha do
+registro de controle. Mantém o select_related para carregar professor e turma,
+sem tentar bloquear o lado nullable do JOIN.
+
+PRESERVAÇÃO DE DADOS
+- Não há migração nesta correção.
+- Não há alteração nem exclusão de registros existentes.
+- Os lançamentos de coordenação e os lançamentos dos professores são mantidos.
+- O controle transacional e a verificação de status PENDENTE permanecem.
+- A mesma operação confirmada não deve ser incorporada novamente.
+
+PUBLICAÇÃO
+1. Faça backup do PostgreSQL.
+2. Atualize os arquivos com este pacote.
+3. Não execute makemigrations para esta correção.
+4. O comando migrate existente pode permanecer; não há migração nova.
+5. Teste primeiro o registro de coordenação ID 1 e confira o campo Ajuste coordenação.
+
+AVISO DE MIGRACAO
+O aviso de mudanças pendentes em fechamento_letivo é separado desta falha PostgreSQL.
+Não execute makemigrations às cegas; deve ser analisado separadamente para evitar
+gerar migrações não relacionadas ao hotfix.

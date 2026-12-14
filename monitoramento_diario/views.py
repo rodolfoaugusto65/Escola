@@ -2471,8 +2471,10 @@ def _verificar_lancamento_coordenacao_impl(request, registro_id):
         return redirect('monitoramento_diario:painel_aulas_coord')
 
     with transaction.atomic():
+        # Atribuicao pode ter professor NULL; limitar o lock à linha-base evita
+        # PostgreSQL: FOR UPDATE cannot be applied to the nullable side of an outer join.
         controle = get_object_or_404(
-            RegistroLancamentoCoordenacao.objects.select_for_update().select_related(
+            RegistroLancamentoCoordenacao.objects.select_for_update(of=('self',)).select_related(
                 'atribuicao__professor', 'atribuicao__turma'
             ), pk=registro_id
         )
