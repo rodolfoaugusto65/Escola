@@ -1,0 +1,33 @@
+GEREDU R60.66 — DASHBOARD DE CONFERÊNCIAS DE PROBLEMAS
+
+ALTERAÇÕES
+- A tela de análise foi redesenhada como painel de problemas em "balões".
+- Os problemas são agrupados por turma e disciplina; cada balão representa um bimestre.
+- Cada balão exibe professor, percentual e aulas lançadas/previstas.
+- Ao clicar no balão, abre os dados e ações disponíveis:
+  * Lançar aulas/ajuste na tela própria da coordenação.
+  * Confirmar lançamento do professor/ajuste quando o status permitir.
+  * Confirmar diário SIGEDUCA quando houver aulas registradas e o status permitir.
+  * Abrir perfil completo do professor no bimestre correspondente.
+- As confirmações usam AJAX e atualizam o balão sem recarregar a página.
+- A confirmação do lançamento libera a opção de confirmar diário na mesma tela quando o status passa a aprovado.
+- A tela de lançamentos ganhou atalho de retorno à análise de problemas.
+- O painel recalcula a lista no carregamento; bimestres com percentual >=90% não são renderizados.
+- Ordenação de problemas por turma, disciplina e bimestre para agrupamento visual.
+
+REGRA DO PERCENTUAL
+(aulas lançadas pelo professor + ajuste de coordenação incorporado) /
+aulas previstas do bimestre * 100.
+O balão desaparece quando o percentual atinge 90% ou mais após voltar/atualizar
+a análise. Aprovar lançamento ou confirmar diário não altera, por si só, a quantidade.
+
+PRESERVAÇÃO
+- Nenhum modelo foi alterado.
+- Nenhuma migração foi criada.
+- Nenhum lançamento existente foi apagado ou recalculado.
+
+PUBLICAÇÃO
+- Substitua os arquivos do pacote e publique no Railway.
+- Não execute makemigrations nem migrate.
+- Sintaxe Python validada.
+- Verificação integrada do fluxo AJAX e templates deve ser feita no Railway.

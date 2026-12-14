@@ -13,7 +13,7 @@
   <div><div class="small text-primary fw-semibold">GEREDU · FECHAMENTO DE DIÁRIOS</div><h1 class="h3 fw-bold mb-1">Lançamentos da coordenação</h1><p class="text-secondary mb-0">Registre, confira e acompanhe os lançamentos manuais feitos no SIGEDUCA.</p></div>
   <div class="d-flex gap-2 align-items-center">
    <form method="get" class="d-flex gap-2"><input class="form-control" type="number" name="ano" value="{{ ano }}" style="width:110px"><button class="btn btn-outline-primary">Consultar ano</button></form>
-   <a class="btn btn-outline-primary" href="{% url 'monitoramento_diario:painel_aulas_coord' %}?ano={{ ano }}">Voltar à conferência dos professores</a>
+   <a class="btn btn-warning" href="{% url 'monitoramento_diario:dashboard_ajustes_bimestres' %}?ano={{ ano }}">Voltar aos problemas</a><a class="btn btn-outline-primary" href="{% url 'monitoramento_diario:painel_aulas_coord' %}?ano={{ ano }}">Voltar à conferência dos professores</a>
   </div>
  </div>
  <nav class="nav nav-pills gap-2 mb-3"><a class="nav-link" href="{% url 'monitoramento_diario:painel_aulas_coord' %}?ano={{ ano }}">Conferência dos professores</a><a class="nav-link active" href="{% url 'monitoramento_diario:painel_lancamentos_coordenacao' %}?ano={{ ano }}">Lançamentos da coordenação</a></nav>

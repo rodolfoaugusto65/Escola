@@ -1,69 +1,144 @@
 {% extends 'core/base.html' %}
-{% block title %}Análise geral de ajustes | GerEdu{% endblock %}
+{% load l10n %}
+{% block title %}Conferências de problemas | GerEdu{% endblock %}
 {% block content %}
 <style>
-.aj-wrap{max-width:1550px}.aj-hero{background:linear-gradient(120deg,#eef6ff,#f0fbf7);border:1px solid #dce8f2;border-radius:20px;padding:22px}
-.aj-stat{border:1px solid #e2e8f0;border-radius:14px;background:#fff;padding:16px;height:100%}
-.aj-row{border:1px solid #e2e8f0;border-radius:14px;background:#fff;padding:16px;transition:box-shadow .18s,border-color .18s}
-.aj-row:hover{border-color:#93c5fd;box-shadow:0 8px 22px #0f172a0c}
-.aj-progress{height:9px;background:#edf1f5;border-radius:20px;overflow:hidden}.aj-progress span{display:block;height:100%;background:linear-gradient(90deg,#f59e0b,#ef4444);border-radius:20px}
-.aj-pill{font-size:.75rem;border-radius:99px;padding:5px 9px;font-weight:700}
-@media(max-width:760px){.aj-row-grid{grid-template-columns:1fr!important}.aj-actions{width:100%}.aj-actions a{flex:1}}
+.issue-wrap{max-width:1600px}.issue-hero{background:linear-gradient(125deg,#edf6ff,#f4fbf7);border:1px solid #dce8f2;border-radius:22px;padding:24px}
+.issue-stat{background:#fff;border:1px solid #e4eaf0;border-radius:16px;padding:16px;height:100%}
+.issue-group{background:#fff;border:1px solid #e3eaf1;border-radius:18px;padding:18px;margin-bottom:18px}
+.issue-bubbles{display:flex;flex-wrap:wrap;gap:12px}
+.issue-bubble{position:relative;min-width:210px;max-width:320px;flex:1 1 230px;border:1px solid #f2c66d;border-radius:18px;background:linear-gradient(145deg,#fffaf0,#fff);padding:14px 16px;cursor:pointer;transition:transform .18s,box-shadow .18s,border-color .18s}
+.issue-bubble:hover{transform:translateY(-2px);box-shadow:0 10px 24px #1e293b12;border-color:#e7a82d}
+.issue-bubble summary{list-style:none}.issue-bubble summary::-webkit-details-marker{display:none}
+.issue-bubble[open]{flex-basis:100%;max-width:none;border-color:#93c5fd;background:#fff}
+.issue-bubble .bubble-title{font-weight:800;color:#172b4d}.issue-bubble .bubble-meta{font-size:.82rem;color:#64748b}
+.issue-bubble .bubble-percent{font-size:1.45rem;font-weight:850;color:#b45309;line-height:1.1}
+.issue-progress{height:8px;background:#edf1f5;border-radius:20px;overflow:hidden}.issue-progress span{display:block;height:100%;background:linear-gradient(90deg,#f59e0b,#ef4444);border-radius:20px}
+.issue-actions{border-top:1px solid #e9eef4;margin-top:13px;padding-top:13px}
+.issue-bubble[hidden]{display:none!important}.issue-ok{border:1px solid #bbebcf;background:#f0fdf4;border-radius:18px;padding:34px;text-align:center}
+.issue-feedback{font-size:.85rem;margin-top:8px}
+@media(max-width:700px){.issue-bubble{max-width:none;flex-basis:100%}.issue-actions .btn{width:100%}}
 </style>
-<div class="container-fluid py-4 aj-wrap">
- <header class="aj-hero mb-4 d-flex justify-content-between align-items-center flex-wrap gap-3">
-  <div><div class="small text-primary fw-bold mb-1">GEREDU · FECHAMENTO DOS DIÁRIOS</div>
-   <h1 class="h3 fw-bold mb-1">Análise geral de ajustes</h1>
-   <p class="text-secondary mb-0">Mostrando exclusivamente turmas, disciplinas e bimestres com menos de 90% das aulas previstas.</p></div>
+<div class="container-fluid py-4 issue-wrap">
+ <header class="issue-hero mb-4 d-flex justify-content-between align-items-center flex-wrap gap-3">
+  <div><div class="small text-primary fw-bold mb-1">GEREDU · CONTROLE DE FECHAMENTO</div>
+   <h1 class="h3 fw-bold mb-1">Conferências de problemas</h1>
+   <p class="text-secondary mb-0">Balões por turma, disciplina e bimestre. Clique em um problema para lançar aulas, aprovar o lançamento ou confirmar o diário.</p></div>
   <div class="d-flex flex-wrap gap-2">
    <form method="get" class="d-flex gap-2"><input class="form-control" type="number" name="ano" value="{{ ano }}" style="width:110px" aria-label="Ano letivo"><button class="btn btn-outline-primary">Consultar</button></form>
-   <a class="btn btn-outline-secondary" href="{% url 'monitoramento_diario:painel_aulas_coord' %}?ano={{ ano }}">Voltar à conferência</a>
-   <a class="btn btn-primary" href="{% url 'monitoramento_diario:painel_lancamentos_coordenacao' %}?ano={{ ano }}">Lançamentos da coordenação</a>
+   <a class="btn btn-outline-secondary" href="{% url 'monitoramento_diario:painel_aulas_coord' %}?ano={{ ano }}">Dashboard de fechamento</a>
+   <a class="btn btn-primary" href="{% url 'monitoramento_diario:painel_lancamentos_coordenacao' %}?ano={{ ano }}#form-registro-coordenacao">Registrar aulas</a>
   </div>
  </header>
  <div class="row g-3 mb-4">
-  <div class="col-6 col-xl-3"><div class="aj-stat"><div class="small text-secondary">Bimestres com problemas</div><div class="fs-2 fw-bold">{{ totais.quantidade }}</div><div class="small text-muted">Abaixo de 90%</div></div></div>
-  <div class="col-6 col-xl-3"><div class="aj-stat"><div class="small text-secondary">Aulas previstas</div><div class="fs-2 fw-bold">{{ totais.previstas }}</div><div class="small text-muted">Nos bimestres listados</div></div></div>
-  <div class="col-6 col-xl-3"><div class="aj-stat"><div class="small text-secondary">Aulas registradas</div><div class="fs-2 fw-bold">{{ totais.lancadas }}</div><div class="small text-muted">Professor + coordenação</div></div></div>
-  <div class="col-6 col-xl-3"><div class="aj-stat"><div class="small text-secondary">Cobertura consolidada</div><div class="fs-2 fw-bold">{{ totais.percentual }}%</div><div class="small text-muted">Meta mínima: 90%</div></div></div>
+  <div class="col-6 col-xl-3"><div class="issue-stat"><div class="small text-secondary">Problemas ativos</div><div class="fs-2 fw-bold" id="issue-count">{{ totais.quantidade }}</div><div class="small text-muted">Bimestres abaixo de 90%</div></div></div>
+  <div class="col-6 col-xl-3"><div class="issue-stat"><div class="small text-secondary">Aulas previstas</div><div class="fs-2 fw-bold">{{ totais.previstas }}</div><div class="small text-muted">Nos itens com problema</div></div></div>
+  <div class="col-6 col-xl-3"><div class="issue-stat"><div class="small text-secondary">Aulas lançadas</div><div class="fs-2 fw-bold">{{ totais.lancadas }}</div><div class="small text-muted">Professor + coordenação</div></div></div>
+  <div class="col-6 col-xl-3"><div class="issue-stat"><div class="small text-secondary">Cobertura consolidada</div><div class="fs-2 fw-bold">{{ totais.percentual }}%</div><div class="small text-muted">Meta para retirar o balão: 90%</div></div></div>
  </div>
- <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-  <div><h2 class="h5 fw-bold mb-1">Pendências que exigem ação</h2><p class="small text-secondary mb-0">Ao atingir 90%, o bimestre desaparece automaticamente desta lista.</p></div>
-  <span class="badge text-bg-warning">{{ totais.quantidade }} pendência(s)</span>
+ <div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-3">
+  <div><h2 class="h5 fw-bold mb-1">Problemas por turma e disciplina</h2><p class="small text-secondary mb-0">O balão desaparece quando o bimestre alcança 90% ou mais das aulas previstas.</p></div>
+  <span class="badge text-bg-warning" id="issue-counter">{{ totais.quantidade }} bimestre(s) pendente(s)</span>
  </div>
- {% for p in problemas %}
- <article class="aj-row mb-3">
-  <div class="d-grid gap-3 aj-row-grid" style="grid-template-columns:minmax(220px,1.3fr) minmax(180px,1fr) minmax(160px,.8fr) minmax(220px,1fr);align-items:center">
-   <div>
-    <div class="fw-bold">{{ p.turma_nome }}</div>
-    <div class="small text-secondary">{{ p.componente }}</div>
-    <div class="small text-secondary">{{ p.professor_nome }}</div>
-    <div class="mt-2"><span class="aj-pill bg-warning-subtle text-warning-emphasis">{{ p.bimestre }}º bimestre</span>
-     {% if p.status == 'AJUSTE' %}<span class="aj-pill bg-danger-subtle text-danger">Devolvido</span>{% elif p.status == 'APROVADO' %}<span class="aj-pill bg-success-subtle text-success">Lançamento aprovado</span>{% elif p.status == 'ENVIADO' %}<span class="aj-pill bg-info-subtle text-info">Aguardando conferência</span>{% else %}<span class="aj-pill bg-secondary-subtle text-secondary">{{ p.status_label }}</span>{% endif %}
-    </div>
-   </div>
-   <div>
-    <div class="d-flex justify-content-between small mb-1"><span>Progresso</span><strong class="text-danger">{{ p.percentual }}%</strong></div>
-    <div class="aj-progress"><span style="width:{{ p.percentual|floatformat:1 }}%;"></span></div>
-    <div class="small text-secondary mt-1">{{ p.lancadas }} de {{ p.previstas }} aulas</div>
-   </div>
-   <div class="small">
-    <div>Professor: <strong>{{ p.lancadas_professor }}</strong></div>
-    <div class="text-primary">Ajuste coordenação: <strong>+{{ p.ajuste_coordenacao }}</strong></div>
-    <div class="mt-1">{% if p.diario_conferido %}<span class="text-success">Diário conferido</span>{% else %}<span class="text-warning-emphasis">Diário não conferido</span>{% endif %}</div>
-   </div>
-   <div class="d-flex flex-wrap gap-2 aj-actions">
-    <a class="btn btn-sm btn-primary" href="{% url 'monitoramento_diario:painel_aulas_coord' %}?ano={{ ano }}&professor={{ p.professor_nome|urlencode }}&turma={{ p.turma_nome|urlencode }}&foco_bimestre={{ p.bimestre }}#lista-professores-conferencia">Abrir conferência</a>
-    <a class="btn btn-sm btn-outline-primary" href="{% url 'monitoramento_diario:painel_lancamentos_coordenacao' %}?ano={{ ano }}#lancamentos-coordenacao">Lançar ajuste</a>
+ {% regroup problemas by turma_nome as turmas_problemas %}
+ {% for turma_grupo in turmas_problemas %}
+ <section class="issue-group">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+   <div><div class="small text-primary fw-bold">TURMA</div><h3 class="h5 fw-bold mb-0">{{ turma_grupo.grouper }}</h3></div>
+   <span class="badge text-bg-light">{{ turma_grupo.list|length }} problema(s)</span>
+  </div>
+  {% regroup turma_grupo.list by componente as disciplinas_problemas %}
+  {% for disciplina_grupo in disciplinas_problemas %}
+  <div class="mb-3">
+   <div class="small fw-bold text-secondary mb-2">{{ disciplina_grupo.grouper }}</div>
+   <div class="issue-bubbles">
+    {% for p in disciplina_grupo.list %}
+    <details class="issue-bubble" data-issue data-percentual="{{ p.percentual|unlocalize }}">
+     <summary>
+      <div class="d-flex justify-content-between align-items-start gap-2">
+       <div><div class="bubble-title">{{ p.bimestre }}º bimestre</div><div class="bubble-meta">{{ p.professor_nome }}</div></div>
+       <div class="bubble-percent">{{ p.percentual }}%</div>
+      </div>
+      <div class="issue-progress mt-3"><span style="width:{{ p.percentual|unlocalize }}%"></span></div>
+      <div class="d-flex justify-content-between bubble-meta mt-2"><span>{{ p.lancadas }} / {{ p.previstas }} aulas</span><span>Ver ações ↓</span></div>
+     </summary>
+     <div class="issue-actions">
+      <div class="row g-2 mb-3">
+       <div class="col-sm-4"><div class="small text-secondary">Lançadas pelo professor</div><strong>{{ p.lancadas_professor }}</strong></div>
+       <div class="col-sm-4"><div class="small text-secondary">Ajuste coordenação</div><strong class="text-primary">+{{ p.ajuste_coordenacao }}</strong></div>
+       <div class="col-sm-4"><div class="small text-secondary">Situação</div><strong class="small">{{ p.status_label }}</strong></div>
+      </div>
+      <div class="d-flex flex-wrap gap-2">
+       <a class="btn btn-sm btn-primary" href="{% url 'monitoramento_diario:painel_lancamentos_coordenacao' %}?ano={{ ano }}#form-registro-coordenacao">Lançar aulas / ajuste</a>
+       {% if p.registro %}
+        {% if p.status == 'ENVIADO' or p.status == 'AJUSTE' or p.status == 'RASCUNHO' and p.ajuste_coordenacao > 0 %}
+        <form method="post" action="{% url 'monitoramento_diario:conferir_aulas_bimestre' p.registro.pk %}" data-issue-ajax>
+         {% csrf_token %}<input type="hidden" name="acao" value="aprovar">
+         <button class="btn btn-sm btn-outline-success" type="submit">Confirmar lançamento</button>
+        </form>
+        {% endif %}
+        {% if not p.diario_conferido and p.lancadas > 0 %}
+         {% if p.status == 'RASCUNHO' or p.status == 'APROVADO' %}
+         <form method="post" action="{% url 'monitoramento_diario:confirmar_diario_bimestre' p.registro.pk %}" data-issue-ajax>
+          {% csrf_token %}<input type="hidden" name="acao" value="confirmar">
+          <button class="btn btn-sm btn-outline-primary" type="submit">Confirmar diário SIGEDUCA</button>
+         </form>
+         {% elif p.status == 'ENVIADO' or p.status == 'AJUSTE' %}
+         <form method="post" action="{% url 'monitoramento_diario:confirmar_diario_bimestre' p.registro.pk %}" data-issue-ajax hidden>
+          {% csrf_token %}<input type="hidden" name="acao" value="confirmar">
+          <button class="btn btn-sm btn-outline-primary" type="submit">Confirmar diário SIGEDUCA</button>
+         </form>
+         <span class="small text-secondary align-self-center">Aprove o lançamento para liberar a confirmação do diário.</span>
+         {% else %}<span class="small text-secondary align-self-center">A confirmação do diário exige aulas registradas.</span>{% endif %}
+        {% elif p.diario_conferido %}<span class="badge text-bg-success align-self-center">Diário conferido</span>{% endif %}
+       {% else %}
+        <span class="small text-secondary align-self-center">Registre as aulas para liberar as confirmações.</span>
+       {% endif %}
+       <a class="btn btn-sm btn-outline-secondary" href="{% url 'monitoramento_diario:painel_aulas_coord' %}?ano={{ ano }}&professor={{ p.professor_nome|urlencode }}&turma={{ p.turma_nome|urlencode }}&foco_bimestre={{ p.bimestre }}#lista-professores-conferencia">Abrir perfil completo</a>
+      </div>
+      <div class="issue-feedback text-secondary" aria-live="polite"></div>
+     </div>
+    </details>
+    {% endfor %}
    </div>
   </div>
- </article>
+  {% endfor %}
+ </section>
  {% empty %}
- <div class="aj-stat text-center py-5">
-  <div class="display-5 text-success mb-2">✓</div><h2 class="h4 fw-bold">Tudo regular!</h2>
-  <p class="text-secondary mb-0">Não há bimestres abaixo de 90% para {{ ano }}. As pendências foram resolvidas.</p>
- </div>
+ <div class="issue-ok" id="all-regular"><div class="display-5 text-success mb-2">✓</div><h2 class="h4 fw-bold">Tudo regular!</h2><p class="text-secondary mb-0">Não há disciplinas ou bimestres abaixo de 90% em {{ ano }}.</p></div>
  {% endfor %}
- <p class="small text-secondary mt-3">O painel considera aulas lançadas pelo professor somadas aos ajustes já incorporados pela coordenação. Os registros originais permanecem discriminados.</p>
+ <p class="small text-secondary mt-3">Os percentuais consideram aulas do professor somadas aos ajustes já incorporados pela coordenação. Aprovação do lançamento e confirmação do diário são etapas independentes.</p>
 </div>
+<script>
+(()=>{
+ const csrftoken=(form)=>form.querySelector('[name=csrfmiddlewaretoken]')?.value||'';
+ document.querySelectorAll('form[data-issue-ajax]').forEach(form=>{
+  form.addEventListener('submit',async ev=>{
+   ev.preventDefault();
+   const btn=form.querySelector('button[type=submit]'); const bubble=form.closest('[data-issue]');
+   const feedback=bubble?.querySelector('.issue-feedback');
+   if(btn){btn.disabled=true;btn.dataset.old=btn.textContent;btn.textContent='Processando...';}
+   try{
+    const response=await fetch(form.action,{method:'POST',body:new FormData(form),headers:{'X-Requested-With':'XMLHttpRequest','X-CSRFToken':csrftoken(form)}});
+    const data=await response.json();
+    if(!response.ok||!data.ok)throw new Error(data.error||'Não foi possível concluir a ação.');
+    if(form.action.includes('/confirmar/')){
+      if(feedback)feedback.textContent=data.mensagem||'Diário confirmado.';
+      form.remove();
+      const actions=bubble.querySelector('.issue-actions .d-flex');
+      if(actions&&!actions.querySelector('.badge.text-bg-success'))actions.insertAdjacentHTML('beforeend','<span class="badge text-bg-success align-self-center">Diário conferido</span>');
+    }else{
+      if(feedback)feedback.textContent='Lançamento confirmado. Agora a conferência do diário está liberada.';
+      form.remove();
+      const diaryForm=bubble.querySelector('form[action*="/diario/"]');
+      if(diaryForm){diaryForm.hidden=false;}
+      const hint=bubble.querySelector('.issue-actions .small.text-secondary');
+      if(hint)hint.remove();
+    }
+   }catch(err){if(feedback)feedback.textContent=err.message;else alert(err.message);}
+   finally{if(btn&&btn.isConnected){btn.disabled=false;btn.textContent=btn.dataset.old||'Confirmar';}}
+  });
+ });
+})();
+</script>
 {% endblock %}

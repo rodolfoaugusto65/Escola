@@ -3087,7 +3087,7 @@ def dashboard_ajustes_bimestres(request):
             totais['lancadas'] += total
             totais['quantidade'] += 1
 
-    problemas.sort(key=lambda x: (x['percentual'], str(x['turma_nome']), x['professor_nome'], x['bimestre']))
+    problemas.sort(key=lambda x: (str(x['turma_nome']), str(x['componente']), x['bimestre'], x['percentual']))
     totais['percentual'] = round(totais['lancadas'] * 100 / totais['previstas'], 1) if totais['previstas'] else 0
     return render(request, 'monitoramento_diario/dashboard_ajustes_bimestres.html', {
         'ano': ano, 'problemas': problemas, 'totais': totais,
