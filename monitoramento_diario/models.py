@@ -524,6 +524,12 @@ class RegistroAulasBimestre(models.Model):
     observacao_coordenacao = models.TextField(blank=True)
     conferido_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='registros_aulas_conferidos')
     conferido_em = models.DateTimeField(null=True, blank=True)
+    # Segunda etapa: conferência material do diário no SIGEDUCA, separada
+    # da aprovação da quantidade informada pelo professor.
+    diario_conferido = models.BooleanField(default=False)
+    diario_conferido_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='diarios_monitoramento_conferidos')
+    diario_conferido_em = models.DateTimeField(null=True, blank=True)
+    observacao_diario = models.TextField(blank=True)
     atualizado_em = models.DateTimeField(auto_now=True)
     class Meta:
         ordering=['bimestre']
@@ -650,11 +656,13 @@ class RegistroLancamentoCoordenacao(models.Model):
     quantidade_aulas = models.PositiveIntegerField()
     data_lancamento_sigeduca = models.DateField()
     observacao = models.TextField(blank=True)
-    STATUS_VERIFICACAO = [('PENDENTE', 'Aguardando conferência'), ('CONFIRMADO', 'Conferido e incorporado'), ('REJEITADO', 'Não confirmado')]
+    STATUS_VERIFICACAO = [('PENDENTE', 'Aguardando conferência'), ('CONFIRMADO', 'Conferido e incorporado'), ('REJEITADO', 'Não confirmado'), ('EXCLUIDO', 'Excluído')]
     status_verificacao = models.CharField(max_length=12, choices=STATUS_VERIFICACAO, default='PENDENTE', db_index=True)
     registro_bimestre = models.ForeignKey('RegistroAulasBimestre', null=True, blank=True, on_delete=models.SET_NULL, related_name='ajustes_coordenacao')
     verificado_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='ajustes_aulas_verificados')
     verificado_em = models.DateTimeField(null=True, blank=True)
+    excluido_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='registros_aulas_coordenacao_excluidos')
+    excluido_em = models.DateTimeField(null=True, blank=True)
     registrado_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='registros_lancamento_coordenacao')
     criado_em = models.DateTimeField(auto_now_add=True)
     atualizado_em = models.DateTimeField(auto_now=True)

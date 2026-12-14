@@ -1110,14 +1110,22 @@ def validar_fechamento_professor(request, professor_id, ano):
     aprovados=[r for r in registros if r.status_conferencia=='APROVADO']
     aulas_lancadas=sum(int(r.aulas_lancadas or 0) + int(r.aulas_ajuste_coordenacao or 0) for r in registros)
     aulas_conferidas=sum(int(r.aulas_lancadas or 0) + int(r.aulas_ajuste_coordenacao or 0) for r in aprovados)
-    # A validação exige os quatro bimestres aprovados em cada atribuição.
-    completo=all(sum(1 for r in plano.bimestres.all() if r.status_conferencia=='APROVADO')==4 for plano in planos)
+    # A validação final exige as duas etapas: aprovação dos lançamentos e
+    # confirmação material do diário no SIGEDUCA, em cada um dos quatro bimestres.
+    completo = all(
+        len([r for r in plano.bimestres.all() if r.status_conferencia == 'APROVADO' and r.diario_conferido]) == 4
+        for plano in planos
+    )
     if not completo:
-        messages.error(request,'Não é possível emitir o recibo: todos os quatro bimestres de cada diário precisam estar aprovados pela coordenação.')
+        messages.error(request,'Não é possível emitir o recibo: confirme os lançamentos e marque os quatro diários de cada atribuição como conferidos no SIGEDUCA.')
         return redirect(f"{reverse('monitoramento_diario:conferencia_ano')}?ano={ano}")
-    resumo={'turmas_componentes':[{'turma':p.turma,'componente':p.componente,'bimestres':[{'bimestre':r.bimestre,'aulas':r.aulas_lancadas + r.aulas_ajuste_coordenacao,'ajuste_coordenacao':r.aulas_ajuste_coordenacao,'status':r.get_status_conferencia_display()} for r in p.bimestres.all()]} for p in planos],
+    diarios_completos = sum(
+        1 for plano in planos
+        if len([r for r in plano.bimestres.all() if r.status_conferencia == 'APROVADO' and r.diario_conferido]) == 4
+    )
+    resumo={'turmas_componentes':[{'turma':p.turma,'componente':p.componente,'bimestres':[{'bimestre':r.bimestre,'aulas':r.aulas_lancadas + r.aulas_ajuste_coordenacao,'ajuste_coordenacao':r.aulas_ajuste_coordenacao,'status':r.get_status_conferencia_display(),'diario_conferido':r.diario_conferido} for r in p.bimestres.all()]} for p in planos],
             'planejamentos':len(planos),'aulas_lancadas':aulas_lancadas,'aulas_conferidas':aulas_conferidas,
-            'diarios_conferidos':len(planos),'total_diarios':len(planos),'total_bimestres':total_bimestres}
+            'diarios_conferidos':diarios_completos,'total_diarios':len(planos),'total_bimestres':total_bimestres}
     ValidacaoFechamentoProfessor.objects.update_or_create(professor=professor,ano=ano,defaults={'validado_por':request.user,'validado_em':timezone.now(),'ativo':True,'total_diarios':len(planos),'diarios_conferidos':len(planos),'total_bimestres_conferidos':total_bimestres,'aulas_lancadas':aulas_lancadas,'aulas_conferidas':aulas_conferidas,'resumo':resumo,'observacao':request.POST.get('observacao','').strip()})
     messages.success(request,f'Fechamento de {professor.nome} validado. Recibo disponível para consulta do professor.')
     return redirect(f"{reverse('monitoramento_diario:conferencia_ano')}?ano={ano}")
@@ -2186,11 +2194,12 @@ def conferir_aulas_bimestre(request, registro_id):
         reg.status_conferencia = 'APROVADO'; reg.conferido_por = request.user; reg.conferido_em = timezone.now()
     elif acao == 'devolver':
         reg.status_conferencia = 'AJUSTE'; reg.conferido_por = request.user; reg.conferido_em = timezone.now()
+        reg.diario_conferido = False; reg.diario_conferido_por = None; reg.diario_conferido_em = None
     else:
         messages.error(request, 'Ação de conferência inválida.')
         return redirect('monitoramento_diario:painel_aulas_coord')
     reg.observacao_coordenacao = request.POST.get('observacao', '').strip()
-    reg.save(update_fields=['status_conferencia','conferido_por','conferido_em','observacao_coordenacao','atualizado_em'])
+    reg.save(update_fields=['status_conferencia','conferido_por','conferido_em','observacao_coordenacao','diario_conferido','diario_conferido_por','diario_conferido_em','atualizado_em'])
     ValidacaoFechamentoProfessor.objects.filter(professor=reg.planejamento.professor,ano=reg.planejamento.ano,ativo=True).update(ativo=False)
     if request.headers.get('x-requested-with') == 'XMLHttpRequest':
         planos_prof = PlanejamentoAulasProfessor.objects.filter(
@@ -2216,6 +2225,136 @@ def conferir_aulas_bimestre(request, registro_id):
         })
     messages.success(request, 'Conferência registrada.')
     return redirect('monitoramento_diario:painel_aulas_coord')
+
+
+
+@login_required
+@require_POST
+def editar_lancamento_coordenacao(request, registro_id):
+    """Edita registro manual e recalcula o ajuste se ele já tiver sido incorporado."""
+    if not coordenacao(request.user):
+        return HttpResponseForbidden('Acesso restrito à coordenação.')
+    from django.utils.dateparse import parse_date
+    try:
+        atribuicao_id = int(request.POST.get('atribuicao') or 0)
+        ano = int(request.POST.get('ano') or 0)
+        bimestre = int(request.POST.get('bimestre') or 0)
+        quantidade = int(request.POST.get('quantidade_aulas') or 0)
+    except (TypeError, ValueError):
+        messages.error(request, 'Confira professor/turma, ano, bimestre e quantidade.')
+        return redirect('monitoramento_diario:painel_aulas_coord')
+    data_sigeduca = parse_date(request.POST.get('data_lancamento_sigeduca') or '')
+    atribuicao = get_object_or_404(AtribuicaoDisciplinaTurma.objects.select_related('professor','turma'), pk=atribuicao_id, ativa=True)
+    if ano != atribuicao.turma.ano_letivo or bimestre not in (1,2,3,4) or not 1 <= quantidade <= 500 or not data_sigeduca:
+        messages.error(request, 'Dados inválidos. Confira ano, bimestre, quantidade e data do SIGEDUCA.')
+        return redirect(f"{reverse('monitoramento_diario:painel_aulas_coord')}?ano={ano}#lancamentos-coordenacao")
+    with transaction.atomic():
+        controle = get_object_or_404(RegistroLancamentoCoordenacao.objects.select_for_update(of=('self',)), pk=registro_id)
+        if controle.status_verificacao == 'EXCLUIDO':
+            messages.error(request, 'Este registro já foi excluído e não pode ser editado.')
+            return redirect(f"{reverse('monitoramento_diario:painel_aulas_coord')}?ano={controle.ano}#lancamentos-coordenacao")
+        if controle.status_verificacao == 'CONFIRMADO':
+            if not controle.registro_bimestre_id:
+                messages.error(request, 'O registro está confirmado, mas não possui vínculo com o bimestre. A edição foi cancelada para proteger os totais.')
+                return redirect(f"{reverse('monitoramento_diario:painel_aulas_coord')}?ano={controle.ano}#lancamentos-coordenacao")
+            antigo = get_object_or_404(RegistroAulasBimestre.objects.select_for_update(), pk=controle.registro_bimestre_id)
+            if antigo.aulas_ajuste_coordenacao < controle.quantidade_aulas:
+                messages.error(request, 'O ajuste atual do diário é menor que este registro. A edição foi cancelada sem alterar os dados.')
+                return redirect(f"{reverse('monitoramento_diario:painel_aulas_coord')}?ano={controle.ano}#lancamentos-coordenacao")
+            antigo.aulas_ajuste_coordenacao -= controle.quantidade_aulas
+            antigo.observacao_coordenacao = '\n'.join(x for x in antigo.observacao_coordenacao.splitlines() if not (
+                'Ajuste coordenação:' in x and f"SIGEDUCA: {controle.data_lancamento_sigeduca:%d/%m/%Y}" in x
+            ))
+            antigo.save(update_fields=['aulas_ajuste_coordenacao','observacao_coordenacao','atualizado_em'])
+        controle.atribuicao = atribuicao
+        controle.ano = ano
+        controle.bimestre = bimestre
+        controle.quantidade_aulas = quantidade
+        controle.data_lancamento_sigeduca = data_sigeduca
+        controle.observacao = (request.POST.get('observacao') or '').strip()
+        if controle.status_verificacao == 'CONFIRMADO':
+            professor = atribuicao.professor
+            if not professor:
+                raise ValueError('A atribuição selecionada não possui professor vinculado.')
+            plano, _ = PlanejamentoAulasProfessor.objects.get_or_create(
+                professor=professor, ano=ano, turma=str(atribuicao.turma), componente=atribuicao.componente,
+                defaults={'aulas_semanais': atribuicao.aulas_semanais}
+            )
+            novo, _ = RegistroAulasBimestre.objects.get_or_create(planejamento=plano, bimestre=bimestre)
+            novo.aulas_ajuste_coordenacao += quantidade
+            nota = (f"Ajuste coordenação atualizado: +{quantidade} aula(s), editado em "
+                    f"{timezone.localtime():%d/%m/%Y %H:%M} por {request.user.get_full_name() or request.user.username} "
+                    f"(SIGEDUCA: {data_sigeduca:%d/%m/%Y}).")
+            novo.observacao_coordenacao = '\n'.join(x for x in [novo.observacao_coordenacao.strip(), nota] if x)
+            novo.save(update_fields=['aulas_ajuste_coordenacao','observacao_coordenacao','atualizado_em'])
+            controle.registro_bimestre = novo
+        else:
+            # Edição de pendente/rejeitado volta à fila para nova conferência.
+            controle.status_verificacao = 'PENDENTE'
+            controle.verificado_por = None
+            controle.verificado_em = None
+            controle.registro_bimestre = None
+        controle.save()
+    messages.success(request, 'Registro atualizado. Os totais do ajuste foram recalculados sem alterar os lançamentos originais do professor.')
+    return redirect(f"{reverse('monitoramento_diario:painel_aulas_coord')}?ano={ano}#lancamentos-coordenacao")
+
+
+@login_required
+@require_POST
+def excluir_lancamento_coordenacao(request, registro_id):
+    """Exclusão lógica e reversão segura do ajuste já incorporado."""
+    if not coordenacao(request.user):
+        return HttpResponseForbidden('Acesso restrito à coordenação.')
+    with transaction.atomic():
+        controle = get_object_or_404(RegistroLancamentoCoordenacao.objects.select_for_update(of=('self',)), pk=registro_id)
+        if controle.status_verificacao == 'EXCLUIDO':
+            messages.warning(request, 'Este registro já está excluído.')
+            return redirect(f"{reverse('monitoramento_diario:painel_aulas_coord')}?ano={controle.ano}#lancamentos-coordenacao")
+        if controle.status_verificacao == 'CONFIRMADO' and controle.registro_bimestre_id:
+            reg = get_object_or_404(RegistroAulasBimestre.objects.select_for_update(), pk=controle.registro_bimestre_id)
+            if reg.aulas_ajuste_coordenacao < controle.quantidade_aulas:
+                messages.error(request, 'Não foi possível reverter o ajuste porque o total atual é menor que este lançamento. O registro foi mantido sem alterações.')
+                return redirect(f"{reverse('monitoramento_diario:painel_aulas_coord')}?ano={controle.ano}#lancamentos-coordenacao")
+            reg.aulas_ajuste_coordenacao -= controle.quantidade_aulas
+            nota = (f"Registro de coordenação excluído em {timezone.localtime():%d/%m/%Y %H:%M} por "
+                    f"{request.user.get_full_name() or request.user.username}: -{controle.quantidade_aulas} aula(s).")
+            reg.observacao_coordenacao = '\n'.join(x for x in [reg.observacao_coordenacao.strip(), nota] if x)
+            reg.save(update_fields=['aulas_ajuste_coordenacao','observacao_coordenacao','atualizado_em'])
+        controle.status_verificacao = 'EXCLUIDO'
+        controle.excluido_por = request.user
+        controle.excluido_em = timezone.now()
+        controle.save(update_fields=['status_verificacao','excluido_por','excluido_em','atualizado_em'])
+    messages.success(request, 'Registro excluído. Se já estava incorporado, a quantidade foi retirada do Ajuste coordenação; os lançamentos do professor foram preservados.')
+    return redirect(f"{reverse('monitoramento_diario:painel_aulas_coord')}?ano={controle.ano}#lancamentos-coordenacao")
+
+
+@login_required
+@require_POST
+def confirmar_diario_bimestre(request, registro_id):
+    """Registra a conferência material do diário no SIGEDUCA após aprovar o lançamento."""
+    if not coordenacao(request.user):
+        return HttpResponseForbidden('Acesso restrito à coordenação.')
+    with transaction.atomic():
+        reg = get_object_or_404(RegistroAulasBimestre.objects.select_for_update(), pk=registro_id)
+        acao = (request.POST.get('acao') or 'confirmar').strip().lower()
+        if acao == 'reabrir':
+            reg.diario_conferido = False
+            reg.diario_conferido_por = None
+            reg.diario_conferido_em = None
+            reg.observacao_diario = (request.POST.get('observacao') or '').strip()
+            mensagem = 'Conferência do diário reaberta.'
+        else:
+            if reg.status_conferencia != 'APROVADO':
+                messages.error(request, 'Primeiro aprove o lançamento do professor. Depois será possível confirmar a conferência do diário no SIGEDUCA.')
+                return redirect(f"{reverse('monitoramento_diario:painel_aulas_coord')}?ano={reg.planejamento.ano}")
+            reg.diario_conferido = True
+            reg.diario_conferido_por = request.user
+            reg.diario_conferido_em = timezone.now()
+            reg.observacao_diario = (request.POST.get('observacao') or '').strip()
+            mensagem = 'Diário marcado como conferido no SIGEDUCA.'
+        reg.save(update_fields=['diario_conferido','diario_conferido_por','diario_conferido_em','observacao_diario','atualizado_em'])
+    messages.success(request, mensagem)
+    return redirect(f"{reverse('monitoramento_diario:painel_aulas_coord')}?ano={reg.planejamento.ano}#lista-professores-conferencia")
 
 
 @login_required
@@ -2281,6 +2420,10 @@ def painel_aulas_coord(request):
                 'status_label': reg.get_status_conferencia_display() if reg else 'Aguardando lançamento',
                 'justificativa': reg.justificativa if reg else '',
                 'observacao': reg.observacao_coordenacao if reg else '',
+                'diario_conferido': reg.diario_conferido if reg else False,
+                'diario_conferido_por': reg.diario_conferido_por if reg else None,
+                'diario_conferido_em': reg.diario_conferido_em if reg else None,
+                'observacao_diario': reg.observacao_diario if reg else '',
             })
         situacao = ('AJUSTE' if any(r.status_conferencia == 'AJUSTE' for r in registros.values())
             else 'AGUARDANDO' if any(r.status_conferencia == 'ENVIADO' for r in registros.values())
@@ -2297,13 +2440,14 @@ def painel_aulas_coord(request):
         g = grupos.setdefault(plano.professor_id, {
             'professor': plano.professor, 'itens': [], 'previstas': 0, 'lancadas': 0,
             'confirmadas': 0, 'atribuicoes': 0, 'turmas': set(),
-            'sem_envio': 0, 'em_ajuste': 0, 'aguardando': 0, 'aprovadas': 0})
+            'sem_envio': 0, 'em_ajuste': 0, 'aguardando': 0, 'aprovadas': 0, 'diarios_conferidos': 0})
         g['itens'].append(item); g['previstas'] += previstas; g['lancadas'] += lancadas
         g['confirmadas'] += confirmadas; g['atribuicoes'] += 1; g['turmas'].add(str(plano.turma))
         g['sem_envio'] += sum(1 for b in itens_bimestre if b['status'] == 'NAO_ENVIADO')
         g['em_ajuste'] += sum(r.status_conferencia == 'AJUSTE' for r in registros.values())
         g['aguardando'] += sum(r.status_conferencia == 'ENVIADO' for r in registros.values())
         g['aprovadas'] += sum(r.status_conferencia == 'APROVADO' for r in registros.values())
+        g['diarios_conferidos'] += sum(r.diario_conferido for r in registros.values())
         t = turmas.setdefault(str(plano.turma), {'id': turma_ids_por_nome.get(str(plano.turma)), 'previstas': 0, 'lancadas': 0, 'confirmadas': 0})
         t['previstas'] += previstas; t['lancadas'] += lancadas; t['confirmadas'] += confirmadas
         total_prev += previstas; total_lanc += lancadas; total_confirmadas += confirmadas
@@ -2324,7 +2468,7 @@ def painel_aulas_coord(request):
     validacoes=[]
     for g in professores:
         g['total_bimestres'] = g['atribuicoes'] * 4
-        g['pronto_validacao'] = bool(g['atribuicoes'] and g['aprovadas'] == g['total_bimestres'])
+        g['pronto_validacao'] = bool(g['atribuicoes'] and g['aprovadas'] == g['total_bimestres'] and g['diarios_conferidos'] == g['total_bimestres'])
         g['validacao'] = ValidacaoFechamentoProfessor.objects.filter(professor=g['professor'],ano=ano,ativo=True).first()
         validacoes.append(g)
     turmas_resumo = []
@@ -2419,6 +2563,7 @@ def painel_aulas_coord(request):
         'total_sem_envio': sum(g['sem_envio'] for g in professores),
         'total_ajustes': total_ajustes, 'total_enviados': total_enviados,
         'total_bimestres_aprovados': total_bimestres_aprovados,
+        'total_diarios_conferidos': sum(g['diarios_conferidos'] for g in grupos.values()),
         'total_bimestres_aguardando': total_bimestres_aguardando,
         'total_bimestres_ajuste': total_bimestres_ajuste,
         'resumo_bimestres': resumo_bimestres,

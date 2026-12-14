@@ -1,0 +1,30 @@
+GEREDU R60.64 — EDIÇÃO/EXCLUSÃO DE LANÇAMENTOS E CONFERÊNCIA DOS DIÁRIOS
+
+NOVO
+- Editar registros da coordenação, inclusive os já incorporados. Ao editar um registro
+  confirmado, o ajuste anterior é revertido e o novo valor é aplicado ao bimestre correto.
+- Excluir registros por exclusão lógica auditável. Se confirmado, a quantidade é retirada
+  do ajuste do diário. O histórico do registro permanece com status EXCLUIDO.
+- Confirmação do lançamento do professor permanece como etapa 1: ENVIADO -> APROVADO
+  ou AJUSTE.
+- Nova etapa 2: após aprovar o lançamento, a coordenação confirma que conferiu o diário
+  correspondente no SIGEDUCA. Essa confirmação registra usuário, data e observação.
+- Permite reabrir a conferência do diário.
+- Remove repetição visual da mesma observação nas caixas de bimestre.
+
+PRESERVAÇÃO
+- Não apaga nem sobrescreve aulas_lancadas do professor.
+- Edição/exclusão de ajustes confirmados atualiza apenas aulas_ajuste_coordenacao.
+- Registros excluídos são preservados para auditoria.
+
+PUBLICAÇÃO
+1. Backup do banco PostgreSQL.
+2. Atualize os arquivos pelo pacote.
+3. O Deploy atual já executa migrate; será aplicada a migration 0048.
+4. Execute check após publicar.
+
+IMPORTANTE
+- A confirmação de diário é um registro administrativo de que a coordenação conferiu
+  manualmente o diário no SIGEDUCA; o GerEdu não altera o diário oficial.
+- O pacote foi validado por compilação sintática dos arquivos Python, não por execução
+  integrada com o banco de produção.
