@@ -2934,7 +2934,6 @@ def turma_conferencia_detalhe(request, turma_id):
             adicionar(plano.componente, plano.professor, plano, None)
 
     totais['percentual'] = round(totais['lancadas'] * 100 / totais['previstas'], 1) if totais['previstas'] else 0
-    totais['percentual_concluido'] = round(totais['concluidos'] * 100 / totais['total_bimestres'], 1) if totais['total_bimestres'] else 0
     totais['percentual_confirmado'] = round(totais['confirmadas'] * 100 / totais['previstas'], 1) if totais['previstas'] else 0
     context = {'turma': turma, 'ano': ano, 'componentes': itens, 'totais': totais}
     if request.headers.get('x-requested-with') == 'XMLHttpRequest':
