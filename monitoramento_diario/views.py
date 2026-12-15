@@ -2790,6 +2790,7 @@ def detalhe_bimestre_geral(request, numero):
         elif status == 'AJUSTE': totais['ajustes'] += 1
         else: totais['sem_envio'] += 1
     totais['percentual'] = round(totais['lancadas'] * 100 / totais['previstas'], 1) if totais['previstas'] else 0
+    totais['percentual_concluido'] = round(totais['concluidos'] * 100 / totais['total_bimestres'], 1) if totais['total_bimestres'] else 0
     return render(request, 'monitoramento_diario/detalhe_bimestre_geral.html', {
         'ano': ano, 'bimestre': bimestre, 'itens': itens, 'totais': totais,
     })
@@ -2841,6 +2842,7 @@ def detalhe_bimestre_turma(request, turma_id, numero):
         elif status == 'AJUSTE': totais['ajustes'] += 1
         else: totais['sem_envio'] += 1
     totais['percentual'] = round(totais['lancadas'] * 100 / totais['previstas'], 1) if totais['previstas'] else 0
+    totais['percentual_concluido'] = round(totais['concluidos'] * 100 / totais['total_bimestres'], 1) if totais['total_bimestres'] else 0
     return render(request, 'monitoramento_diario/detalhe_bimestre_turma.html', {
         'turma': turma, 'ano': ano, 'bimestre': bimestre, 'itens': itens, 'totais': totais,
     })
@@ -2932,6 +2934,7 @@ def turma_conferencia_detalhe(request, turma_id):
             adicionar(plano.componente, plano.professor, plano, None)
 
     totais['percentual'] = round(totais['lancadas'] * 100 / totais['previstas'], 1) if totais['previstas'] else 0
+    totais['percentual_concluido'] = round(totais['concluidos'] * 100 / totais['total_bimestres'], 1) if totais['total_bimestres'] else 0
     totais['percentual_confirmado'] = round(totais['confirmadas'] * 100 / totais['previstas'], 1) if totais['previstas'] else 0
     context = {'turma': turma, 'ano': ano, 'componentes': itens, 'totais': totais}
     if request.headers.get('x-requested-with') == 'XMLHttpRequest':
@@ -3023,6 +3026,55 @@ def verificar_lancamento_coordenacao(request, registro_id):
         return redirect("monitoramento_diario:painel_lancamentos_coordenacao")
 
 
+
+@login_required
+@require_POST
+def adicionar_ajuste_dashboard(request):
+    """Adiciona aulas diretamente no cartão do dashboard, sem recarregar a página."""
+    if not coordenacao(request.user):
+        return JsonResponse({'ok': False, 'error': 'Acesso restrito à coordenação.'}, status=403)
+    try:
+        planejamento_id = int(request.POST.get('planejamento_id') or 0)
+        bimestre = int(request.POST.get('bimestre') or 0)
+        quantidade = int(request.POST.get('quantidade') or 0)
+    except (TypeError, ValueError):
+        return JsonResponse({'ok': False, 'error': 'Informe uma quantidade válida.'}, status=400)
+    if bimestre not in (1, 2, 3, 4) or not 1 <= quantidade <= 500:
+        return JsonResponse({'ok': False, 'error': 'A quantidade deve estar entre 1 e 500 aulas.'}, status=400)
+
+    with transaction.atomic():
+        plano = get_object_or_404(PlanejamentoAulasProfessor.objects.select_for_update(), pk=planejamento_id)
+        registro, _ = RegistroAulasBimestre.objects.select_for_update().get_or_create(
+            planejamento=plano, bimestre=bimestre
+        )
+        registro.aulas_ajuste_coordenacao += quantidade
+        nota = (
+            f"Ajuste coordenação via dashboard: +{quantidade} aula(s), em "
+            f"{timezone.localtime():%d/%m/%Y %H:%M}, por "
+            f"{request.user.get_full_name() or request.user.username}."
+        )
+        registro.observacao_coordenacao = '\\n'.join(
+            x for x in [registro.observacao_coordenacao.strip(), nota] if x
+        )
+        registro.save(update_fields=['aulas_ajuste_coordenacao', 'observacao_coordenacao', 'atualizado_em'])
+        previstas = int(plano.aulas_previstas_bimestre or 0)
+        professor = int(registro.aulas_lancadas or 0)
+        ajuste = int(registro.aulas_ajuste_coordenacao or 0)
+        total = professor + ajuste
+        percentual = round(total * 100 / previstas, 1) if previstas else 0
+        ValidacaoFechamentoProfessor.objects.filter(
+            professor=plano.professor, ano=plano.ano, ativo=True
+        ).update(ativo=False)
+
+    return JsonResponse({
+        'ok': True, 'quantidade_adicionada': quantidade,
+        'lancadas_professor': professor, 'ajuste_coordenacao': ajuste,
+        'lancadas': total, 'previstas': previstas, 'percentual': percentual,
+        'concluido': percentual >= 90,
+        'mensagem': f'{quantidade} aula(s) adicionada(s) ao ajuste da coordenação.'
+    })
+
+
 @login_required
 def dashboard_ajustes_bimestres(request):
     """Painel operacional: exibe somente bimestres com cobertura inferior a 90%."""
@@ -3095,6 +3147,7 @@ def dashboard_ajustes_bimestres(request):
     problemas.sort(key=lambda x: (str(x['turma_nome']), str(x['componente']), x['bimestre'], x['percentual']))
     concluidos.sort(key=lambda x: (str(x['turma_nome']), str(x['componente']), x['bimestre']))
     totais['percentual'] = round(totais['lancadas'] * 100 / totais['previstas'], 1) if totais['previstas'] else 0
+    totais['percentual_concluido'] = round(totais['concluidos'] * 100 / totais['total_bimestres'], 1) if totais['total_bimestres'] else 0
     return render(request, 'monitoramento_diario/dashboard_ajustes_bimestres.html', {
         'ano': ano, 'problemas': problemas, 'concluidos': concluidos, 'totais': totais,
         'limite_percentual': 90,

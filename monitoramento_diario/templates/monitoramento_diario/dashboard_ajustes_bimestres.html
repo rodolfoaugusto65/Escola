@@ -31,18 +31,18 @@
   </div>
  </header>
  <div class="row g-3 mb-4">
-  <div class="col-6 col-xl-2"><div class="issue-stat"><div class="small text-secondary">Bimestres concluídos (≥90%)</div><div class="fs-2 fw-bold text-success">{{ totais.concluidos }}</div><div class="small text-muted">Meta de lançamentos atingida</div></div></div>
+  <div class="col-6 col-xl-2"><div class="issue-stat"><div class="small text-secondary">Bimestres concluídos (≥90%)</div><div class="fs-2 fw-bold text-success" id="issue-completed">{{ totais.concluidos }}</div><div class="small text-muted">Meta de lançamentos atingida</div></div></div>
   <div class="col-6 col-xl-2"><div class="issue-stat"><div class="small text-secondary">Problemas ativos</div><div class="fs-2 fw-bold" id="issue-count">{{ totais.quantidade }}</div><div class="small text-muted">Bimestres abaixo de 90%</div></div></div>
-  <div class="col-6 col-xl-2"><div class="issue-stat"><div class="small text-secondary">Aulas previstas</div><div class="fs-2 fw-bold">{{ totais.previstas }}</div><div class="small text-muted">Nos itens com problema</div></div></div>
-  <div class="col-6 col-xl-2"><div class="issue-stat"><div class="small text-secondary">Aulas lançadas</div><div class="fs-2 fw-bold">{{ totais.lancadas }}</div><div class="small text-muted">Professor + coordenação</div></div></div>
-  <div class="col-6 col-xl-2"><div class="issue-stat"><div class="small text-secondary">Cobertura consolidada</div><div class="fs-2 fw-bold">{{ totais.percentual }}%</div><div class="small text-muted">Meta para retirar o balão: 90%</div></div></div>
+  <div class="col-6 col-xl-2"><div class="issue-stat"><div class="small text-secondary">Aulas previstas</div><div class="fs-2 fw-bold" id="issue-planned">{{ totais.previstas }}</div><div class="small text-muted">Em todas as disciplinas e bimestres</div></div></div>
+  <div class="col-6 col-xl-2"><div class="issue-stat"><div class="small text-secondary">Aulas lançadas</div><div class="fs-2 fw-bold" id="issue-launched">{{ totais.lancadas }}</div><div class="small text-muted">Professor + coordenação</div></div></div>
+  <div class="col-6 col-xl-2"><div class="issue-stat"><div class="small text-secondary">Cobertura consolidada</div><div class="fs-2 fw-bold" id="issue-coverage">{{ totais.percentual }}%</div><div class="small text-muted">Total de aulas lançadas ÷ previstas</div></div></div>
  </div>
  <section class="issue-group mb-4">
   <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
    <div><div class="small text-primary fw-bold">VISÃO GERAL</div><h2 class="h5 fw-bold mb-0">O que estamos concluindo</h2></div>
-   <strong>{{ totais.concluidos }} de {{ totais.total_bimestres }} bimestres atingiram 90%</strong>
+   <strong><span id="issue-completed-label">{{ totais.concluidos }}</span> de {{ totais.total_bimestres }} bimestres atingiram 90%</strong>
   </div>
-  <div class="issue-progress" style="height:12px"><span style="width:{% if totais.total_bimestres %}{{ totais.percentual_concluido|unlocalize }}{% else %}0{% endif %}%"></span></div>
+  <div class="issue-progress" style="height:12px"><span id="issue-overall-bar" data-total="{{ totais.total_bimestres }}" style="width:{{ totais.percentual_concluido|unlocalize }}%;max-width:100%"></span></div>
   <p class="small text-secondary mt-2 mb-0">A barra resume a quantidade de bimestres que atingiram a meta. Abaixo, os balões mostram somente o que ainda exige ação.</p>
  </section>
  <div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-3">
@@ -62,7 +62,7 @@
    <div class="small fw-bold text-secondary mb-2">{{ disciplina_grupo.grouper }}</div>
    <div class="issue-bubbles">
     {% for p in disciplina_grupo.list %}
-    <details class="issue-bubble" data-issue data-percentual="{{ p.percentual|unlocalize }}">
+    <details class="issue-bubble" data-issue data-percentual="{{ p.percentual|unlocalize }}" data-previstas="{{ p.previstas }}" data-lancadas="{{ p.lancadas }}" data-planejamento="{{ p.plano.pk }}">
      <summary>
       <div class="d-flex justify-content-between align-items-start gap-2">
        <div><div class="bubble-title">{{ p.bimestre }}º bimestre</div><div class="bubble-meta">{{ p.professor_nome }}</div></div>
@@ -77,8 +77,15 @@
        <div class="col-sm-4"><div class="small text-secondary">Ajuste coordenação</div><strong class="text-primary">+{{ p.ajuste_coordenacao }}</strong></div>
        <div class="col-sm-4"><div class="small text-secondary">Situação</div><strong class="small">{{ p.status_label }}</strong></div>
       </div>
-      <div class="d-flex flex-wrap gap-2">
-       <a class="btn btn-sm btn-primary" href="{% url 'monitoramento_diario:painel_lancamentos_coordenacao' %}?ano={{ ano }}#form-registro-coordenacao">Lançar aulas / ajuste</a>
+      <form method="post" action="{% url 'monitoramento_diario:adicionar_ajuste_dashboard' %}" class="d-flex flex-wrap align-items-end gap-2 mb-3" data-inline-adjust>
+       {% csrf_token %}
+       <input type="hidden" name="planejamento_id" value="{{ p.plano.pk }}">
+       <input type="hidden" name="bimestre" value="{{ p.bimestre }}">
+       <div><label class="form-label small mb-1">Adicionar aulas à coordenação</label><input class="form-control form-control-sm" type="number" name="quantidade" min="1" max="500" step="1" required placeholder="Quantidade" style="width:145px"></div>
+       <button class="btn btn-sm btn-primary" type="submit">Salvar ajuste</button>
+       <span class="small text-secondary">O total será somado ao ajuste existente, sem alterar o lançamento do professor.</span>
+      </form>
+      <div class="d-flex flex-wrap gap-2" data-review-actions>
        {% if p.registro %}
         {% if p.status == 'ENVIADO' or p.status == 'AJUSTE' or p.status == 'RASCUNHO' and p.ajuste_coordenacao > 0 %}
         <form method="post" action="{% url 'monitoramento_diario:conferir_aulas_bimestre' p.registro.pk %}" data-issue-ajax>
@@ -143,32 +150,74 @@
 </div>
 <script>
 (()=>{
- const csrftoken=(form)=>form.querySelector('[name=csrfmiddlewaretoken]')?.value||'';
- document.querySelectorAll('form[data-issue-ajax]').forEach(form=>{
+ const csrf=(form)=>form.querySelector('[name=csrfmiddlewaretoken]')?.value||'';
+ const fmt=(n)=>Number(n||0).toLocaleString('pt-BR');
+ const refreshTotals=(deltaPlanned,deltaLaunched,completedDelta)=>{
+   const planned=Number(document.querySelector('#issue-planned')?.dataset.value||document.querySelector('#issue-planned')?.textContent.replace(/\D/g,'')||0)+deltaPlanned;
+   const launched=Number(document.querySelector('#issue-launched')?.dataset.value||document.querySelector('#issue-launched')?.textContent.replace(/\D/g,'')||0)+deltaLaunched;
+   const completed=Number(document.querySelector('#issue-completed')?.textContent||0)+completedDelta;
+   const count=Math.max(0,Number(document.querySelector('#issue-count')?.textContent||0)-(completedDelta>0?1:0));
+   const all=Number(document.querySelector('#issue-overall-bar')?.dataset.total||0);
+   document.querySelector('#issue-planned').textContent=fmt(planned);
+   document.querySelector('#issue-planned').dataset.value=planned;
+   document.querySelector('#issue-launched').textContent=fmt(launched);
+   document.querySelector('#issue-launched').dataset.value=launched;
+   document.querySelector('#issue-completed').textContent=fmt(completed);
+   document.querySelector('#issue-completed-label').textContent=fmt(completed);
+   document.querySelector('#issue-count').textContent=fmt(count);
+   document.querySelector('#issue-counter').textContent=count+' bimestre(s) pendente(s)';
+   const coverage=planned?Math.round(launched*1000/planned)/10:0;
+   document.querySelector('#issue-coverage').textContent=coverage.toLocaleString('pt-BR')+'%';
+   const pct=all?completed*100/all:0;
+   document.querySelector('#issue-overall-bar').style.width=pct+'%';
+ };
+ document.querySelectorAll('form[data-inline-adjust]').forEach(form=>{
   form.addEventListener('submit',async ev=>{
    ev.preventDefault();
-   const btn=form.querySelector('button[type=submit]'); const bubble=form.closest('[data-issue]');
-   const feedback=bubble?.querySelector('.issue-feedback');
+   const btn=form.querySelector('button[type=submit]'), bubble=form.closest('[data-issue]');
+   const input=form.querySelector('[name=quantidade]'), feedback=bubble.querySelector('.issue-feedback');
+   const qty=Number(input.value||0), before=Number(bubble.dataset.lancadas||0), planned=Number(bubble.dataset.previstas||0);
+   if(!Number.isInteger(qty)||qty<1||qty>500){feedback.textContent='Informe uma quantidade entre 1 e 500.';return;}
+   btn.disabled=true;const label=btn.textContent;btn.textContent='Salvando...';
+   try{
+    const response=await fetch(form.action,{method:'POST',body:new FormData(form),headers:{'X-Requested-With':'XMLHttpRequest','X-CSRFToken':csrf(form)}});
+    const data=await response.json();if(!response.ok||!data.ok)throw new Error(data.error||'Não foi possível salvar o ajuste.');
+    const percent=Number(data.percentual), done=!!data.concluido;
+    bubble.querySelector('.bubble-percent').textContent=percent.toLocaleString('pt-BR')+'%';
+    bubble.querySelector('.issue-progress span').style.width=Math.min(100,percent)+'%';
+    bubble.querySelector('summary .d-flex.justify-content-between.bubble-meta span:first-child').textContent=fmt(data.lancadas)+' / '+fmt(data.previstas)+' aulas';
+    bubble.querySelector('.issue-actions .row .col-sm-4:nth-child(2) strong').textContent='+'+fmt(data.ajuste_coordenacao);
+    bubble.querySelector('.issue-actions .row .col-sm-4:nth-child(1) strong').textContent=fmt(data.lancadas_professor);
+    bubble.dataset.lancadas=data.lancadas;bubble.dataset.percentual=percent;
+    refreshTotals(0,qty,done?1:0);
+    feedback.textContent=data.mensagem;
+    input.value='';
+    if(done){
+      const parent=bubble.parentElement, group=bubble.closest('.issue-group');
+      bubble.remove();
+      if(parent&&!parent.querySelector('[data-issue]'))parent.closest('.mb-3')?.remove();
+      if(group&&!group.querySelector('[data-issue]'))group.remove();
+      if(!document.querySelector('[data-issue]')){
+        const empty=document.createElement('div');empty.className='issue-ok';
+        empty.innerHTML='<div class="display-5 text-success mb-2">✓</div><h2 class="h4 fw-bold">Tudo regular!</h2><p class="text-secondary mb-0">Não há disciplinas ou bimestres abaixo de 90%.</p>';
+        document.querySelector('#issue-counter').closest('.d-flex').after(empty);
+      }
+    }
+   }catch(err){feedback.textContent=err.message;}
+   finally{if(btn.isConnected){btn.disabled=false;btn.textContent=label;}}
+  });
+ });
+ document.querySelectorAll('form[data-issue-ajax]').forEach(form=>{
+  form.addEventListener('submit',async ev=>{
+   ev.preventDefault();const btn=form.querySelector('button[type=submit]'),bubble=form.closest('[data-issue]'),feedback=bubble?.querySelector('.issue-feedback');
    if(btn){btn.disabled=true;btn.dataset.old=btn.textContent;btn.textContent='Processando...';}
    try{
-    const response=await fetch(form.action,{method:'POST',body:new FormData(form),headers:{'X-Requested-With':'XMLHttpRequest','X-CSRFToken':csrftoken(form)}});
-    const data=await response.json();
-    if(!response.ok||!data.ok)throw new Error(data.error||'Não foi possível concluir a ação.');
-    if(form.action.includes('/confirmar/')){
-      if(feedback)feedback.textContent=data.mensagem||'Diário confirmado.';
-      form.remove();
-      const actions=bubble.querySelector('.issue-actions .d-flex');
-      if(actions&&!actions.querySelector('.badge.text-bg-success'))actions.insertAdjacentHTML('beforeend','<span class="badge text-bg-success align-self-center">Diário conferido</span>');
-    }else{
-      if(feedback)feedback.textContent='Lançamento confirmado. Agora a conferência do diário está liberada.';
-      form.remove();
-      const diaryForm=bubble.querySelector('form[action*="/diario/"]');
-      if(diaryForm){diaryForm.hidden=false;}
-      const hint=bubble.querySelector('.issue-actions .small.text-secondary');
-      if(hint)hint.remove();
-    }
-   }catch(err){if(feedback)feedback.textContent=err.message;else alert(err.message);}
-   finally{if(btn&&btn.isConnected){btn.disabled=false;btn.textContent=btn.dataset.old||'Confirmar';}}
+    const response=await fetch(form.action,{method:'POST',body:new FormData(form),headers:{'X-Requested-With':'XMLHttpRequest','X-CSRFToken':csrf(form)}});
+    const data=await response.json();if(!response.ok||!data.ok)throw new Error(data.error||'Não foi possível concluir a ação.');
+    if(form.action.includes('/diario/')){if(feedback)feedback.textContent=data.mensagem||'Diário confirmado.';form.remove();}
+    else{if(feedback)feedback.textContent='Lançamento confirmado.';form.remove();}
+   }catch(err){if(feedback)feedback.textContent=err.message;}
+   finally{if(btn?.isConnected){btn.disabled=false;btn.textContent=btn.dataset.old||'Confirmar';}}
   });
  });
 })();
