@@ -3,6 +3,17 @@
 {% block content %}
 {% load l10n %}
 <style>
+.year-close-card{position:relative;overflow:hidden;transition:transform .18s ease,box-shadow .18s ease}
+.year-close-card:hover{transform:translateY(-2px);box-shadow:0 12px 28px rgba(15,23,42,.09)!important}
+.year-close-card:before{content:"";position:absolute;inset:0 auto 0 0;width:5px;background:#f59e0b}
+.year-close-card:has(.year-close-status.ok):before{background:#16a34a}
+.year-close-card:has(.year-close-status.pending):before{background:#dc2626}
+.year-close-card .year-close-bim:nth-child(1){border-color:#bfdbfe;background:#eff6ff}
+.year-close-card .year-close-bim:nth-child(2){border-color:#bbf7d0;background:#f0fdf4}
+.year-close-card .year-close-bim:nth-child(3){border-color:#fde68a;background:#fffbeb}
+.year-close-card .year-close-bim:nth-child(4){border-color:#ddd6fe;background:#f5f3ff}
+.year-close-card .year-close-bim select{font-weight:700}
+
 .monitor-wrap{max-width:1550px}.monitor-hero{background:linear-gradient(120deg,#edf6ff,#f2fbfa);border:1px solid #dceaf4;border-radius:22px;padding:24px}
 .monitor-stat{border:1px solid #e5eaf0;border-radius:16px;background:#fff;padding:18px;height:100%}
 .teacher-card{border:1px solid #e3e9ef;border-radius:18px;background:#fff;overflow:hidden}

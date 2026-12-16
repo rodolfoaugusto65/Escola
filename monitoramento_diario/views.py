@@ -2790,7 +2790,6 @@ def detalhe_bimestre_geral(request, numero):
         elif status == 'AJUSTE': totais['ajustes'] += 1
         else: totais['sem_envio'] += 1
     totais['percentual'] = round(totais['lancadas'] * 100 / totais['previstas'], 1) if totais['previstas'] else 0
-    totais['percentual_concluido'] = round(totais['concluidos'] * 100 / totais['total_bimestres'], 1) if totais['total_bimestres'] else 0
     return render(request, 'monitoramento_diario/detalhe_bimestre_geral.html', {
         'ano': ano, 'bimestre': bimestre, 'itens': itens, 'totais': totais,
     })
@@ -2842,7 +2841,6 @@ def detalhe_bimestre_turma(request, turma_id, numero):
         elif status == 'AJUSTE': totais['ajustes'] += 1
         else: totais['sem_envio'] += 1
     totais['percentual'] = round(totais['lancadas'] * 100 / totais['previstas'], 1) if totais['previstas'] else 0
-    totais['percentual_concluido'] = round(totais['concluidos'] * 100 / totais['total_bimestres'], 1) if totais['total_bimestres'] else 0
     return render(request, 'monitoramento_diario/detalhe_bimestre_turma.html', {
         'turma': turma, 'ano': ano, 'bimestre': bimestre, 'itens': itens, 'totais': totais,
     })
