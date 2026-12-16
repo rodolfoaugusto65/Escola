@@ -23,6 +23,19 @@
 .detail-table td{vertical-align:middle}
 .progress{height:8px;background:#e9eef5}.progress-bar{transition:width .35s ease}.bimestre-review{min-width:0}.teacher-card[hidden]{display:none!important}.review-feedback{font-size:.8rem;color:#64748b}.teacher-ficha-modal .modal-body{max-height:78vh;overflow:auto}
 .status-pill{font-size:.72rem;border-radius:999px;padding:5px 9px;font-weight:700;white-space:nowrap}
+.validation-prof-card{border:1px solid #dbe4ee!important;background:linear-gradient(145deg,#fff,#f8fbff);box-shadow:0 8px 24px rgba(15,23,42,.055);transition:transform .18s,box-shadow .18s}
+.validation-prof-card:hover{transform:translateY(-2px);box-shadow:0 14px 30px rgba(15,23,42,.09)}
+.validation-kpi{border-radius:12px;padding:12px;background:#f1f5f9;border:1px solid #e2e8f0;height:100%}
+.validation-kpi strong{display:block;font-size:1.35rem;font-weight:850;color:#0f172a}
+.validation-kpi.launched{background:#eff6ff;border-color:#bfdbfe}.validation-kpi.checked{background:#ecfdf5;border-color:#a7f3d0}
+.validation-kpi.approved{background:#f0fdf4;border-color:#bbf7d0}
+.validation-progress{height:10px;border-radius:99px;background:#e8eef5;overflow:hidden}
+.validation-bim{border-radius:12px;padding:10px;border:1px solid #e2e8f0;min-height:100%;background:#fff}
+.validation-bim.ok{background:#f0fdf4;border-color:#86efac}.validation-bim.wait{background:#eff6ff;border-color:#93c5fd}
+.validation-bim.fix{background:#fffbeb;border-color:#fcd34d}.validation-bim.none{background:#fff1f2;border-color:#fda4af}
+.validation-details summary{cursor:pointer;font-weight:750;color:#1d4ed8}
+.validation-details[open] summary{margin-bottom:12px}
+.validation-section-title{font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:#64748b;font-weight:800}
 @media(max-width:1000px){.teacher-summary{grid-template-columns:1fr 1fr}.teacher-name{grid-column:1/-1}}
 </style>
 <div class="container-fluid py-4 monitor-wrap">
@@ -83,16 +96,55 @@
   </div>
   <small class="text-muted d-block mt-2">Indicador de cumprimento da carga prevista (aulas lançadas ÷ aulas previstas), não representa desempenho ou frequência dos estudantes.</small>
  </section>
- <section class="monitor-stat mb-4">
-  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3"><div><h2 class="h5 fw-bold mb-1">Validação final e recibos dos professores</h2><p class="small text-muted mb-0">O recibo só é emitido quando os quatro bimestres de todos os diários/atribuições estiverem aprovados pela coordenação.</p></div><span class="badge text-bg-success">Validação oficial</span></div>
-  <div class="row g-3">{% for item in validacoes %}<div class="col-12 col-xl-6"><article class="border rounded-4 p-3 h-100">
-   <div class="d-flex justify-content-between gap-2"><div><strong>{{ item.professor.nome }}</strong><div class="small text-muted">{{ item.atribuicoes }} diários · {{ item.total_bimestres }} bimestres</div></div>
-   {% if item.validacao %}<span class="badge text-bg-success align-self-start">Validado</span>{% elif item.pronto_validacao %}<span class="badge text-bg-primary align-self-start">Pronto para validar</span>{% else %}<span class="badge text-bg-warning align-self-start">Em conferência</span>{% endif %}</div>
-   <div class="row g-2 my-2"><div class="col-4"><div class="bg-light rounded-3 p-2"><small class="text-muted d-block">Aulas lançadas</small><strong>{{ item.lancadas }}</strong></div></div><div class="col-4"><div class="bg-light rounded-3 p-2"><small class="text-muted d-block">Aulas conferidas</small><strong>{{ item.confirmadas }}</strong></div></div><div class="col-4"><div class="bg-light rounded-3 p-2"><small class="text-muted d-block">Bimestres aprovados</small><strong>{{ item.aprovadas }}/{{ item.total_bimestres }}</strong></div></div></div>
-   {% if item.validacao %}<div class="small text-success mb-2">Validado em {{ item.validacao.validado_em|date:'d/m/Y H:i' }} por {{ item.validacao.validado_por.get_full_name|default:item.validacao.validado_por.username }}</div><a class="btn btn-sm btn-outline-success" target="_blank" href="{% url 'monitoramento_diario:recibo_fechamento_professor' item.validacao.pk %}">Abrir recibo / imprimir</a>
-   {% elif item.pronto_validacao %}<form method="post" action="{% url 'monitoramento_diario:validar_fechamento_professor' item.professor.pk ano %}" onsubmit="return confirm('Confirmar a validação final e emitir o recibo deste professor?')">{% csrf_token %}<input class="form-control form-control-sm mb-2" name="observacao" placeholder="Mensagem opcional no recibo"><button class="btn btn-success btn-sm">Validar e emitir recibo</button></form>
-   {% else %}<div class="small text-danger">Há bimestres sem envio, aguardando conferência ou devolvidos para ajuste. Resolva todos antes da emissão.</div>{% endif %}
-  </article></div>{% empty %}<div class="col-12 text-muted">Nenhum professor com atribuições ativas no ano selecionado.</div>{% endfor %}</div>
+ <section class="monitor-stat mb-4 validation-section">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+   <div><h2 class="h5 fw-bold mb-1">Validação final e recibos dos professores</h2><p class="small text-muted mb-0">Acompanhe cada diário, disciplina e bimestre. O recibo oficial depende da aprovação e da conferência dos quatro bimestres de todas as atribuições.</p></div>
+   <span class="badge text-bg-success px-3 py-2">Validação oficial</span>
+  </div>
+  <div class="row g-3">{% for item in validacoes %}
+   <div class="col-12 col-xl-6"><article class="validation-prof-card rounded-4 p-3 p-lg-4 h-100">
+    <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap">
+     <div><div class="fw-bold fs-5">{{ item.professor.nome }}</div><div class="small text-muted mt-1">{{ item.atribuicoes }} diários/atribuições · {{ item.total_bimestres }} etapas de conferência</div><div class="small text-muted">{{ item.total_turmas }} turma(s) · {{ item.diarios_conferidos }} diário(s) conferido(s)</div></div>
+     {% if item.validacao %}<span class="badge text-bg-success px-3 py-2">Validado</span>{% elif item.pronto_validacao %}<span class="badge text-bg-primary px-3 py-2">Pronto para validar</span>{% else %}<span class="badge text-bg-warning px-3 py-2">Em conferência</span>{% endif %}
+    </div>
+    <div class="row g-2 my-3">
+     <div class="col-4"><div class="validation-kpi launched"><small class="text-muted">Aulas lançadas</small><strong>{{ item.lancadas }}</strong><small class="text-primary">Professor + coordenação</small></div></div>
+     <div class="col-4"><div class="validation-kpi checked"><small class="text-muted">Aulas conferidas</small><strong>{{ item.confirmadas }}</strong><small class="text-success">Aprovadas</small></div></div>
+     <div class="col-4"><div class="validation-kpi approved"><small class="text-muted">Bimestres aprovados</small><strong>{{ item.aprovadas }}/{{ item.total_bimestres }}</strong><small class="text-success">Meta: 100%</small></div></div>
+    </div>
+    <div class="d-flex justify-content-between small mb-1"><span class="text-muted">Progresso da validação</span><strong>{{ item.aprovadas }}/{{ item.total_bimestres }}</strong></div>
+    <div class="validation-progress mb-3"><div class="progress-bar bg-success h-100" style="width:{% widthratio item.aprovadas item.total_bimestres 100 %}%"></div></div>
+    <details class="validation-details">
+     <summary>Ver detalhamento de disciplinas e bimestres</summary>
+     <div class="d-grid gap-3">
+      {% for diario in item.itens %}
+       <div class="border rounded-3 p-3 bg-white">
+        <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap"><div><strong>{{ diario.plano.turma }}</strong><div class="small text-muted">{{ diario.plano.componente }} · {{ diario.plano.aulas_semanais }} aula(s)/semana</div></div><strong class="{% if diario.percentual >= 90 %}text-success{% elif diario.percentual >= 70 %}text-primary{% else %}text-warning{% endif %}">{{ diario.percentual }}%</strong></div>
+        <div class="d-flex justify-content-between small text-muted mt-2"><span>{{ diario.lancadas }} / {{ diario.previstas }} aulas</span><span>Coordenação: +{{ diario.ajuste_coordenacao }}</span></div>
+        <div class="progress my-2"><div class="progress-bar {% if diario.percentual >= 90 %}bg-success{% elif diario.percentual >= 70 %}bg-info{% elif diario.percentual >= 40 %}bg-warning{% else %}bg-danger{% endif %}" style="width:{{ diario.barra_largura|unlocalize }}%"></div></div>
+        <div class="row g-2 mt-1">{% for bim in diario.bimestre_items %}
+         <div class="col-6 col-md-3"><div class="validation-bim {% if bim.status == 'APROVADO' and bim.diario_conferido %}ok{% elif bim.status == 'APROVADO' %}wait{% elif bim.status == 'AJUSTE' %}fix{% elif bim.status == 'ENVIADO' or bim.ajuste_coordenacao > 0 %}wait{% else %}none{% endif %}">
+          <div class="d-flex justify-content-between align-items-center gap-1"><strong>{{ bim.numero }}º bim.</strong><span class="small fw-bold">{{ bim.percentual }}%</span></div>
+          <div class="small mt-1">{{ bim.lancadas }} / {{ bim.previstas }} aulas</div>
+          <div class="small mt-1 fw-semibold">{{ bim.status_label }}</div>
+          {% if bim.diario_conferido %}<div class="small text-success mt-1">Diário conferido</div>{% else %}<div class="small text-muted mt-1">Diário pendente</div>{% endif %}
+          {% if diario.turma_id %}<a class="small d-block mt-2 fw-semibold" href="{% url 'monitoramento_diario:detalhe_bimestre_turma' diario.turma_id bim.numero %}?ano={{ ano }}">Abrir bimestre →</a>{% endif %}
+         </div></div>
+        {% endfor %}</div>
+       </div>
+      {% empty %}<div class="small text-muted">Nenhum diário ativo encontrado.</div>{% endfor %}
+     </div>
+    </details>
+    {% if item.validacao %}
+     <div class="small text-success mt-3 mb-2">Validado em {{ item.validacao.validado_em|date:'d/m/Y H:i' }} por {{ item.validacao.validado_por.get_full_name|default:item.validacao.validado_por.username }}</div>
+     <a class="btn btn-outline-success btn-sm" target="_blank" href="{% url 'monitoramento_diario:recibo_fechamento_professor' item.validacao.pk %}">Abrir recibo / imprimir</a>
+    {% elif item.pronto_validacao %}
+     <form method="post" action="{% url 'monitoramento_diario:validar_fechamento_professor' item.professor.pk ano %}" class="mt-3" onsubmit="return confirm('Confirmar a validação final e emitir o recibo deste professor?')">{% csrf_token %}<label class="form-label small fw-semibold">Observação para o recibo</label><input class="form-control form-control-sm mb-2" name="observacao" placeholder="Mensagem opcional no recibo"><button class="btn btn-success btn-sm">Validar e emitir recibo</button></form>
+    {% else %}
+     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3"><span class="small text-danger">Ainda existem etapas pendentes. Abra o detalhamento para identificar cada uma.</span><span class="badge text-bg-warning">{{ item.pendencias|default:0 }} pendência(s)</span></div>
+    {% endif %}
+   </article></div>
+  {% empty %}<div class="col-12 text-muted">Nenhum professor com atribuições ativas no ano selecionado.</div>{% endfor %}</div>
  </section>
  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3"><div><h2 class="h5 fw-bold mb-1">Situação por professor</h2><p class="small text-secondary mb-0">Filtre por professor, turma, situação e percentual de aulas lançadas.</p></div></div>
  <form method="get" class="monitor-stat mb-3" id="filtros-diarios"><input type="hidden" name="ano" value="{{ ano }}"><div class="row g-2 align-items-end"><div class="col-md-2"><label class="form-label small fw-semibold">Série / etapa</label><select name="serie" id="filtro-serie" class="form-select"><option value="">Todas</option>{% for turma_opt in turmas_catalogo %}<option value="{{ turma_opt.ano_escolar }}" {% if filtro_serie == turma_opt.ano_escolar %}selected{% endif %}>{{ turma_opt.ano_escolar }}</option>{% endfor %}</select></div><div class="col-md-2"><label class="form-label small fw-semibold">Turma</label><select name="turma" id="filtro-turma" class="form-select"><option value="">Todas</option>{% for turma_opt in turmas_catalogo %}<option value="{{ turma_opt }}" {% if filtro_turma == turma_opt|stringformat:'s' %}selected{% endif %}>{{ turma_opt }}</option>{% endfor %}</select></div><div class="col-md-3"><label class="form-label small fw-semibold">Professor</label><input name="professor" id="filtro-professor" list="lista-professores-filtro" value="{{ filtro_professor }}" class="form-control" placeholder="Selecione série e turma"><datalist id="lista-professores-filtro">{% for grupo in professores %}<option value="{{ grupo.professor.nome }}">{% endfor %}</datalist></div><div class="col-md-2"><label class="form-label small fw-semibold">Situação</label><select name="situacao" class="form-select"><option value="">Todas</option><option value="SEM_ENVIO" {% if filtro_status == 'SEM_ENVIO' %}selected{% endif %}>Sem envio</option><option value="AGUARDANDO" {% if filtro_status == 'AGUARDANDO' %}selected{% endif %}>Aguardando</option><option value="AJUSTE" {% if filtro_status == 'AJUSTE' %}selected{% endif %}>Com ajustes</option><option value="REGULAR" {% if filtro_status == 'REGULAR' %}selected{% endif %}>Em dia</option></select></div><div class="col-md-2"><label class="form-label small fw-semibold">Percentual mínimo</label><input name="percentual_min" value="{{ percentual_minimo }}" class="form-control" type="number" min="0" max="100" step="0.1" placeholder="0 a 100"></div><div class="col-md-2 d-flex gap-2"><button class="btn btn-primary flex-grow-1">Filtrar</button><a class="btn btn-outline-secondary" href="?ano={{ ano }}">Limpar</a></div></div></form>

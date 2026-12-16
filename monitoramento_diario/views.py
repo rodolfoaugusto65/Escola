@@ -2467,7 +2467,7 @@ def painel_aulas_coord(request):
         situacao_label = {'AJUSTE':'Devolvido para ajuste','AGUARDANDO':'Aguardando conferência',
             'APROVADO':'Conferência concluída','PARCIAL':'Lançamento parcial',
             'SEM_ENVIO':'Aguardando lançamento'}.get(situacao, 'Em acompanhamento')
-        item = {'plano': plano, 'lancadas': lancadas, 'previstas': previstas,
+        item = {'plano': plano, 'turma_id': turma_ids_por_nome.get(str(plano.turma)), 'lancadas': lancadas, 'previstas': previstas,
             'confirmadas': confirmadas, 'ajuste_coordenacao': sum(r.aulas_ajuste_coordenacao for r in registros.values()),
             'percentual': percentual,
             'percentual_confirmado': perc_confirmado, 'fechamento_ok': percentual >= 85,
