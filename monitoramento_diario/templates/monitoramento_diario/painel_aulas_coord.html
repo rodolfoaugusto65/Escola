@@ -37,6 +37,28 @@
 .validation-details[open] summary{margin-bottom:12px}
 .validation-section-title{font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:#64748b;font-weight:800}
 @media(max-width:1000px){.teacher-summary{grid-template-columns:1fr 1fr}.teacher-name{grid-column:1/-1}}
+
+/* Cores de cobertura: independentes da situação de aprovação do diário. */
+.coverage-card{border-width:1px!important;transition:background .18s,border-color .18s,box-shadow .18s}
+.coverage-card.coverage-good{background:linear-gradient(145deg,#f0fdf4,#fff)!important;border-color:#86efac!important}
+.coverage-card.coverage-high{background:linear-gradient(145deg,#eff6ff,#fff)!important;border-color:#93c5fd!important}
+.coverage-card.coverage-mid{background:linear-gradient(145deg,#fffbeb,#fff)!important;border-color:#fbbf24!important}
+.coverage-card.coverage-low{background:linear-gradient(145deg,#fff1f2,#fff)!important;border-color:#fda4af!important}
+.coverage-card.coverage-good .coverage-value{color:#15803d!important}
+.coverage-card.coverage-high .coverage-value{color:#1d4ed8!important}
+.coverage-card.coverage-mid .coverage-value{color:#b45309!important}
+.coverage-card.coverage-low .coverage-value{color:#be123c!important}
+.coverage-card .progress{height:9px;background:#e8edf3}
+.coverage-card.coverage-good .progress-bar{background:#16a34a!important}
+.coverage-card.coverage-high .progress-bar{background:#2563eb!important}
+.coverage-card.coverage-mid .progress-bar{background:#f59e0b!important}
+.coverage-card.coverage-low .progress-bar{background:#e11d48!important}
+.coverage-alert{font-size:.7rem;font-weight:800;border-radius:999px;padding:4px 8px;display:inline-flex;margin-top:8px}
+.coverage-good .coverage-alert{background:#dcfce7;color:#166534}
+.coverage-high .coverage-alert{background:#dbeafe;color:#1e40af}
+.coverage-mid .coverage-alert{background:#fef3c7;color:#92400e}
+.coverage-low .coverage-alert{background:#ffe4e6;color:#9f1239}
+
 </style>
 <div class="container-fluid py-4 monitor-wrap">
  <div class="monitor-hero mb-4 d-flex justify-content-between align-items-center flex-wrap gap-3">
@@ -85,12 +107,12 @@
   <h2 class="h5 fw-bold mb-3">Cumprimento das aulas por turma</h2>
   <div class="row g-2">
    {% for turma in turmas_resumo %}
-   <div class="col-sm-6 col-xl-3"><button type="button" class="border rounded-3 p-3 h-100 w-100 text-start bg-white js-abrir-turma" data-url="{% url 'monitoramento_diario:turma_conferencia_detalhe' 0 %}" data-turma-id="{{ turma.id|default:'' }}" data-turma-nome="{{ turma.nome|escape }}">
+   <div class="col-sm-6 col-xl-3"><button type="button" class="coverage-card {% if turma.percentual >= 90 %}coverage-good{% elif turma.percentual >= 70 %}coverage-high{% elif turma.percentual >= 50 %}coverage-mid{% else %}coverage-low{% endif %} border rounded-3 p-3 h-100 w-100 text-start js-abrir-turma" data-url="{% url 'monitoramento_diario:turma_conferencia_detalhe' 0 %}" data-turma-id="{{ turma.id|default:'' }}" data-turma-nome="{{ turma.nome|escape }}">
     <div class="fw-bold">{{ turma.nome }}</div>
-    <div class="d-flex justify-content-between small mt-2"><span>Lançado</span><strong>{{ turma.percentual }}%</strong></div>
+    <div class="d-flex justify-content-between small mt-2"><span>Lançado</span><strong class="coverage-value">{{ turma.percentual }}%</strong></div>
     <div class="progress mt-1"><div class="progress-bar {{ turma.barra_classe }}" style="width:{{ turma.barra_largura|unlocalize }}%"></div></div>
     <div class="small text-muted mt-2">{{ turma.lancadas }} / {{ turma.previstas }} aulas · {{ turma.percentual_confirmado }}% confirmadas</div>
-    {% if turma.percentual < 85 %}<span class="badge text-bg-warning mt-2">Atenção: abaixo de 85%</span>{% endif %}
+    {% if turma.percentual < 90 %}<span class="coverage-alert">{% if turma.percentual < 50 %}CRÍTICO · abaixo de 50%{% elif turma.percentual < 70 %}BAIXO · abaixo de 70%{% else %}ATENÇÃO · abaixo de 90%{% endif %}</span>{% else %}<span class="coverage-alert">META ATINGIDA</span>{% endif %}
    </button></div>
    {% empty %}<div class="text-muted">Sem dados de turmas para o ano selecionado.</div>{% endfor %}
   </div>
@@ -123,9 +145,10 @@
         <div class="d-flex justify-content-between small text-muted mt-2"><span>{{ diario.lancadas }} / {{ diario.previstas }} aulas</span><span>Coordenação: +{{ diario.ajuste_coordenacao }}</span></div>
         <div class="progress my-2"><div class="progress-bar {% if diario.percentual >= 90 %}bg-success{% elif diario.percentual >= 70 %}bg-info{% elif diario.percentual >= 40 %}bg-warning{% else %}bg-danger{% endif %}" style="width:{{ diario.barra_largura|unlocalize }}%"></div></div>
         <div class="row g-2 mt-1">{% for bim in diario.bimestre_items %}
-         <div class="col-6 col-md-3"><div class="validation-bim {% if bim.status == 'APROVADO' and bim.diario_conferido %}ok{% elif bim.status == 'APROVADO' %}wait{% elif bim.status == 'AJUSTE' %}fix{% elif bim.status == 'ENVIADO' or bim.ajuste_coordenacao > 0 %}wait{% else %}none{% endif %}">
-          <div class="d-flex justify-content-between align-items-center gap-1"><strong>{{ bim.numero }}º bim.</strong><span class="small fw-bold">{{ bim.percentual }}%</span></div>
-          <div class="small mt-1">{{ bim.lancadas }} / {{ bim.previstas }} aulas</div>
+         <div class="col-6 col-md-3"><div class="validation-bim coverage-card {% if bim.percentual >= 90 %}coverage-good{% elif bim.percentual >= 70 %}coverage-high{% elif bim.percentual >= 50 %}coverage-mid{% else %}coverage-low{% endif %} {% if bim.status == 'APROVADO' and bim.diario_conferido %}ok{% elif bim.status == 'APROVADO' %}wait{% elif bim.status == 'AJUSTE' %}fix{% elif bim.status == 'ENVIADO' or bim.ajuste_coordenacao > 0 %}wait{% else %}none{% endif %}">
+          <div class="d-flex justify-content-between align-items-center gap-1"><strong>{{ bim.numero }}º bim.</strong><span class="small fw-bold coverage-value">{{ bim.percentual }}%</span></div>
+          <div class="small mt-1 fw-semibold">{{ bim.lancadas }} / {{ bim.previstas }} aulas</div>
+          {% if bim.percentual < 90 %}<div class="coverage-alert">{% if bim.percentual < 50 %}CRÍTICO{% elif bim.percentual < 70 %}BAIXO{% else %}ATENÇÃO{% endif %} · cobertura</div>{% else %}<div class="coverage-alert">META ATINGIDA</div>{% endif %}
           <div class="small mt-1 fw-semibold">{{ bim.status_label }}</div>
           {% if bim.diario_conferido %}<div class="small text-success mt-1">Diário conferido</div>{% else %}<div class="small text-muted mt-1">Diário pendente</div>{% endif %}
           {% if diario.turma_id %}<a class="small d-block mt-2 fw-semibold" href="{% url 'monitoramento_diario:detalhe_bimestre_turma' diario.turma_id bim.numero %}?ano={{ ano }}">Abrir bimestre →</a>{% endif %}
