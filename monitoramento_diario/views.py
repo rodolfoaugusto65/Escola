@@ -15,7 +15,7 @@ from django.core.paginator import Paginator
 from django.core.mail import send_mail
 from django.conf import settings
 from django.http import JsonResponse
-from .models import ValidacaoFechamentoProfessor, ImportacaoMonitoramento, ProfessorMonitorado, RegistroAtribuicaoMonitoramento, PreCadastroProfessor, AcompanhamentoInconsistencia, HistoricoAcompanhamento, HistoricoAcessoProfessor, EmailNotificacaoMonitoramento, NotaProfessor, ConferenciaAnoLetivo, ChatPresenca, ChatMensagem, ConfigEmailMonitoramento, AlertaCampoDiario, ImportacaoAlertaCSV, LinhaMonitoramentoCSV, PlanejamentoAulasProfessor, RegistroAulasBimestre, PeriodoBimestreMonitoramento, AtribuicaoDisciplinaTurma, DisciplinaCatalogo, AtuacaoProfessor, AtuacaoDisciplinaTurma, VinculoManualMonitoramentoCSV, RegistroLancamentoCoordenacao, ValidacaoExcepcionalTurma
+from .models import ValidacaoFechamentoProfessor, ImportacaoMonitoramento, ProfessorMonitorado, RegistroAtribuicaoMonitoramento, PreCadastroProfessor, AcompanhamentoInconsistencia, HistoricoAcompanhamento, HistoricoAcessoProfessor, EmailNotificacaoMonitoramento, NotaProfessor, ConferenciaAnoLetivo, ChatPresenca, ChatMensagem, ConfigEmailMonitoramento, AlertaCampoDiario, ImportacaoAlertaCSV, LinhaMonitoramentoCSV, PlanejamentoAulasProfessor, RegistroAulasBimestre, PeriodoBimestreMonitoramento, AtribuicaoDisciplinaTurma, DisciplinaCatalogo, AtuacaoProfessor, AtuacaoDisciplinaTurma, VinculoManualMonitoramentoCSV, RegistroLancamentoCoordenacao, ValidacaoExcepcionalTurma, ValidacaoExcepcionalBimestre
 from .forms import PreCadastroForm, ImportarMonitoramentoForm
 from .importacao import importar_planilha
 from turmas.models import Turma
@@ -3063,6 +3063,38 @@ def adicionar_ajuste_dashboard(request):
 
 
 @login_required
+@login_required
+@require_POST
+def validar_bimestre_faixa(request):
+    if not coordenacao(request.user):
+        return HttpResponseForbidden('Acesso restrito à coordenação.')
+    try:
+        planejamento_id = int(request.POST.get('planejamento_id') or 0)
+        bimestre = int(request.POST.get('bimestre') or 0)
+        ano = int(request.POST.get('ano') or timezone.localdate().year)
+    except (TypeError, ValueError):
+        messages.error(request, 'Dados inválidos para o aceite excepcional.')
+        return redirect('monitoramento_diario:dashboard_ajustes_bimestres')
+    if bimestre not in (1, 2, 3, 4):
+        messages.error(request, 'Bimestre inválido.')
+        return redirect(f"{reverse('monitoramento_diario:dashboard_ajustes_bimestres')}?ano={ano}")
+    plano = get_object_or_404(PlanejamentoAulasProfessor, pk=planejamento_id, ano=ano)
+    registro = plano.bimestres.filter(bimestre=bimestre).first()
+    previsto = int(plano.aulas_previstas_bimestre or 0)
+    lancadas = (int(registro.aulas_lancadas or 0) + int(registro.aulas_ajuste_coordenacao or 0)) if registro else 0
+    percentual = round(lancadas * 100 / previsto, 1) if previsto else 0
+    if not (80 <= percentual < 90):
+        messages.error(request, f'O aceite excepcional só é permitido entre 80% e 89,9%. Este bimestre está com {percentual:.1f}%.')
+        return redirect(f"{reverse('monitoramento_diario:dashboard_ajustes_bimestres')}?ano={ano}")
+    ValidacaoExcepcionalBimestre.objects.update_or_create(
+        planejamento=plano, bimestre=bimestre, ano=ano,
+        defaults={'percentual_validado':percentual,'aulas_previstas':previsto,'aulas_lancadas':lancadas,
+                  'validado_por':request.user,'observacao':(request.POST.get('observacao') or '').strip(),'ativo':True}
+    )
+    messages.success(request, f'{plano.turma} · {plano.componente} · {bimestre}º bimestre: aceite excepcional registrado ({percentual:.1f}%). Removido da lista de alertas.')
+    return redirect(f"{reverse('monitoramento_diario:dashboard_ajustes_bimestres')}?ano={ano}")
+
+
 def dashboard_ajustes_bimestres(request):
     """Painel operacional: exibe somente bimestres com cobertura inferior a 90%."""
     if not coordenacao(request.user):
@@ -3077,6 +3109,8 @@ def dashboard_ajustes_bimestres(request):
               .order_by('turma', 'professor__nome', 'componente'))
     problemas = []
     concluidos = []
+    aceitos_excepcionalmente = []
+    aceites_ativos = {(v.planejamento_id, v.bimestre): v for v in ValidacaoExcepcionalBimestre.objects.filter(ano=ano, ativo=True).select_related('validado_por')}
     totais = {'previstas': 0, 'lancadas': 0, 'quantidade': 0, 'concluidos': 0,
               'total_bimestres': 0, 'sem_diario': 0, 'aguardando': 0,
               'devolvidos': 0, 'sem_envio': 0}
@@ -3121,11 +3155,16 @@ def dashboard_ajustes_bimestres(request):
                 'turma_nome': plano.turma,
                 'componente': plano.componente,
             }
+            aceite = aceites_ativos.get((plano.pk, numero))
+            item['aceite_excepcional'] = aceite
             totais['previstas'] += previsto
             totais['lancadas'] += total
             totais['total_bimestres'] += 1
             if percentual >= 90:
                 concluidos.append(item)
+                totais['concluidos'] += 1
+            elif aceite and 80 <= percentual < 90:
+                aceitos_excepcionalmente.append(item)
                 totais['concluidos'] += 1
             else:
                 problemas.append(item)
@@ -3136,7 +3175,7 @@ def dashboard_ajustes_bimestres(request):
     totais['percentual'] = round(totais['lancadas'] * 100 / totais['previstas'], 1) if totais['previstas'] else 0
     totais['percentual_concluido'] = round(totais['concluidos'] * 100 / totais['total_bimestres'], 1) if totais['total_bimestres'] else 0
     return render(request, 'monitoramento_diario/dashboard_ajustes_bimestres.html', {
-        'ano': ano, 'problemas': problemas, 'concluidos': concluidos, 'totais': totais,
+        'ano': ano, 'problemas': problemas, 'concluidos': concluidos, 'aceitos_excepcionalmente': aceitos_excepcionalmente, 'totais': totais,
         'limite_percentual': 90,
     })
 

@@ -694,3 +694,24 @@ class ValidacaoExcepcionalTurma(models.Model):
         verbose_name_plural = 'Validações excepcionais de turmas'
     def __str__(self):
         return f'{self.turma} — {self.percentual_validado}% — {self.ano}'
+
+
+class ValidacaoExcepcionalBimestre(models.Model):
+    """Aceite da coordenação para disciplina/turma/bimestre com cobertura de 80% a 89,9%."""
+    planejamento = models.ForeignKey(PlanejamentoAulasProfessor, on_delete=models.PROTECT, related_name='validacoes_excepcionais')
+    bimestre = models.PositiveSmallIntegerField(choices=[(1, '1º'), (2, '2º'), (3, '3º'), (4, '4º')])
+    ano = models.PositiveIntegerField(db_index=True)
+    percentual_validado = models.DecimalField(max_digits=5, decimal_places=1)
+    aulas_previstas = models.PositiveIntegerField(default=0)
+    aulas_lancadas = models.PositiveIntegerField(default=0)
+    validado_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='validacoes_excepcionais_bimestres')
+    validado_em = models.DateTimeField(auto_now=True)
+    observacao = models.TextField(blank=True)
+    ativo = models.BooleanField(default=True, db_index=True)
+    class Meta:
+        ordering = ['planejamento__turma', 'planejamento__componente', 'bimestre']
+        constraints = [models.UniqueConstraint(fields=['planejamento', 'bimestre', 'ano'], name='validacao_excepc_bim_unq')]
+        verbose_name = 'Aceite excepcional de bimestre'
+        verbose_name_plural = 'Aceites excepcionais de bimestres'
+    def __str__(self):
+        return f'{self.planejamento} — {self.bimestre}º bimestre — {self.percentual_validado}%'
