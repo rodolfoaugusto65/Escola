@@ -37,6 +37,7 @@ urlpatterns=[
     path('fechamento-aulas/registrar-coordenacao/<int:registro_id>/excluir/',views.excluir_lancamento_coordenacao,name='excluir_lancamento_coordenacao'),
     path('fechamento-aulas/diario/<int:registro_id>/confirmar/',views.confirmar_diario_bimestre,name='confirmar_diario_bimestre'),
     path('fechamento-aulas/registrar-coordenacao/<int:registro_id>/conferir/',views.verificar_lancamento_coordenacao,name='verificar_lancamento_coordenacao'),
+    path('fechamento-aulas/turma/<int:turma_id>/validar-faixa/',views.validar_faixa_turma,name='validar_faixa_turma'),
     path('fechamento-aulas/turma/<int:turma_id>/',views.turma_conferencia_detalhe,name='turma_conferencia_detalhe'),
     path('fechamento-aulas/turma/<int:turma_id>/bimestre/<int:numero>/',views.detalhe_bimestre_turma,name='detalhe_bimestre_turma'),
     path('fechamento-aulas/bimestre/<int:numero>/',views.detalhe_bimestre_geral,name='detalhe_bimestre_geral'),

@@ -15,7 +15,7 @@ from django.core.paginator import Paginator
 from django.core.mail import send_mail
 from django.conf import settings
 from django.http import JsonResponse
-from .models import ValidacaoFechamentoProfessor, ImportacaoMonitoramento, ProfessorMonitorado, RegistroAtribuicaoMonitoramento, PreCadastroProfessor, AcompanhamentoInconsistencia, HistoricoAcompanhamento, HistoricoAcessoProfessor, EmailNotificacaoMonitoramento, NotaProfessor, ConferenciaAnoLetivo, ChatPresenca, ChatMensagem, ConfigEmailMonitoramento, AlertaCampoDiario, ImportacaoAlertaCSV, LinhaMonitoramentoCSV, PlanejamentoAulasProfessor, RegistroAulasBimestre, PeriodoBimestreMonitoramento, AtribuicaoDisciplinaTurma, DisciplinaCatalogo, AtuacaoProfessor, AtuacaoDisciplinaTurma, VinculoManualMonitoramentoCSV, RegistroLancamentoCoordenacao
+from .models import ValidacaoFechamentoProfessor, ImportacaoMonitoramento, ProfessorMonitorado, RegistroAtribuicaoMonitoramento, PreCadastroProfessor, AcompanhamentoInconsistencia, HistoricoAcompanhamento, HistoricoAcessoProfessor, EmailNotificacaoMonitoramento, NotaProfessor, ConferenciaAnoLetivo, ChatPresenca, ChatMensagem, ConfigEmailMonitoramento, AlertaCampoDiario, ImportacaoAlertaCSV, LinhaMonitoramentoCSV, PlanejamentoAulasProfessor, RegistroAulasBimestre, PeriodoBimestreMonitoramento, AtribuicaoDisciplinaTurma, DisciplinaCatalogo, AtuacaoProfessor, AtuacaoDisciplinaTurma, VinculoManualMonitoramentoCSV, RegistroLancamentoCoordenacao, ValidacaoExcepcionalTurma
 from .forms import PreCadastroForm, ImportarMonitoramentoForm
 from .importacao import importar_planilha
 from turmas.models import Turma
@@ -2517,6 +2517,10 @@ def painel_aulas_coord(request):
         g['pronto_validacao'] = bool(g['atribuicoes'] and g['aprovadas'] == g['total_bimestres'] and g['diarios_conferidos'] == g['total_bimestres'])
         g['validacao'] = ValidacaoFechamentoProfessor.objects.filter(professor=g['professor'],ano=ano,ativo=True).first()
         validacoes.append(g)
+    validacoes_turma_ativas = {v.turma_id: v for v in ValidacaoExcepcionalTurma.objects.filter(ano=ano, ativo=True).select_related('validado_por')}
+    for dados in turmas.values():
+        if dados.get('id'):
+            dados['validacao_excepcional'] = validacoes_turma_ativas.get(dados['id'])
     turmas_resumo = []
     for nome, dados in sorted(turmas.items()):
         dados['percentual'] = round(dados['lancadas'] * 100 / dados['previstas'], 1) if dados['previstas'] else 0
@@ -2800,6 +2804,39 @@ def detalhe_bimestre_turma(request, turma_id, numero):
     return render(request,'monitoramento_diario/detalhe_bimestre_turma.html',{'turma':turma,'ano':ano,'bimestre':bimestre,'itens':itens,'totais':totais})
 
 @login_required
+@login_required
+@require_POST
+def validar_faixa_turma(request, turma_id):
+    if not coordenacao(request.user):
+        return HttpResponseForbidden('Acesso restrito à coordenação.')
+    turma = get_object_or_404(Turma, pk=turma_id)
+    try:
+        ano = int(request.POST.get('ano') or request.GET.get('ano') or turma.ano_letivo)
+    except (TypeError, ValueError):
+        messages.error(request, 'Ano letivo inválido.')
+        return redirect('monitoramento_diario:painel_aulas_coord')
+    atribuicoes = list(AtribuicaoDisciplinaTurma.objects.filter(
+        turma=turma, ativa=True, professor__isnull=False
+    ).values_list('professor_id', 'componente'))
+    chaves = {(pid, (comp or '').strip().casefold()) for pid, comp in atribuicoes}
+    planos = PlanejamentoAulasProfessor.objects.filter(ano=ano, turma=str(turma)).prefetch_related('bimestres')
+    planos = [p for p in planos if (p.professor_id, (p.componente or '').strip().casefold()) in chaves]
+    previstas = sum(p.aulas_previstas_ano for p in planos)
+    lancadas = sum(int(r.aulas_lancadas or 0) + int(r.aulas_ajuste_coordenacao or 0) for p in planos for r in p.bimestres.all())
+    percentual = round(lancadas * 100 / previstas, 1) if previstas else 0
+    if not (80 <= percentual < 90):
+        ValidacaoExcepcionalTurma.objects.filter(turma=turma, ano=ano, ativo=True).update(ativo=False)
+        messages.error(request, f'O aceite excepcional só é permitido entre 80% e 89,9%. A turma está com {percentual:.1f}%.')
+        return redirect(f"{reverse('monitoramento_diario:painel_aulas_coord')}?ano={ano}")
+    ValidacaoExcepcionalTurma.objects.update_or_create(
+        turma=turma, ano=ano,
+        defaults={'percentual_validado':percentual,'aulas_previstas':previstas,'aulas_lancadas':lancadas,
+                  'validado_por':request.user,'observacao':(request.POST.get('observacao') or '').strip(),'ativo':True}
+    )
+    messages.success(request, f'{turma}: aceite excepcional registrado ({percentual:.1f}%). Turma encerrada com ressalva.')
+    return redirect(f"{reverse('monitoramento_diario:painel_aulas_coord')}?ano={ano}")
+
+
 def turma_conferencia_detalhe(request, turma_id):
     """Panorama da turma; usa as atribuições oficiais e tolera ausência de planejamento."""
     if not coordenacao(request.user):
@@ -2886,7 +2923,7 @@ def turma_conferencia_detalhe(request, turma_id):
 
     totais['percentual'] = round(totais['lancadas'] * 100 / totais['previstas'], 1) if totais['previstas'] else 0
     totais['percentual_confirmado'] = round(totais['confirmadas'] * 100 / totais['previstas'], 1) if totais['previstas'] else 0
-    context = {'turma': turma, 'ano': ano, 'componentes': itens, 'totais': totais}
+    context = {'turma': turma, 'ano': ano, 'componentes': itens, 'totais': totais, 'validacao_excepcional': ValidacaoExcepcionalTurma.objects.filter(turma=turma, ano=ano, ativo=True).select_related('validado_por').first()}
     if request.headers.get('x-requested-with') == 'XMLHttpRequest':
         template = 'monitoramento_diario/partials/turma_conferencia_detalhe.html'
     else:

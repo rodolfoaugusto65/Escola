@@ -112,6 +112,7 @@
     <div class="d-flex justify-content-between small mt-2"><span>Lançado</span><strong class="coverage-value">{{ turma.percentual }}%</strong></div>
     <div class="progress mt-1"><div class="progress-bar {{ turma.barra_classe }}" style="width:{{ turma.barra_largura|unlocalize }}%"></div></div>
     <div class="small text-muted mt-2">{{ turma.lancadas }} / {{ turma.previstas }} aulas · {{ turma.percentual_confirmado }}% confirmadas</div>
+    {% if turma.validacao_excepcional %}<span class="badge text-bg-success mt-2">ENCERRADA COM RESSALVA · aceite da coordenação</span>{% elif turma.percentual >= 80 and turma.percentual < 90 %}<span class="badge text-bg-warning mt-2">ELEGÍVEL A ACEITE EXCEPCIONAL</span>{% endif %}
     {% if turma.percentual < 90 %}<span class="coverage-alert">{% if turma.percentual < 50 %}CRÍTICO · abaixo de 50%{% elif turma.percentual < 70 %}BAIXO · abaixo de 70%{% else %}ATENÇÃO · abaixo de 90%{% endif %}</span>{% else %}<span class="coverage-alert">META ATINGIDA</span>{% endif %}
    </button></div>
    {% empty %}<div class="text-muted">Sem dados de turmas para o ano selecionado.</div>{% endfor %}

@@ -4,6 +4,18 @@
   <div><div class="small text-primary fw-bold">PANORAMA DA TURMA · {{ ano }}</div><h2 class="h4 fw-bold mb-1">{{ turma }}</h2><div class="text-muted small">Etapa: {{ turma.get_etapa_display }} · Série: {{ turma.ano_escolar }} · Turno: {{ turma.get_turno_display }}</div></div>
   <div class="text-end"><div class="h3 fw-bold mb-0">{{ totais.percentual }}%</div><div class="small text-muted">Aulas lançadas</div><div class="progress mt-2" style="width:180px;height:9px"><div class="progress-bar {% if totais.percentual >= 85 %}bg-success{% elif totais.percentual >= 70 %}bg-info{% elif totais.percentual >= 40 %}bg-warning{% else %}bg-danger{% endif %}" style="width:{{ totais.percentual|unlocalize }}%"></div></div></div>
  </div>
+
+ {% if validacao_excepcional %}
+ <div class="alert alert-success border-success rounded-3 mb-3"><div class="d-flex justify-content-between flex-wrap gap-2"><div><strong>Turma encerrada com aceite excepcional</strong><div class="small">Validada em {{ validacao_excepcional.validado_em|date:'d/m/Y H:i' }} por {{ validacao_excepcional.validado_por.get_full_name|default:validacao_excepcional.validado_por.username }} · {{ validacao_excepcional.percentual_validado }}% no momento do aceite.</div>{% if validacao_excepcional.observacao %}<div class="small mt-1">{{ validacao_excepcional.observacao }}</div>{% endif %}</div><span class="badge text-bg-success align-self-center">Encerrada com ressalva</span></div></div>
+ {% elif totais.percentual >= 80 and totais.percentual < 90 %}
+ <form method="post" action="{% url 'monitoramento_diario:validar_faixa_turma' turma.id %}" class="alert alert-warning border-warning rounded-3 mb-3">
+  {% csrf_token %}<input type="hidden" name="ano" value="{{ ano }}">
+  <div class="d-flex justify-content-between flex-wrap gap-2"><div><strong>Turma elegível para aceite excepcional</strong><div class="small">A cobertura está entre 80% e 89,9%. A coordenação pode encerrar a turma com ressalva, considerando a compensação nos bimestres seguintes.</div></div><span class="badge text-bg-warning fs-6">{{ totais.percentual }}%</span></div>
+  <label class="form-label small fw-semibold mt-2 mb-1">Justificativa / observação (opcional)</label>
+  <input type="text" class="form-control form-control-sm mb-2" name="observacao" maxlength="1000" placeholder="Ex.: diferença será compensada nos próximos bimestres">
+  <button type="submit" class="btn btn-warning fw-bold" onclick="return confirm('Registrar o aceite excepcional desta turma e marcá-la como encerrada com ressalva?')">Aceitar e encerrar turma (80% a 89,9%)</button>
+ </form>
+ {% endif %}
  <div class="row g-2 mb-3">
   <div class="col-6 col-lg-3"><div class="border rounded-3 p-3 h-100"><small class="text-muted">Disciplinas atribuídas</small><div class="fs-4 fw-bold">{{ componentes|length }}</div></div></div>
   <div class="col-6 col-lg-3"><div class="border rounded-3 p-3 h-100"><small class="text-muted">Aulas previstas</small><div class="fs-4 fw-bold">{{ totais.previstas }}</div></div></div>

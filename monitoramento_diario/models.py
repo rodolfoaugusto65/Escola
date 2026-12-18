@@ -674,3 +674,23 @@ class RegistroLancamentoCoordenacao(models.Model):
 
     def __str__(self):
         return f'{self.atribuicao} — {self.quantidade_aulas} aula(s) — {self.bimestre}º bim./{self.ano}'
+
+
+class ValidacaoExcepcionalTurma(models.Model):
+    """Aceite excepcional da coordenação para turmas entre 80% e 90% de cobertura."""
+    turma = models.ForeignKey('turmas.Turma', on_delete=models.PROTECT, related_name='validacoes_excepcionais_fechamento')
+    ano = models.PositiveIntegerField(db_index=True)
+    percentual_validado = models.DecimalField(max_digits=5, decimal_places=1)
+    aulas_previstas = models.PositiveIntegerField(default=0)
+    aulas_lancadas = models.PositiveIntegerField(default=0)
+    validado_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='validacoes_excepcionais_turmas')
+    validado_em = models.DateTimeField(auto_now=True)
+    observacao = models.TextField(blank=True)
+    ativo = models.BooleanField(default=True, db_index=True)
+    class Meta:
+        ordering = ['turma__nome']
+        constraints = [models.UniqueConstraint(fields=['turma', 'ano'], name='validacao_excepc_turma_ano_unq')]
+        verbose_name = 'Validação excepcional de turma'
+        verbose_name_plural = 'Validações excepcionais de turmas'
+    def __str__(self):
+        return f'{self.turma} — {self.percentual_validado}% — {self.ano}'
